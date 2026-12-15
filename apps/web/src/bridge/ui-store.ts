@@ -8,6 +8,8 @@ export type Selection =
 
 export type CameraProjection = 'perspective' | 'orthographic';
 
+export type SideTab = 'team' | 'day' | 'projects' | 'hiring';
+
 interface UiState {
   selection: Selection;
   hoveredId: string | null;
@@ -17,6 +19,8 @@ interface UiState {
   showNames: boolean;
   showRoomLabels: boolean;
   debug: boolean;
+  sideTab: SideTab;
+  setSideTab: (tab: SideTab) => void;
   select: (selection: Selection) => void;
   hover: (id: string | null) => void;
   follow: (id: string | null) => void;
@@ -33,6 +37,8 @@ export const useUiStore = create<UiState>((set) => ({
   showNames: false,
   showRoomLabels: true,
   debug: false,
+  sideTab: 'team',
+  setSideTab: (sideTab) => set({ sideTab }),
   select: (selection) => set({ selection }),
   hover: (hoveredId) => set({ hoveredId }),
   follow: (followId) => set({ followId }),

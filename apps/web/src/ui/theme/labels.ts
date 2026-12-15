@@ -1,11 +1,21 @@
 import {
+  type AgendaKind,
+  type CandidateStatus,
   type CoreEvent,
+  DEFAULT_START_DATE,
   type EmployeeStatus,
+  formatSimClock,
   type HairStyle,
   INITIAL_LAYOUT,
+  type MeetingKind,
+  type MeetingStatus,
   type ObjectKind,
   type Role,
   type RoomKind,
+  type RoutineIntent,
+  type Seniority,
+  type TaskPriority,
+  type TaskStatus,
 } from '@empresa/core';
 
 export const STATUS_LABEL: Record<EmployeeStatus, string> = {
@@ -63,6 +73,86 @@ export const ROLE_LABEL: Record<Role, string> = {
   UX_DESIGNER: 'UX Designer',
   UI_DESIGNER: 'UI Designer',
   RECRUITER: 'Recrutamento',
+  EXECUTIVE_ASSISTANT: 'Secretária executiva',
+};
+
+export const SENIORITY_LABEL: Record<Seniority, string> = {
+  INTERN: 'Estágio',
+  JUNIOR: 'Júnior',
+  MID: 'Pleno',
+  SENIOR: 'Sênior',
+  STAFF: 'Staff',
+  PRINCIPAL: 'Principal',
+};
+
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  BACKLOG: 'Backlog',
+  TODO: 'A fazer',
+  IN_PROGRESS: 'Em andamento',
+  BLOCKED: 'Bloqueada',
+  IN_REVIEW: 'Em revisão',
+  DONE: 'Concluída',
+  CANCELLED: 'Cancelada',
+};
+
+export const TASK_STATUS_COLOR: Record<TaskStatus, string> = {
+  BACKLOG: '#9aa0a6',
+  TODO: '#8fbf6a',
+  IN_PROGRESS: '#3d7dca',
+  BLOCKED: '#a33b2a',
+  IN_REVIEW: '#e9a23b',
+  DONE: '#2a9d8f',
+  CANCELLED: '#55504b',
+};
+
+export const PRIORITY_LABEL: Record<TaskPriority, string> = {
+  LOW: 'Baixa',
+  MEDIUM: 'Média',
+  HIGH: 'Alta',
+  URGENT: 'Urgente',
+};
+
+export const MEETING_KIND_LABEL: Record<MeetingKind, string> = {
+  DAILY: 'Daily',
+  PLANNING: 'Planning',
+  REFINEMENT: 'Refinamento',
+  RETROSPECTIVE: 'Retrospectiva',
+  TECHNICAL: 'Técnica',
+  ARCHITECTURE: 'Arquitetura',
+  CLIENT: 'Cliente',
+  INTERVIEW: 'Entrevista',
+  MANAGEMENT: 'Gerencial',
+};
+
+export const MEETING_STATUS_LABEL: Record<MeetingStatus, string> = {
+  SCHEDULED: 'Agendada',
+  GATHERING: 'Reunindo',
+  IN_PROGRESS: 'Acontecendo',
+  DONE: 'Encerrada',
+  CANCELLED: 'Cancelada',
+};
+
+export const AGENDA_KIND_LABEL: Record<AgendaKind, string> = {
+  MEETING: 'Reunião',
+  CLIENT: 'Cliente',
+  EVENT: 'Compromisso',
+  REMINDER: 'Lembrete',
+  PERSONAL: 'Pessoal',
+};
+
+export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
+  APPLIED: 'Inscrito',
+  INTERVIEW_SCHEDULED: 'Entrevista marcada',
+  INTERVIEWED: 'Entrevistado',
+  HIRED: 'Contratado',
+  REJECTED: 'Recusado',
+};
+
+export const ROUTINE_INTENT_LABEL: Record<RoutineIntent, string> = {
+  OUT: 'Fora do expediente',
+  DESK: 'Na mesa',
+  LUNCH: 'Almoço',
+  BREAK: 'Pausa',
 };
 
 /** Floor tint per room kind ("architectural model" pastel palette). */
@@ -77,14 +167,20 @@ export const ROOM_FLOOR_COLOR: Record<RoomKind, string> = {
   CORRIDOR: '#ece6dc',
 };
 
+export const INITIAL_START = DEFAULT_START_DATE;
+
 const ROOM_NAMES = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.name]));
 
 export function roomName(roomId: string | null): string {
-  return roomId ? (ROOM_NAMES.get(roomId) ?? roomId) : '—';
+  return roomId ? (ROOM_NAMES.get(roomId) ?? roomId) : 'fora do prédio';
 }
+
+const START = INITIAL_START;
 
 export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>): string {
   const who = names.get(event.entityId) ?? event.entityId;
+  const name = (id: string | null) => (id ? (names.get(id) ?? id) : 'ninguém');
+  const hhmm = (m: number) => formatSimClock(START, m).slice(-5);
   switch (event.type) {
     case 'CompanyCreated':
       return `Empresa “${event.payload.name}” criada`;
@@ -108,6 +204,60 @@ export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>
       return `Velocidade ${event.payload.from}× → ${event.payload.to}×`;
     case 'SimulationHourChanged':
       return `${String(event.payload.hour).padStart(2, '0')}:00`;
+    case 'ProjectCreated':
+      return `Projeto ${event.payload.name}${event.payload.client ? ` (${event.payload.client})` : ''} criado`;
+    case 'TaskCreated':
+      return `Tarefa criada: ${event.payload.title}`;
+    case 'TaskAssigned':
+      return `${event.payload.title} → ${name(event.payload.assigneeId)}`;
+    case 'TaskStatusChanged':
+      return `${event.payload.title}: ${TASK_STATUS_LABEL[event.payload.from]} → ${TASK_STATUS_LABEL[event.payload.to]}`;
+    case 'MeetingScheduled':
+      return `Reunião agendada: ${event.payload.title} às ${hhmm(event.payload.startMinute)}`;
+    case 'MeetingCancelled':
+      return `Reunião cancelada: ${event.payload.title}`;
+    case 'MeetingCallStarted':
+      return `${name(event.payload.callerId)} foi chamar o pessoal para “${event.payload.title}”`;
+    case 'MeetingGathering':
+      return `Reunindo para “${event.payload.title}” em ${roomName(event.payload.roomId)}`;
+    case 'MeetingStarted':
+      return `Começou: ${event.payload.title} (${event.payload.attendeeIds.length}/${event.payload.participantIds.length} presentes)`;
+    case 'MeetingEnded':
+      return `Terminou: ${event.payload.title}`;
+    case 'AgendaItemAdded':
+      return `Na sua agenda: ${event.payload.title} às ${hhmm(event.payload.startMinute)}`;
+    case 'AgendaItemCancelled':
+      return `Compromisso cancelado: ${event.payload.title}`;
+    case 'DirectorTaskAdded':
+      return `Nova tarefa sua: ${event.payload.title}`;
+    case 'DirectorTaskCompleted':
+      return `Você concluiu: ${event.payload.title}`;
+    case 'DirectorTaskCancelled':
+      return `Tarefa sua cancelada: ${event.payload.title}`;
+    case 'DirectorReminder':
+      return `🔔 Lembrete: ${event.payload.title} às ${hhmm(event.payload.startMinute)}`;
+    case 'DailyBriefingPrepared':
+      return `Resumo do dia pronto: ${event.payload.agendaItems} compromisso(s), ${event.payload.approvalsPending} aprovação(ões) pendente(s)`;
+    case 'JobPositionOpened':
+      return `Vaga aberta: ${event.payload.title}`;
+    case 'CandidateApplied':
+      return `Candidatura: ${event.payload.name}`;
+    case 'InterviewScheduled':
+      return `Entrevista com ${event.payload.candidateName} às ${hhmm(event.payload.startMinute)}`;
+    case 'InterviewCompleted':
+      return `Entrevista de ${event.payload.candidateName} concluída (nota ${event.payload.score})`;
+    case 'CandidateHired':
+      return `${event.payload.name} foi contratado(a)`;
+    case 'CandidateRejected':
+      return `Candidatura recusada: ${event.payload.name}`;
+    case 'JobPositionClosed':
+      return `Vaga ${event.payload.reason === 'FILLED' ? 'preenchida' : 'encerrada'}: ${event.payload.title}`;
+    case 'EmployeeAssignmentChanged':
+      return `${who}: lotação atualizada`;
+    case 'EmployeeDismissed':
+      return `${event.payload.name} foi desligado(a)`;
+    case 'EmployeeRemoved':
+      return `${event.payload.name} saiu do prédio`;
   }
 }
 

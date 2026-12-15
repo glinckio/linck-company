@@ -1,0 +1,71 @@
+import { routineFor, routineIntentAt } from '../../domain/employees/routine.ts';
+import { err, ok, type Result } from '../../shared/result.ts';
+import { simCalendar } from '../clock/sim-time.ts';
+import { SIM_STATE_SCHEMA_VERSION, type SimState } from './sim-state.ts';
+
+export type MigrationError =
+  | { readonly code: 'BAD_SNAPSHOT' }
+  | { readonly code: 'SCHEMA_MISMATCH'; readonly expected: number; readonly actual: number };
+
+type Json = Record<string, unknown>;
+
+/** v2 → v3: work, meetings, director agenda, hiring and activity (Phases 3–4). */
+function v2ToV3(s: Json): Json {
+  const startDate = s.startDate as string;
+  const clock = s.clock as { minute: number };
+  const cal = simCalendar(startDate, clock.minute);
+  const employees = (s.employees ?? {}) as Record<string, Json>;
+  for (const e of Object.values(employees)) {
+    const routine = routineFor(e.id as string);
+    e.employment = 'STAFF';
+    e.skills = [];
+    e.routine = routine;
+    e.routineIntent = routineIntentAt(routine, cal.weekday, cal.hour * 60 + cal.minute);
+    e.currentTaskId = null;
+    e.meetingId = null;
+    e.departing = false;
+    const movement = e.movement as Json | null;
+    if (movement) movement.exits = false;
+  }
+  return {
+    ...s,
+    // office.v2 only adds desks to office.v1 (all v1 ids still exist).
+    layoutId: s.layoutId === 'office.v1' ? 'office.v2' : s.layoutId,
+    schemaVersion: 3,
+    projects: {},
+    tasks: {},
+    meetings: {},
+    recurringMeetings: {},
+    recurringDay: -1,
+    agenda: {},
+    directorTasks: {},
+    briefingDay: -1,
+    positions: {},
+    candidates: {},
+    activity: {},
+  };
+}
+
+const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3 };
+
+/**
+ * Upgrades a persisted state to the current schema, one version at a time. Never mutates
+ * the input. Layout changes are not migrated here (see SimulationEngine.fromSnapshot).
+ */
+export function migrateState(raw: unknown): Result<SimState, MigrationError> {
+  if (typeof raw !== 'object' || raw === null) return err({ code: 'BAD_SNAPSHOT' });
+  let s = JSON.parse(JSON.stringify(raw)) as Json;
+  if (typeof s.schemaVersion !== 'number') return err({ code: 'BAD_SNAPSHOT' });
+  let version: number = s.schemaVersion;
+  while (version < SIM_STATE_SCHEMA_VERSION) {
+    const step = MIGRATIONS[version];
+    if (!step)
+      return err({ code: 'SCHEMA_MISMATCH', expected: SIM_STATE_SCHEMA_VERSION, actual: version });
+    s = step(s);
+    version = s.schemaVersion as number;
+  }
+  if (version !== SIM_STATE_SCHEMA_VERSION) {
+    return err({ code: 'SCHEMA_MISMATCH', expected: SIM_STATE_SCHEMA_VERSION, actual: version });
+  }
+  return ok(s as unknown as SimState);
+}

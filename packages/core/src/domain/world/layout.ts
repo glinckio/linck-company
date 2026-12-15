@@ -88,6 +88,8 @@ export interface WorkstationDef {
   monitorId: string;
   /** Seat slot the owner occupies when working. */
   seatSlotId: string;
+  /** Not assignable to employees (e.g. the director's own desk). */
+  reserved?: boolean;
 }
 
 export interface WorldLayout {

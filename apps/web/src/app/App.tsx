@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useUiStore } from '../bridge/ui-store.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
-import { EmployeeList } from '../ui/panels/EmployeeList.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
+import { SidePanel } from '../ui/panels/SidePanel.tsx';
 import { TopBar } from '../ui/panels/TopBar.tsx';
 
 // three.js + R3F + drei live in their own chunk; panels render immediately.
@@ -43,7 +43,7 @@ export function App() {
         <TopBar />
         <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
           <div className="flex max-h-full min-h-0 flex-col gap-3">
-            <EmployeeList />
+            <SidePanel />
           </div>
           <div className="flex max-h-full min-h-0 flex-col items-end gap-3">
             <Inspector />

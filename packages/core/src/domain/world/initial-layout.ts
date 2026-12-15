@@ -10,7 +10,7 @@ import type {
 } from './layout.ts';
 
 /*
- * Initial office floor plan (Phase 0–2). 32 m × 22 m, centered at the origin.
+ * Office floor plan (v2, Phase 3). 32 m × 22 m, centered at the origin.
  *
  *   z=-11 ┌──────────┬────────────────────┬──────────────┐
  *         │ Recepção │   Desenvolvimento  │   Reuniões   │
@@ -54,6 +54,8 @@ for (const [i, x] of [8.5, 13.5].entries()) {
   addWorkstation(`ws.prd.${i + 1}`, 'room.product', { x, z: 5 }, 'SOUTH');
   addWorkstation(`ws.prd.${i + 3}`, 'room.product', { x, z: 8.5 }, 'SOUTH');
 }
+// Fifth desk against the back wall, in the central aisle (layout v2, free for hiring).
+addWorkstation('ws.prd.5', 'room.product', { x: 11, z: 10 }, 'SOUTH');
 obj('bookshelf.prd', 'BOOKSHELF', 'room.product', { x: 15.6, z: 6 }, -HALF_PI);
 obj('plant.prd', 'PLANT', 'room.product', { x: 6.6, z: 10.4 });
 
@@ -73,8 +75,11 @@ seat('chair.interview.guest.1', 'room.interview', { x: -6.5, z: 6 }, 0);
 seat('chair.interview.guest.2', 'room.interview', { x: -5.5, z: 6 }, 0);
 obj('plant.interview', 'PLANT', 'room.interview', { x: -8.5, z: 10.4 });
 
-// --- Board (director's office).
+// --- Board (director's office). The director is the user (no avatar): the desk is reserved.
 addWorkstation('ws.board', 'room.board', { x: -12.5, z: 8 }, 'NORTH');
+(workstations[workstations.length - 1] as WorkstationDef).reserved = true;
+// Executive assistant, by the door of the board room (layout v2).
+addWorkstation('ws.board.assistant', 'room.board', { x: -10.4, z: 3.4 }, 'NORTH');
 sofa('sofa.board', 'room.board', { x: -15.4, z: 4 }, HALF_PI);
 obj('bookshelf.board', 'BOOKSHELF', 'room.board', { x: -12.5, z: 10.7 }, PI);
 
@@ -172,8 +177,8 @@ const waypoints: WaypointDef[] = waypointDefs.map(([id, roomId, x, z]) => ({
 }));
 
 export const INITIAL_LAYOUT: WorldLayout = {
-  id: 'office.v1',
-  version: 1,
+  id: 'office.v2',
+  version: 2,
   size: { width: 32, depth: 22 },
   rooms,
   objects,

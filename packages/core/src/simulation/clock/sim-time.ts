@@ -55,3 +55,20 @@ export function formatSimClock(startDate: string, minute: number): string {
   const mm = String(c.minute).padStart(2, '0');
   return `Dia ${c.day + 1} · ${hh}:${mm}`;
 }
+
+/** Minute of the day (0–1439) at which the simulation starts. */
+export function startMinuteOfDay(startDate: string): number {
+  const d = new Date(startDate);
+  return d.getUTCHours() * MINUTES_PER_HOUR + d.getUTCMinutes();
+}
+
+/** Absolute simulation minute of `minuteOfDay` on 0-based `day` (may be negative). */
+export function absoluteMinute(startDate: string, day: number, minuteOfDay: number): number {
+  return day * MINUTES_PER_DAY + minuteOfDay - startMinuteOfDay(startDate);
+}
+
+/** Minute of the day for an absolute simulation minute. */
+export function minuteOfDayAt(startDate: string, minute: number): number {
+  const c = simCalendar(startDate, minute);
+  return c.hour * MINUTES_PER_HOUR + c.minute;
+}

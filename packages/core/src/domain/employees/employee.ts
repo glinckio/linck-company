@@ -1,5 +1,6 @@
 import type { Vec2 } from '../world/layout.ts';
 import type { EmployeeAppearance } from './appearance.ts';
+import type { Routine, RoutineIntent } from './routine.ts';
 
 export const ROLES = [
   'ENGINEERING_MANAGER',
@@ -20,6 +21,7 @@ export const ROLES = [
   'UX_DESIGNER',
   'UI_DESIGNER',
   'RECRUITER',
+  'EXECUTIVE_ASSISTANT',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -74,8 +76,14 @@ export interface Movement {
   /** Facing (yaw) to assume on arrival. */
   targetHeading: number;
   arrivalStatus: EmployeeStatus;
+  /** True when the walk ends outside the building (through the entrance). */
+  exits: boolean;
   reason: string;
 }
+
+/** STAFF = works here. CANDIDATE = visitor coming for an interview (Phase 4). */
+export const EMPLOYMENTS = ['STAFF', 'CANDIDATE'] as const;
+export type Employment = (typeof EMPLOYMENTS)[number];
 
 export interface Employee {
   id: string;
@@ -94,4 +102,21 @@ export interface Employee {
   movement: Movement | null;
   appearance: EmployeeAppearance;
   hiredAtMinute: number;
+  employment: Employment;
+  skills: string[];
+  /** Daily schedule (minutes of the day). Null for visitors. */
+  routine: Routine | null;
+  /** Last routine activity applied (edge-triggered: director orders last until it changes). */
+  routineIntent: RoutineIntent;
+  /** Task being worked on, if any. */
+  currentTaskId: string | null;
+  /** Meeting the employee is engaged in (called, attending). Has priority over routine. */
+  meetingId: string | null;
+  /** Leaving the company/building for good; removed once outside. */
+  departing: boolean;
+}
+
+/** Outside the building (before arriving, after leaving, lunch out). Not rendered. */
+export function isOutside(e: { location: { roomId: string | null } }): boolean {
+  return e.location.roomId === null;
 }

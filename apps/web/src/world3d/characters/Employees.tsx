@@ -36,6 +36,9 @@ const slotKindOf = (id: string) => SLOT_KIND.get(id);
 const WALK_CLIP_RATE = 1.5 / 1.4;
 const TURN_RATE = 10;
 const SEAT_LIFT = 0.05;
+/** Visitors (interview candidates) wear a neutral shirt. */
+const CANDIDATE_SHIRT = '#9aa0a6';
+const HIDDEN_Y = -100;
 
 /** Employees as rigged, animated characters driven by the engine state. */
 export function Employees() {
@@ -46,7 +49,15 @@ export function Employees() {
     <Suspense fallback={null}>
       <group>
         {employees.map((e) => (
-          <Avatar key={e.id} employee={e} shirt={deptColor.get(e.departmentId) ?? '#888888'} />
+          <Avatar
+            key={e.id}
+            employee={e}
+            shirt={
+              e.employment === 'CANDIDATE'
+                ? CANDIDATE_SHIRT
+                : (deptColor.get(e.departmentId) ?? '#888888')
+            }
+          />
         ))}
       </group>
     </Suspense>
@@ -120,6 +131,17 @@ const Avatar = memo(function Avatar({
     const e = state.employees[id];
     const g = group.current;
     if (!e || !g) return;
+    // Outside the building (not arrived yet, gone home, lunch out): not rendered.
+    const outside = e.location.roomId === null && e.movement === null;
+    g.visible = !outside;
+    if (outside) {
+      g.position.y = HIDDEN_Y;
+      motion.world.copy(g.position);
+      motion.from.set(e.position.x, e.position.z);
+      motion.to.set(e.position.x, e.position.z);
+      motion.rendered.set(e.position.x, e.position.z);
+      return;
+    }
 
     // 1) Position: interpolate between the last two simulation steps.
     if (e.position.x !== motion.to.x || e.position.z !== motion.to.y) {

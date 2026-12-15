@@ -5,14 +5,15 @@ import { ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
 /** Panel access to every employee (actions must not depend only on the 3D scene). */
 export function EmployeeList() {
   const departments = useSimStore((s) => s.departments);
-  const employees = useSimStore((s) => s.employees);
+  const all = useSimStore((s) => s.employees);
+  const employees = all.filter((e) => e.employment === 'STAFF' && !e.departing);
   const selection = useUiStore((s) => s.selection);
   const select = useUiStore((s) => s.select);
 
   return (
     <section
       data-testid="employee-list"
-      className="pointer-events-auto max-h-full w-64 overflow-y-auto rounded-2xl border border-line bg-paper/90 p-3 shadow-sm backdrop-blur"
+      className="pointer-events-auto max-h-full w-full overflow-y-auto rounded-2xl border border-line bg-paper/90 p-3 shadow-sm backdrop-blur"
     >
       <h2 className="mb-2 text-xs font-semibold tracking-widest text-ink-soft uppercase">Equipe</h2>
       {departments.map((d) => {

@@ -1,6 +1,5 @@
 import {
   type Command,
-  type CommandError,
   type DeepReadonly,
   type Employee,
   HAIR_COLORS,
@@ -11,28 +10,12 @@ import {
 } from '@empresa/core';
 import { useState } from 'react';
 import { simulationHost } from '../../bridge/simulation-host.ts';
+import { describeError } from '../shared/ui.tsx';
 import { HAIR_STYLE_LABEL } from '../theme/labels.ts';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 const SKIN_SWATCH = ['#f0d2b6', '#d9ad89', '#9a6a4a', '#6a4532'];
 const DESTINATIONS = INITIAL_LAYOUT.rooms.filter((r) => r.kind !== 'CORRIDOR');
-
-export function describeError(error: CommandError): string {
-  switch (error.code) {
-    case 'NO_FREE_SLOT':
-      return 'Não há lugar livre nessa sala.';
-    case 'SLOT_UNAVAILABLE':
-      return 'Esse lugar está ocupado ou reservado.';
-    case 'NO_CHANGE':
-      return 'Já está lá.';
-    case 'NO_WORKSTATION':
-      return 'Sem estação de trabalho atribuída.';
-    case 'INVALID_STATUS_TRANSITION':
-      return 'Não pode se mover agora.';
-    default:
-      return `Não foi possível (${error.code}).`;
-  }
-}
 
 /** Dispatches and returns a user-facing error message (or null). */
 export function run(command: Command): string | null {

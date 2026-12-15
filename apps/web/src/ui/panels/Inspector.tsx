@@ -5,6 +5,7 @@ import { useUiStore } from '../../bridge/ui-store.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
 import { EmployeeActions, MeetingActions } from './EmployeeActions.tsx';
+import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 
@@ -16,7 +17,7 @@ export function Inspector() {
   if (!selection) return null;
 
   const roomName = (id: string | null) =>
-    INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—';
+    id === null ? 'Fora do prédio' : (INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—');
   // Includes reservations: someone walking to a seat already holds it.
   const occupantOf = (slotId: string) =>
     employees.find((e) => e.location.slotId === slotId || e.movement?.targetSlotId === slotId);
@@ -29,7 +30,8 @@ export function Inspector() {
     const dept = departments.find((d) => d.id === e.departmentId);
     const manager = employees.find((x) => x.id === e.managerId);
     const following = followId === e.id;
-    title = 'Funcionário';
+    const visitor = e.employment === 'CANDIDATE';
+    title = visitor ? 'Candidato(a) em visita' : 'Funcionário';
     body = (
       <>
         <h3 className="text-base font-bold">{e.name}</h3>
@@ -75,7 +77,9 @@ export function Inspector() {
             {following ? 'Parar de seguir' : 'Seguir'}
           </button>
         </div>
-        <EmployeeActions employee={e} />
+        {!visitor && <EmployeeActions employee={e} />}
+        {!visitor && <EmployeeDetails employee={e} />}
+        {!visitor && <EmployeeManagement employee={e} />}
       </>
     );
   } else if (selection.kind === 'room') {
@@ -108,6 +112,7 @@ export function Inspector() {
             Focar sala
           </button>
         </div>
+        <RoomSchedule roomId={room.id} />
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );
@@ -144,7 +149,7 @@ export function Inspector() {
   return (
     <aside
       data-testid="inspector"
-      className="pointer-events-auto w-72 rounded-2xl border border-line bg-paper/95 p-4 shadow-md backdrop-blur"
+      className="pointer-events-auto max-h-full w-80 overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 shadow-md backdrop-blur"
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[10px] font-semibold tracking-widest text-ink-soft uppercase">

@@ -1,6 +1,6 @@
 # Arquitetura
 
-> Documento vivo. Última atualização: 2026-12-15 (Fase 2 pronta para checkpoint visual).
+> Documento vivo. Última atualização: 2026-12-15 (Fases 3 e 4 prontas — checkpoint do MVP).
 
 ## Visão geral
 
@@ -16,7 +16,7 @@ packages/core
    simulation/engine     → SimulationEngine: estado, passo fixo, behaviors
    events                → CoreEvent publicado após o comando/tick concluir
    ▲
-   └── domain (employees, departments, world layout) — regras puras
+   └── domain (employees, work, meetings, director, hiring, world layout) — regras puras
    │
    ▼ eventos + revision
 bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
@@ -29,18 +29,22 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 |---|---|
 | `core/src/shared` | `Result`, ids determinísticos, `DeepReadonly`, `assertNever` |
 | `core/src/events` | envelope `DomainEvent`, união `CoreEvent`, `EventBus`, `EventLog` (ring buffer) |
-| `core/src/domain/employees` | tipos, cargos, senioridade, **máquina de estados** de status |
+| `core/src/domain/employees` | tipos, cargos, senioridade, **máquina de estados** de status, rotina diária (`routine.ts`) |
+| `core/src/domain/work` | projetos e tarefas (ciclo de vida, prioridades, disciplinas) |
+| `core/src/domain/meetings` | reuniões e reuniões recorrentes, janelas de reunião |
+| `core/src/domain/director` | agenda e tarefas do diretor |
+| `core/src/domain/hiring` | vagas e candidatos |
 | `core/src/domain/departments`, `company` | entidades |
 | `core/src/domain/world` | planta como dados: salas, objetos, slots, waypoints, estações; validação; `resolveSlot` |
 | `core/src/simulation/clock` | tempo virtual (`sim-time`), `FixedStepClock` (acumulador) |
 | `core/src/simulation/rng` | PRNG com seed (mulberry32), estado no snapshot |
-| `core/src/simulation/engine` | `SimulationEngine`, `SimState`, ocupação de slots, contexto de handlers |
+| `core/src/simulation/engine` | `SimulationEngine`, `SimState` (schema v3), migrações, histórico de atividades, ocupação de slots, contexto de handlers |
 | `core/src/simulation/movement` | navegação (Dijkstra em waypoints, pontos de pé por slot) e movimento passo a passo com reserva de assento |
-| `core/src/simulation/behaviors` | regras por tick: `movementBehavior`, `placeholderActivity`, `placeholderBreaks` (placeholders substituídos na Fase 3) |
-| `core/src/application` | comandos, handlers, queries, seed da empresa inicial |
-| `web/src/bridge` | host do motor, projeção para UI, stores Zustand |
+| `core/src/simulation/behaviors` | regras por tick (`defaultBehaviors`): movement → presence → recurringMeetings → meetings → routine → work → assistant (ADR-0008) |
+| `core/src/application` | comandos, handlers, serviços (`services/`: trabalho, rotina, reuniões, presença, diretor, contratação, equipe), queries, seed da empresa inicial |
+| `web/src/bridge` | host do motor, projeção para UI, stores Zustand, persistência em `localStorage` |
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
-| `web/src/ui` | painéis (topo, equipe, inspetor, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
+| `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 
 ## Regras invioláveis
 
@@ -62,15 +66,19 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0005](adr/0005-ferramentas.md) | TS 6.0 + Biome, Vite fixado, E2E serial |
 | [0006](adr/0006-render-fase-1.md) | Render da Fase 1: primitivas, rótulos próprios, realce, câmera, desempenho |
 | [0007](adr/0007-movimento-e-personagens.md) | Fase 2: movimento no core, reservas, personagens GLB CC0, roupa por shader |
+| [0008](adr/0008-empresa-simulada.md) | Fases 3–4: rotina por borda, reuniões, tarefas, diretor/secretária, contratação |
+| [0009](adr/0009-persistencia-e-schema-v3.md) | Persistência local e schema v3 com migração |
 
-## Limitações conhecidas (Fase 2)
+## Limitações conhecidas (Fase 4)
 
 - Digitação é pose procedural (pacote não tem clipe); algum clipping braço/mesa.
 - Roupa pintada por shader sobre corpo base; sem variação de modelo de roupa.
 - ~8,5 MB de modelos (ver `docs/ASSETS.md`).
-- Pausas para café e alternância trabalho/foco são placeholders até a agenda da Fase 3.
+- Caminhada lenta (1,5 m/min virtual) faz reuniões começarem a reunir 40 min antes.
+- Log de eventos muito movimentado; sem filtro por tipo.
+- Câmera continua seguindo quem saiu do prédio (avatar some).
 - Pessoas não desviam umas das outras no corredor (só assentos são exclusivos).
-- Sem persistência entre recarregamentos (Fase 3).
+- Um único save local (`localStorage`); sem slots nem exportação.
 - Rótulos não são ocluídos por paredes.
 - Warning `THREE.Clock deprecated` vem de dentro do R3F 9.8; inofensivo.
 - E2E roda serial (ADR-0005).

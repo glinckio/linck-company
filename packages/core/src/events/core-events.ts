@@ -1,6 +1,9 @@
 import type { DepartmentKind } from '../domain/departments/department.ts';
+import type { AgendaKind } from '../domain/director/director.ts';
 import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { EmployeeStatus, Role, Seniority } from '../domain/employees/employee.ts';
+import type { MeetingKind } from '../domain/meetings/meeting.ts';
+import type { ProjectKind, TaskPriority, TaskStatus } from '../domain/work/work.ts';
 import type { SimSpeed } from '../simulation/clock/sim-time.ts';
 import type { DomainEvent } from './domain-event.ts';
 
@@ -32,7 +35,8 @@ export type EmployeeMovementStarted = DomainEvent<
   'EmployeeMovementStarted',
   {
     fromRoomId: string | null;
-    toRoomId: string;
+    /** Null when leaving the building. */
+    toRoomId: string | null;
     targetSlotId: string | null;
     /** Path length in meters. */
     distance: number;
@@ -42,7 +46,7 @@ export type EmployeeMovementStarted = DomainEvent<
 
 export type EmployeeArrived = DomainEvent<
   'EmployeeArrived',
-  { roomId: string; slotId: string | null }
+  { roomId: string | null; slotId: string | null }
 >;
 
 export type EmployeeAppearanceChanged = DomainEvent<
@@ -62,6 +66,127 @@ export type SimulationHourChanged = DomainEvent<
   { day: number; hour: number }
 >;
 
+// --- Phase 3: work, meetings, director agenda -------------------------------------------
+
+export type ProjectCreated = DomainEvent<
+  'ProjectCreated',
+  { name: string; client: string | null; kind: ProjectKind }
+>;
+export type TaskCreated = DomainEvent<
+  'TaskCreated',
+  { title: string; projectId: string; priority: TaskPriority; assigneeId: string | null }
+>;
+export type TaskAssigned = DomainEvent<
+  'TaskAssigned',
+  { title: string; assigneeId: string | null; previousAssigneeId: string | null; reason: string }
+>;
+export type TaskStatusChanged = DomainEvent<
+  'TaskStatusChanged',
+  {
+    title: string;
+    from: TaskStatus;
+    to: TaskStatus;
+    assigneeId: string | null;
+    note: string;
+  }
+>;
+export type MeetingScheduled = DomainEvent<
+  'MeetingScheduled',
+  {
+    title: string;
+    kind: MeetingKind;
+    roomId: string;
+    startMinute: number;
+    durationMinutes: number;
+    participantIds: string[];
+    withDirector: boolean;
+  }
+>;
+export type MeetingCancelled = DomainEvent<
+  'MeetingCancelled',
+  { title: string; participantIds: string[] }
+>;
+export type MeetingCallStarted = DomainEvent<
+  'MeetingCallStarted',
+  { title: string; callerId: string; toRoomId: string }
+>;
+export type MeetingGathering = DomainEvent<
+  'MeetingGathering',
+  { title: string; roomId: string; participantIds: string[]; absentIds: string[] }
+>;
+export type MeetingStarted = DomainEvent<
+  'MeetingStarted',
+  { title: string; roomId: string; participantIds: string[]; attendeeIds: string[] }
+>;
+export type MeetingEnded = DomainEvent<
+  'MeetingEnded',
+  { title: string; roomId: string; participantIds: string[] }
+>;
+export type AgendaItemAdded = DomainEvent<
+  'AgendaItemAdded',
+  { title: string; kind: AgendaKind; startMinute: number; meetingId: string | null }
+>;
+export type AgendaItemCancelled = DomainEvent<'AgendaItemCancelled', { title: string }>;
+export type DirectorTaskAdded = DomainEvent<
+  'DirectorTaskAdded',
+  { title: string; priority: TaskPriority; dueMinute: number | null }
+>;
+export type DirectorTaskCompleted = DomainEvent<'DirectorTaskCompleted', { title: string }>;
+export type DirectorTaskCancelled = DomainEvent<'DirectorTaskCancelled', { title: string }>;
+export type DirectorReminder = DomainEvent<
+  'DirectorReminder',
+  { title: string; startMinute: number; assistantId: string | null }
+>;
+export type DailyBriefingPrepared = DomainEvent<
+  'DailyBriefingPrepared',
+  {
+    day: number;
+    agendaItems: number;
+    meetings: number;
+    directorTasksOpen: number;
+    approvalsPending: number;
+    overdueTasks: number;
+  }
+>;
+
+// --- Phase 4: hiring and team management ------------------------------------------------
+
+export type JobPositionOpened = DomainEvent<
+  'JobPositionOpened',
+  { title: string; role: Role; departmentId: string; seniority: Seniority }
+>;
+export type CandidateApplied = DomainEvent<
+  'CandidateApplied',
+  { name: string; positionId: string; seniority: Seniority }
+>;
+export type InterviewScheduled = DomainEvent<
+  'InterviewScheduled',
+  { candidateName: string; interviewerId: string; meetingId: string; startMinute: number }
+>;
+export type InterviewCompleted = DomainEvent<
+  'InterviewCompleted',
+  { candidateName: string; interviewerId: string; score: number; employeeId: string | null }
+>;
+export type CandidateHired = DomainEvent<
+  'CandidateHired',
+  { name: string; employeeId: string; positionId: string; workstationId: string }
+>;
+export type CandidateRejected = DomainEvent<
+  'CandidateRejected',
+  { name: string; positionId: string }
+>;
+export type JobPositionClosed = DomainEvent<
+  'JobPositionClosed',
+  { title: string; reason: 'FILLED' | 'CLOSED' }
+>;
+export type EmployeeAssignmentChanged = DomainEvent<
+  'EmployeeAssignmentChanged',
+  { departmentId: string; managerId: string | null; workstationId: string | null }
+>;
+export type EmployeeDismissed = DomainEvent<'EmployeeDismissed', { name: string }>;
+/** A visitor or dismissed employee left the building and is no longer in the state. */
+export type EmployeeRemoved = DomainEvent<'EmployeeRemoved', { name: string }>;
+
 export type CoreEvent =
   | CompanyCreated
   | DepartmentCreated
@@ -73,7 +198,34 @@ export type CoreEvent =
   | SimulationPaused
   | SimulationResumed
   | SimulationSpeedChanged
-  | SimulationHourChanged;
+  | SimulationHourChanged
+  | ProjectCreated
+  | TaskCreated
+  | TaskAssigned
+  | TaskStatusChanged
+  | MeetingScheduled
+  | MeetingCancelled
+  | MeetingCallStarted
+  | MeetingGathering
+  | MeetingStarted
+  | MeetingEnded
+  | AgendaItemAdded
+  | AgendaItemCancelled
+  | DirectorTaskAdded
+  | DirectorTaskCompleted
+  | DirectorTaskCancelled
+  | DirectorReminder
+  | DailyBriefingPrepared
+  | JobPositionOpened
+  | CandidateApplied
+  | InterviewScheduled
+  | InterviewCompleted
+  | CandidateHired
+  | CandidateRejected
+  | JobPositionClosed
+  | EmployeeAssignmentChanged
+  | EmployeeDismissed
+  | EmployeeRemoved;
 
 export type CoreEventType = CoreEvent['type'];
 export type CoreEventOf<T extends CoreEventType> = Extract<CoreEvent, { type: T }>;
@@ -84,11 +236,38 @@ export const EVENT_SCHEMA_VERSIONS: { readonly [K in CoreEventType]: number } = 
   DepartmentCreated: 1,
   EmployeeCreated: 1,
   EmployeeStatusChanged: 1,
-  EmployeeMovementStarted: 1,
-  EmployeeArrived: 1,
+  EmployeeMovementStarted: 2,
+  EmployeeArrived: 2,
   EmployeeAppearanceChanged: 1,
   SimulationPaused: 1,
   SimulationResumed: 1,
   SimulationSpeedChanged: 1,
   SimulationHourChanged: 1,
+  ProjectCreated: 1,
+  TaskCreated: 1,
+  TaskAssigned: 1,
+  TaskStatusChanged: 1,
+  MeetingScheduled: 1,
+  MeetingCancelled: 1,
+  MeetingCallStarted: 1,
+  MeetingGathering: 1,
+  MeetingStarted: 1,
+  MeetingEnded: 1,
+  AgendaItemAdded: 1,
+  AgendaItemCancelled: 1,
+  DirectorTaskAdded: 1,
+  DirectorTaskCompleted: 1,
+  DirectorTaskCancelled: 1,
+  DirectorReminder: 1,
+  DailyBriefingPrepared: 1,
+  JobPositionOpened: 1,
+  CandidateApplied: 1,
+  InterviewScheduled: 1,
+  InterviewCompleted: 1,
+  CandidateHired: 1,
+  CandidateRejected: 1,
+  JobPositionClosed: 1,
+  EmployeeAssignmentChanged: 1,
+  EmployeeDismissed: 1,
+  EmployeeRemoved: 1,
 };

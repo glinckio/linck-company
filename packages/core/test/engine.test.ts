@@ -53,15 +53,15 @@ describe('SimulationEngine — commands', () => {
     const s = engine.getState();
     expect(s.company?.name).toBe('Forja Digital');
     expect(Object.keys(s.departments)).toHaveLength(6);
-    expect(Object.keys(s.employees)).toHaveLength(13);
+    expect(Object.keys(s.employees)).toHaveLength(14);
     expect(Object.values(s.employees).every((e) => e.status === 'AVAILABLE')).toBe(true);
   });
 
   it('seats employees at their workstation without double occupancy', () => {
     const s = seeded().getState();
     const seats = Object.keys(s.occupancy);
-    expect(seats).toHaveLength(13);
-    expect(new Set(Object.values(s.occupancy)).size).toBe(13);
+    expect(seats).toHaveLength(14);
+    expect(new Set(Object.values(s.occupancy)).size).toBe(14);
     for (const e of Object.values(s.employees))
       expect(s.occupancy[e.location.slotId ?? '']).toBe(e.id);
   });
@@ -266,7 +266,7 @@ describe('SimulationEngine — time', () => {
     expect(engine.revision).toBe(r0 + 3);
   });
 
-  it('placeholder activity only produces valid transitions', () => {
+  it('default behaviors only produce valid transitions', () => {
     const engine = seeded();
     const changes: CoreEvent[] = [];
     engine.subscribe('EmployeeStatusChanged', (e) => changes.push(e));

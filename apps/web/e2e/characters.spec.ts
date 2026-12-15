@@ -30,8 +30,24 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-testid="scene"] canvas')).toBeVisible();
   // Wait until the rigged characters are in the scene (GLBs loaded).
-  await expect.poll(() => avatarCount(page), { timeout: 20_000 }).toBe(13);
+  await expect.poll(() => avatarCount(page), { timeout: 20_000 }).toBe(14);
   await sim(page, (s) => s.dispatch({ type: 'PauseSimulation' }));
+  // These tests drive people by hand: clear the seeded calendar (dailies, client meeting)
+  // so scheduled meetings don't pull anyone away mid-test.
+  await sim(page, (s) => {
+    const st = s.getState() as unknown as {
+      recurringMeetings: Record<string, unknown>;
+      meetings: Record<string, { status: string }>;
+    };
+    for (const id of Object.keys(st.recurringMeetings)) {
+      s.dispatch({ type: 'DeleteRecurringMeeting', recurringMeetingId: id });
+    }
+    for (const [id, m] of Object.entries(st.meetings)) {
+      if (m.status !== 'DONE' && m.status !== 'CANCELLED') {
+        s.dispatch({ type: 'CancelMeeting', meetingId: id });
+      }
+    }
+  });
 });
 
 test.afterEach(async ({ page }) => {
@@ -113,7 +129,7 @@ test('an employee walks to the meeting room, sits and meets', async ({ page }) =
 
   // Back to the desk: stands up, walks, sits and works again.
   await page.getByTestId('inspector-back').click();
-  // Arrival sets WORKING; the placeholder behavior may then toggle WORKING/AVAILABLE/FOCUSED.
+  // Arrival sets WORKING; the work behavior may then toggle WORKING/AVAILABLE/FOCUSED.
   await sim(page, (s) => s.step(60));
   const back = await sim(page, (s) => s.getState().employees.emp_5);
   expect(back?.location.slotId).toBe('ws.eng.5.chair#seat');
@@ -180,7 +196,7 @@ test('appearance can be customized from the inspector', async ({ page }) => {
     .poll(() => sim(page, (s) => s.getState().employees.emp_1?.appearance.hairStyle))
     .toBe('BUNS');
   // The rebuilt character is back in the scene.
-  await expect.poll(() => avatarCount(page)).toBe(13);
+  await expect.poll(() => avatarCount(page)).toBe(14);
 });
 
 test('a full room is reported to the director', async ({ page }) => {

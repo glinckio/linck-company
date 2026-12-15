@@ -29,7 +29,7 @@ describe('initial layout', () => {
         'RECEPTION',
       ].sort(),
     );
-    expect(INITIAL_LAYOUT.workstations).toHaveLength(14);
+    expect(INITIAL_LAYOUT.workstations).toHaveLength(16);
   });
 
   it('gives every chair exactly one seat slot', () => {

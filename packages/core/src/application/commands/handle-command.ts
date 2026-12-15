@@ -1,12 +1,37 @@
 import { isHexColor } from '../../domain/departments/department.ts';
 import { isValidAppearance, randomAppearance } from '../../domain/employees/appearance.ts';
 import type { Employee } from '../../domain/employees/employee.ts';
+import { routineFor } from '../../domain/employees/routine.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { assertNever } from '../../shared/types.ts';
 import { isSimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
 import { checkSlotAvailable, occupySlot } from '../../simulation/engine/occupancy.ts';
 import { startMovement } from '../../simulation/movement/movement.ts';
+import {
+  addAgendaItem,
+  addDirectorTask,
+  cancelAgendaItem,
+  closeDirectorTask,
+} from '../services/director.service.ts';
+import {
+  closeJobPosition,
+  hireCandidate,
+  openJobPosition,
+  rejectCandidate,
+  scheduleInterview,
+} from '../services/hiring.service.ts';
+import { bookMeeting, cancelMeeting } from '../services/meeting.service.ts';
+import { currentIntent } from '../services/routine.service.ts';
+import { dismissEmployee, updateAssignment } from '../services/team.service.ts';
+import {
+  approveTask,
+  assignTask,
+  changeTaskStatus,
+  createProject,
+  createTask,
+  requestTaskChanges,
+} from '../services/work.service.ts';
 import type { Command, CommandError } from './commands.ts';
 import { changeEmployeeStatus } from './employee-status.service.ts';
 
@@ -37,6 +62,56 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return setPaused(ctx, false);
     case 'SetSimulationSpeed':
       return setSpeed(ctx, command.speed);
+    case 'CreateProject':
+      return createProject(ctx, command);
+    case 'CreateTask':
+      return createTask(ctx, command);
+    case 'AssignTask':
+      return assignTask(ctx, command);
+    case 'ChangeTaskStatus':
+      return changeTaskStatus(ctx, command);
+    case 'ApproveTask':
+      return approveTask(ctx, command);
+    case 'RequestTaskChanges':
+      return requestTaskChanges(ctx, command);
+    case 'ScheduleMeeting': {
+      const r = bookMeeting(ctx, { ...command, projectId: command.projectId ?? null });
+      return r.ok ? ok(undefined) : r;
+    }
+    case 'CancelMeeting':
+      return cancelMeeting(ctx, command.meetingId);
+    case 'CreateRecurringMeeting':
+      return createRecurringMeeting(ctx, command);
+    case 'DeleteRecurringMeeting':
+      if (!ctx.state.recurringMeetings[command.recurringMeetingId]) {
+        return err({ code: 'UNKNOWN_MEETING', meetingId: command.recurringMeetingId });
+      }
+      delete ctx.state.recurringMeetings[command.recurringMeetingId];
+      return ok(undefined);
+    case 'AddAgendaItem':
+      return addAgendaItem(ctx, command);
+    case 'CancelAgendaItem':
+      return cancelAgendaItem(ctx, command);
+    case 'AddDirectorTask':
+      return addDirectorTask(ctx, command);
+    case 'CompleteDirectorTask':
+      return closeDirectorTask(ctx, command.directorTaskId, 'DONE');
+    case 'CancelDirectorTask':
+      return closeDirectorTask(ctx, command.directorTaskId, 'CANCELLED');
+    case 'OpenJobPosition':
+      return openJobPosition(ctx, command);
+    case 'ScheduleInterview':
+      return scheduleInterview(ctx, command);
+    case 'HireCandidate':
+      return hireCandidate(ctx, command);
+    case 'RejectCandidate':
+      return rejectCandidate(ctx, command);
+    case 'CloseJobPosition':
+      return closeJobPosition(ctx, command);
+    case 'UpdateEmployeeAssignment':
+      return updateAssignment(ctx, command);
+    case 'DismissEmployee':
+      return dismissEmployee(ctx, command);
     default:
       return assertNever(command);
   }
@@ -101,6 +176,13 @@ function createEmployee(
     const owner = Object.values(state.employees).find((e) => e.workstationId === cmd.workstationId);
     if (owner)
       return err({ code: 'WORKSTATION_TAKEN', workstationId: cmd.workstationId, by: owner.id });
+    if (workstation.reserved) {
+      return err({ code: 'WORKSTATION_RESERVED', workstationId: cmd.workstationId });
+    }
+  }
+  const skills = (cmd.skills ?? []).map((s) => s.trim());
+  if (skills.length > 8 || skills.some((s) => s.length === 0 || s.length > 30)) {
+    return err({ code: 'INVALID_FIELD', field: 'skills' });
   }
 
   if (cmd.appearance !== undefined && !isValidAppearance(cmd.appearance)) {
@@ -131,8 +213,16 @@ function createEmployee(
     movement: null,
     appearance: cmd.appearance ? { ...cmd.appearance } : randomAppearance(ctx.random),
     hiredAtMinute: state.clock.minute,
+    employment: 'STAFF',
+    skills,
+    routine: routineFor(id),
+    routineIntent: 'DESK',
+    currentTaskId: null,
+    meetingId: null,
+    departing: false,
   };
   const employee = state.employees[id] as Employee;
+  employee.routineIntent = currentIntent(ctx, employee);
   const seatPlacement = workstation ? layout.slots.get(workstation.seatSlotId) : undefined;
   if (seatPlacement) {
     employee.position = { ...seatPlacement.stand };
@@ -192,5 +282,51 @@ function setSpeed(ctx: EngineContext, speed: number): Handled {
   if (from === speed) return err({ code: 'NO_CHANGE' });
   ctx.state.clock.speed = speed;
   ctx.emit('SimulationSpeedChanged', 'clock', { from, to: speed });
+  return ok(undefined);
+}
+
+function createRecurringMeeting(
+  ctx: EngineContext,
+  cmd: Extract<Command, { type: 'CreateRecurringMeeting' }>,
+): Handled {
+  const { state, layout } = ctx;
+  if (!validName(cmd.title)) return err({ code: 'INVALID_NAME', field: 'title' });
+  const room = layout.rooms.get(cmd.roomId);
+  if (!room) return err({ code: 'UNKNOWN_ROOM', roomId: cmd.roomId });
+  if (!Number.isInteger(cmd.minuteOfDay) || cmd.minuteOfDay < 0 || cmd.minuteOfDay >= 24 * 60) {
+    return err({ code: 'INVALID_FIELD', field: 'minuteOfDay' });
+  }
+  if (
+    !Number.isInteger(cmd.durationMinutes) ||
+    cmd.durationMinutes < 5 ||
+    cmd.durationMinutes > 480
+  ) {
+    return err({ code: 'INVALID_FIELD', field: 'durationMinutes' });
+  }
+  if (
+    cmd.weekdays.length === 0 ||
+    cmd.weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)
+  ) {
+    return err({ code: 'INVALID_FIELD', field: 'weekdays' });
+  }
+  if (cmd.participantIds.length === 0)
+    return err({ code: 'INVALID_FIELD', field: 'participantIds' });
+  for (const pid of cmd.participantIds) {
+    if (!state.employees[pid]) return err({ code: 'UNKNOWN_EMPLOYEE', employeeId: pid });
+  }
+  const id = ctx.nextId('rec');
+  state.recurringMeetings[id] = {
+    id,
+    title: cmd.title.trim(),
+    kind: cmd.kind,
+    roomId: cmd.roomId,
+    minuteOfDay: cmd.minuteOfDay,
+    durationMinutes: cmd.durationMinutes,
+    participantIds: [...cmd.participantIds],
+    weekdays: [...cmd.weekdays],
+    withDirector: cmd.withDirector ?? false,
+  };
+  // Today's instance is created by the recurring-meetings behavior on the next step.
+  state.recurringDay = -1;
   return ok(undefined);
 }

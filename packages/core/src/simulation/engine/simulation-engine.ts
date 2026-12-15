@@ -12,13 +12,21 @@ import { EventLog } from '../../events/event-log.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { nextId } from '../../shared/sequences.ts';
 import type { DeepReadonly } from '../../shared/types.ts';
+import {
+  assistantBehavior,
+  presenceBehavior,
+  routineBehavior,
+  workBehavior,
+} from '../behaviors/company-behaviors.ts';
+import { meetingBehavior, recurringMeetingsBehavior } from '../behaviors/meeting-behavior.ts';
 import { movementBehavior } from '../behaviors/movement-behavior.ts';
-import { placeholderActivity, placeholderBreaks } from '../behaviors/placeholder-activity.ts';
 import { FixedStepClock, type FixedStepClockOptions } from '../clock/fixed-step-clock.ts';
 import { MINUTES_PER_HOUR, simCalendar, simMinuteToIso } from '../clock/sim-time.ts';
 import { createRandomSource, seedFromString } from '../rng/rng.ts';
+import { recordActivity } from './activity.ts';
 import type { Behavior, EngineContext } from './engine-context.ts';
 import { indexLayout, type LayoutIndex } from './layout-index.ts';
+import { migrateState } from './migrations.ts';
 import { SIM_STATE_SCHEMA_VERSION, type SimState } from './sim-state.ts';
 
 export const DEFAULT_START_DATE = '2027-01-04T08:00:00.000Z'; // a Monday, 08:00
@@ -38,6 +46,19 @@ export interface EngineOptions {
 export interface SimSnapshot {
   readonly kind: 'empresa-virtual/sim-snapshot';
   readonly state: SimState;
+}
+
+/** Default pipeline, in execution order (movement first so others see arrivals). */
+export function defaultBehaviors(): Behavior[] {
+  return [
+    movementBehavior(),
+    presenceBehavior(),
+    recurringMeetingsBehavior(),
+    meetingBehavior(),
+    routineBehavior(),
+    workBehavior(),
+    assistantBehavior(),
+  ];
 }
 
 export type SnapshotError =
@@ -65,11 +86,7 @@ export class SimulationEngine {
     this.bus = new EventBus<CoreEvent>(options.onHandlerError);
     this.log = new EventLog<CoreEvent>(options.eventLogCapacity ?? 200);
     this.clock = new FixedStepClock(options.clock);
-    this.behaviors = options.behaviors ?? [
-      movementBehavior(),
-      placeholderActivity(),
-      placeholderBreaks(),
-    ];
+    this.behaviors = options.behaviors ?? defaultBehaviors();
     this.wallClock = options.wallClock ?? Date.now;
     this.state = restoredState ?? {
       schemaVersion: SIM_STATE_SCHEMA_VERSION,
@@ -83,6 +100,17 @@ export class SimulationEngine {
       departments: {},
       employees: {},
       occupancy: {},
+      projects: {},
+      tasks: {},
+      meetings: {},
+      recurringMeetings: {},
+      recurringDay: -1,
+      agenda: {},
+      directorTasks: {},
+      briefingDay: -1,
+      positions: {},
+      candidates: {},
+      activity: {},
     };
   }
 
@@ -93,18 +121,20 @@ export class SimulationEngine {
     if (snapshot?.kind !== 'empresa-virtual/sim-snapshot' || typeof snapshot.state !== 'object') {
       return err({ code: 'BAD_SNAPSHOT' });
     }
-    const { state } = snapshot;
-    if (state.schemaVersion !== SIM_STATE_SCHEMA_VERSION) {
+    if (snapshot.state.schemaVersion > SIM_STATE_SCHEMA_VERSION) {
       return err({
         code: 'SCHEMA_MISMATCH',
         expected: SIM_STATE_SCHEMA_VERSION,
-        actual: state.schemaVersion,
+        actual: snapshot.state.schemaVersion,
       });
     }
+    const migrated = migrateState(snapshot.state);
+    if (!migrated.ok) return migrated;
+    const state = migrated.value;
     if (state.layoutId !== options.layout.id) {
       return err({ code: 'LAYOUT_MISMATCH', expected: options.layout.id, actual: state.layoutId });
     }
-    return ok(new SimulationEngine({ ...options, seed: 0 }, clone(state)));
+    return ok(new SimulationEngine({ ...options, seed: 0 }, state));
   }
 
   /** Read-only view of the live state. Do not hold on to nested objects across ticks. */
@@ -203,7 +233,7 @@ export class SimulationEngine {
       emit: (type, entityId, payload) => {
         state.eventSequence += 1;
         const sequence = state.eventSequence;
-        pending.push({
+        const event = {
           id: `evt_${sequence}`,
           type,
           sequence,
@@ -214,7 +244,9 @@ export class SimulationEngine {
           correlationId,
           schemaVersion: EVENT_SCHEMA_VERSIONS[type],
           payload,
-        } as CoreEvent);
+        } as CoreEvent;
+        pending.push(event);
+        recordActivity(state, event);
       },
     };
     return { ctx, pending };

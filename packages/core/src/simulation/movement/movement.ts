@@ -2,6 +2,7 @@ import type { CommandError } from '../../application/commands/commands.ts';
 import { changeEmployeeStatus } from '../../application/commands/employee-status.service.ts';
 import type { Employee, EmployeeStatus, PathPoint } from '../../domain/employees/employee.ts';
 import { canTransition } from '../../domain/employees/employee-status.ts';
+import type { Vec2 } from '../../domain/world/layout.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { EngineContext } from '../engine/engine-context.ts';
 import type { LayoutIndex } from '../engine/layout-index.ts';
@@ -20,7 +21,41 @@ import {
 export type Destination =
   | { readonly kind: 'WORKSTATION' }
   | { readonly kind: 'ROOM'; readonly roomId: string }
-  | { readonly kind: 'SLOT'; readonly slotId: string };
+  | { readonly kind: 'SLOT'; readonly slotId: string }
+  /** Stand at a navigation point (e.g. to call people in a department). */
+  | { readonly kind: 'WAYPOINT'; readonly waypointId: string }
+  /** Leave the building through the entrance. */
+  | { readonly kind: 'EXIT' };
+
+export interface MovementOptions {
+  /** Business status on arrival (defaults to what the destination implies). */
+  arrivalStatus?: EmployeeStatus;
+}
+
+/** Resolved end of a walk: a slot, or a bare waypoint (slotId null). */
+interface Target {
+  slotId: string | null;
+  roomId: string;
+  stand: Vec2;
+  heading: number;
+  approach: Vec2[];
+  accessWaypointId: string;
+  exits: boolean;
+  placement: SlotPlacement | null;
+}
+
+function slotTarget(p: SlotPlacement): Target {
+  return {
+    slotId: p.slotId,
+    roomId: p.roomId,
+    stand: p.stand,
+    heading: p.heading,
+    approach: p.approach,
+    accessWaypointId: p.accessWaypointId,
+    exits: false,
+    placement: p,
+  };
+}
 
 /** Steps spent standing up before walking away from a seat. */
 export const STAND_UP_STEPS = 1;
@@ -39,6 +74,7 @@ export function isSlotUsableBy(
   if (by !== undefined && by !== employeeId) return false;
   const ws = layout.workstationBySeat.get(slotId);
   if (!ws) return true;
+  if (ws.reserved) return false;
   const owner = Object.values(state.employees).find((e) => e.workstationId === ws.id);
   return !owner || owner.id === employeeId;
 }
@@ -62,7 +98,7 @@ function resolveDestination(
   ctx: EngineContext,
   employee: Employee,
   destination: Destination,
-): Result<SlotPlacement, CommandError> {
+): Result<Target, CommandError> {
   const { state, layout } = ctx;
   switch (destination.kind) {
     case 'WORKSTATION': {
@@ -76,7 +112,7 @@ function resolveDestination(
       if (!isSlotUsableBy(state, layout, placement.slotId, employee.id)) {
         return err({ code: 'SLOT_UNAVAILABLE', slotId: placement.slotId });
       }
-      return ok(placement);
+      return ok(slotTarget(placement));
     }
     case 'ROOM': {
       if (!layout.rooms.has(destination.roomId)) {
@@ -89,7 +125,24 @@ function resolveDestination(
       const free = freeSlotsInRoom(state, layout, destination.roomId, employee.id);
       const first = free[0];
       if (!first) return err({ code: 'NO_FREE_SLOT', roomId: destination.roomId });
-      return ok(first);
+      return ok(slotTarget(first));
+    }
+    case 'WAYPOINT':
+    case 'EXIT': {
+      const id =
+        destination.kind === 'EXIT' ? layout.layout.entranceWaypointId : destination.waypointId;
+      const wp = layout.waypoints.get(id);
+      if (!wp) return err({ code: 'UNKNOWN_WAYPOINT', waypointId: id });
+      return ok({
+        slotId: null,
+        roomId: wp.roomId,
+        stand: wp.position,
+        heading: employee.heading,
+        approach: [],
+        accessWaypointId: wp.id,
+        exits: destination.kind === 'EXIT',
+        placement: null,
+      });
     }
   }
 }
@@ -98,8 +151,11 @@ function resolveDestination(
 export function arrivalStatusFor(
   layout: LayoutIndex,
   employee: Employee,
-  slot: SlotPlacement,
+  slot: Pick<SlotPlacement, 'slotId' | 'roomId' | 'objectKind'>,
 ): EmployeeStatus {
+  if (slot.objectKind === 'SOFA' && layout.rooms.get(slot.roomId)?.kind === 'CAFE') {
+    return 'AT_LEISURE';
+  }
   const ws = layout.workstationBySeat.get(slot.slotId);
   if (ws && ws.id === employee.workstationId) return 'WORKING';
   switch (layout.rooms.get(slot.roomId)?.kind) {
@@ -122,7 +178,7 @@ export function arrivalStatusFor(
 export function planPath(
   layout: LayoutIndex,
   employee: Employee,
-  target: SlotPlacement,
+  target: Pick<Target, 'accessWaypointId' | 'approach'>,
 ): PathPoint[] | null {
   const path: PathPoint[] = [];
   pushPoint(path, employee.position, null);
@@ -172,6 +228,7 @@ export function startMovement(
   employeeId: string,
   destination: Destination,
   reason: string,
+  options: MovementOptions = {},
 ): Result<void, CommandError> {
   const { state, layout } = ctx;
   const employee = state.employees[employeeId];
@@ -181,8 +238,21 @@ export function startMovement(
   if (!target.ok) return target;
   const slot = target.value;
 
-  if (!employee.movement && employee.location.slotId === slot.slotId) {
-    return err({ code: 'NO_CHANGE' });
+  if (!employee.movement) {
+    if (slot.slotId !== null && employee.location.slotId === slot.slotId) {
+      return err({ code: 'NO_CHANGE' });
+    }
+    if (slot.exits && employee.location.roomId === null) return err({ code: 'NO_CHANGE' });
+    if (
+      slot.slotId === null &&
+      !slot.exits &&
+      employee.location.slotId === null &&
+      employee.location.roomId !== null &&
+      employee.location.waypointId === slot.accessWaypointId &&
+      Math.hypot(employee.position.x - slot.stand.x, employee.position.z - slot.stand.z) < 1e-6
+    ) {
+      return err({ code: 'NO_CHANGE' });
+    }
   }
   if (employee.status !== 'WALKING' && !canTransition(employee.status, 'WALKING')) {
     return err({ code: 'INVALID_STATUS_TRANSITION', from: employee.status, to: 'WALKING' });
@@ -197,7 +267,12 @@ export function startMovement(
     layout.slots.get(employee.location.slotId)?.slotKind === 'SIT';
   const fromRoomId = employee.location.roomId;
   releaseSlotsOf(state, employee.id);
-  state.occupancy[slot.slotId] = employee.id; // reservation
+  if (slot.slotId !== null) state.occupancy[slot.slotId] = employee.id; // reservation
+  const defaultArrival: EmployeeStatus = slot.placement
+    ? arrivalStatusFor(layout, employee, slot.placement)
+    : slot.exits
+      ? 'OFFLINE'
+      : 'AVAILABLE';
   employee.movement = {
     path,
     segment: 0,
@@ -207,13 +282,14 @@ export function startMovement(
     targetSlotId: slot.slotId,
     targetWaypointId: slot.accessWaypointId,
     targetHeading: slot.heading,
-    arrivalStatus: arrivalStatusFor(layout, employee, slot),
+    arrivalStatus: options.arrivalStatus ?? defaultArrival,
+    exits: slot.exits,
     reason,
   };
   if (employee.status !== 'WALKING') changeEmployeeStatus(ctx, employee.id, 'WALKING', reason);
   ctx.emit('EmployeeMovementStarted', employee.id, {
     fromRoomId,
-    toRoomId: slot.roomId,
+    toRoomId: slot.exits ? null : slot.roomId,
     targetSlotId: slot.slotId,
     distance: Math.round(pathLength(path) * 100) / 100,
     reason,
@@ -261,11 +337,16 @@ function arrive(ctx: EngineContext, employee: Employee): void {
   employee.position = { x: last.x, z: last.z };
   employee.heading = m.targetHeading;
   employee.location = {
-    roomId: m.targetRoomId,
+    roomId: m.exits ? null : m.targetRoomId,
     waypointId: m.targetWaypointId,
     slotId: m.targetSlotId,
   };
   employee.movement = null;
-  ctx.emit('EmployeeArrived', employee.id, { roomId: m.targetRoomId, slotId: m.targetSlotId });
-  changeEmployeeStatus(ctx, employee.id, m.arrivalStatus, m.reason);
+  ctx.emit('EmployeeArrived', employee.id, {
+    roomId: m.exits ? null : m.targetRoomId,
+    slotId: m.targetSlotId,
+  });
+  if (employee.status !== m.arrivalStatus) {
+    changeEmployeeStatus(ctx, employee.id, m.arrivalStatus, m.reason);
+  }
 }
