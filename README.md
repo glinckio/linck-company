@@ -30,4 +30,4 @@ apps/web        React + React Three Fiber + painéis; consome @empresa/core
 docs/           plano, arquitetura, ADRs
 ```
 
-Veja [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/).
+Comece por [CLAUDE.md](CLAUDE.md) e [docs/ROADMAP.md](docs/ROADMAP.md). Visão: [especificação](docs/ESPECIFICACAO.md) + [adendo do diretor](docs/VISAO-AGENTES.md) (secretária, agentes de dev e de design). Arquitetura: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/).

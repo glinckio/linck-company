@@ -1,6 +1,6 @@
 # Plano técnico — Fase 0 (Fundação) e Fase 1 (Ambiente 3D)
 
-> Status: **aprovado em 2026-12-15**. Fases 0 e 1 concluídas. **Checkpoint visual aprovado pelo diretor em 2026-12-15** (visual procedural; refinamentos futuros previstos). Projeção padrão segue perspectiva, com alternância para isométrica.
+> Status: **aprovado em 2026-12-15** (histórico; status atual em [ROADMAP.md](ROADMAP.md)). Fases 0 e 1 concluídas. **Checkpoint visual aprovado pelo diretor em 2026-12-15** (visual procedural; refinamentos futuros previstos). Projeção padrão segue perspectiva, com alternância para isométrica.
 > Data: 2026-12-15
 
 ---
