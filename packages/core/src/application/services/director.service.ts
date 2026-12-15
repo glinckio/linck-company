@@ -1,4 +1,8 @@
-import { AGENDA_KINDS, type AgendaItem } from '../../domain/director/director.ts';
+import {
+  AGENDA_KINDS,
+  type AgendaItem,
+  type ExternalAgendaSource,
+} from '../../domain/director/director.ts';
 import { TASK_PRIORITIES } from '../../domain/work/work.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
@@ -12,6 +16,11 @@ import {
 
 type Handled = Result<void, CommandError>;
 const validTitle = (s: string) => s.trim().length > 0 && s.trim().length <= 120;
+const validLink = (s: string) => s.length <= 500 && /^https?:\/\/\S+$/.test(s);
+/** External calendars may hold long or untitled events; keep them, but bounded. */
+const MAX_EXTERNAL_ITEMS = 500;
+const EXTERNAL_SOURCES: readonly ExternalAgendaSource[] = ['GOOGLE', 'MICROSOFT'];
+const EXTERNAL_MAX_DURATION = 14 * 24 * 60;
 
 export function addAgendaItem(
   ctx: EngineContext,
@@ -36,6 +45,8 @@ export function addAgendaItem(
   const participants = cmd.participantIds ?? [];
   const location = cmd.location?.trim() || null;
   if (location && location.length > 80) return err({ code: 'INVALID_FIELD', field: 'location' });
+  const link = cmd.link?.trim() || null;
+  if (link && !validLink(link)) return err({ code: 'INVALID_FIELD', field: 'link' });
 
   const spec =
     participants.length > 0
@@ -72,6 +83,9 @@ export function addAgendaItem(
     location,
     meetingId,
     notes: cmd.notes?.trim() ?? '',
+    link,
+    source: 'MANUAL',
+    externalId: null,
     status: 'PLANNED',
     createdAtMinute: state.clock.minute,
     remindedAtMinute: null,
@@ -143,5 +157,117 @@ export function closeDirectorTask(
   task.completedAtMinute = ctx.state.clock.minute;
   if (outcome === 'DONE') ctx.emit('DirectorTaskCompleted', id, { title: task.title });
   else ctx.emit('DirectorTaskCancelled', id, { title: task.title });
+  return ok(undefined);
+}
+
+export function syncExternalAgenda(
+  ctx: EngineContext,
+  cmd: Extract<Command, { type: 'SyncExternalAgenda' }>,
+): Handled {
+  const { state } = ctx;
+  if (!EXTERNAL_SOURCES.includes(cmd.source)) {
+    return err({ code: 'INVALID_FIELD', field: 'source' });
+  }
+  if (
+    !Number.isInteger(cmd.fromMinute) ||
+    !Number.isInteger(cmd.toMinute) ||
+    cmd.toMinute <= cmd.fromMinute
+  ) {
+    return err({ code: 'INVALID_FIELD', field: 'range' });
+  }
+  if (cmd.items.length > MAX_EXTERNAL_ITEMS) return err({ code: 'INVALID_FIELD', field: 'items' });
+  const seen = new Set<string>();
+  for (const e of cmd.items) {
+    if (typeof e.externalId !== 'string' || e.externalId.length === 0 || seen.has(e.externalId)) {
+      return err({ code: 'INVALID_FIELD', field: 'externalId' });
+    }
+    seen.add(e.externalId);
+    if (!Number.isInteger(e.startMinute))
+      return err({ code: 'INVALID_FIELD', field: 'startMinute' });
+    if (
+      !Number.isInteger(e.durationMinutes) ||
+      e.durationMinutes < 0 ||
+      e.durationMinutes > EXTERNAL_MAX_DURATION
+    ) {
+      return err({ code: 'INVALID_FIELD', field: 'durationMinutes' });
+    }
+    if (e.link !== null && !validLink(e.link)) return err({ code: 'INVALID_FIELD', field: 'link' });
+  }
+
+  // --- validated: mutate
+  const existing = new Map<string, AgendaItem>();
+  for (const item of Object.values(state.agenda)) {
+    if (item.source === cmd.source && item.externalId) existing.set(item.externalId, item);
+  }
+  let added = 0;
+  let updated = 0;
+  let removed = 0;
+  for (const e of cmd.items) {
+    const title = e.title.trim().slice(0, 120) || '(sem título)';
+    const location = e.location?.trim().slice(0, 80) || null;
+    const notes = e.notes.trim().slice(0, 2000);
+    const prev = existing.get(e.externalId);
+    if (prev) {
+      const changed =
+        prev.title !== title ||
+        prev.startMinute !== e.startMinute ||
+        prev.durationMinutes !== e.durationMinutes ||
+        prev.location !== location ||
+        prev.link !== e.link ||
+        prev.notes !== notes ||
+        prev.status !== 'PLANNED';
+      if (changed) {
+        if (prev.startMinute !== e.startMinute) prev.remindedAtMinute = null;
+        Object.assign(prev, {
+          title,
+          startMinute: e.startMinute,
+          durationMinutes: e.durationMinutes,
+          location,
+          link: e.link,
+          notes,
+          status: 'PLANNED',
+        });
+        updated++;
+      }
+      continue;
+    }
+    const id = ctx.nextId('agenda');
+    state.agenda[id] = {
+      id,
+      title,
+      kind: 'EVENT',
+      startMinute: e.startMinute,
+      durationMinutes: e.durationMinutes,
+      roomId: null,
+      location,
+      meetingId: null,
+      notes,
+      link: e.link,
+      source: cmd.source,
+      externalId: e.externalId,
+      status: 'PLANNED',
+      createdAtMinute: state.clock.minute,
+      // Past events need no reminder.
+      remindedAtMinute: e.startMinute <= state.clock.minute ? state.clock.minute : null,
+    };
+    added++;
+  }
+  for (const [externalId, item] of existing) {
+    if (seen.has(externalId)) continue;
+    if (item.startMinute < cmd.fromMinute || item.startMinute >= cmd.toMinute) continue;
+    delete state.agenda[item.id];
+    removed++;
+  }
+  ctx.emit('ExternalAgendaSynced', cmd.source, { source: cmd.source, added, updated, removed });
+  return ok(undefined);
+}
+
+export function removeAgendaSource(ctx: EngineContext, source: ExternalAgendaSource): Handled {
+  if (!EXTERNAL_SOURCES.includes(source)) {
+    return err({ code: 'INVALID_FIELD', field: 'source' });
+  }
+  const items = Object.values(ctx.state.agenda).filter((a) => a.source === source);
+  for (const item of items) delete ctx.state.agenda[item.id];
+  ctx.emit('AgendaSourceRemoved', source, { source, removed: items.length });
   return ok(undefined);
 }

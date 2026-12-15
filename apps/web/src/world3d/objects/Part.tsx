@@ -5,7 +5,7 @@ import { GEO, type GeoKey, material } from '../materials.ts';
 export const HighlightContext = createContext<'none' | 'hover' | 'selected'>('none');
 
 const HIGHLIGHT = {
-  selected: { emissive: '#c8553d', intensity: 0.75 },
+  selected: { emissive: '#22d3ee', intensity: 0.75 },
   hover: { emissive: '#ffffff', intensity: 0.25 },
 } as const;
 
@@ -60,7 +60,7 @@ export function SelectionRing({ radius = 0.6 }: { radius?: number }) {
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
       <ringGeometry args={[radius, radius + (highlight === 'selected' ? 0.12 : 0.06), 40]} />
       <meshBasicMaterial
-        color={highlight === 'selected' ? '#c8553d' : '#ffffff'}
+        color={highlight === 'selected' ? '#22d3ee' : '#ffffff'}
         transparent
         opacity={0.9}
       />

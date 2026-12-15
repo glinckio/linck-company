@@ -24,7 +24,7 @@ interface SeedEmployee {
   look: EmployeeAppearance;
 }
 
-/** Fictional starting company. All names are invented. */
+/** Departments exist from day one, even empty (hiring fills them). */
 const DEPARTMENTS: SeedDepartment[] = [
   { key: 'board', name: 'Diretoria', kind: 'BOARD', color: '#c8553d', roomId: 'room.board' },
   {
@@ -40,6 +40,7 @@ const DEPARTMENTS: SeedDepartment[] = [
   { key: 'people', name: 'Pessoas', kind: 'PEOPLE', color: '#7a9e4f', roomId: 'room.reception' },
 ];
 
+/** Demo company staff. All names are invented. */
 const EMPLOYEES: SeedEmployee[] = [
   {
     name: 'Helena Prado',
@@ -169,20 +170,37 @@ const EMPLOYEES: SeedEmployee[] = [
   },
 ];
 
-/**
- * Populates an empty engine with the starting company through regular commands,
- * so seeding exercises exactly the same validation as user actions.
- */
-export function seedCompany(engine: SimulationEngine, companyName = 'Forja Digital'): void {
-  const run = (command: Command): readonly { type: string; entityId: string }[] => {
+export interface SeedOptions {
+  companyName?: string;
+  directorName?: string;
+}
+
+/** The director's real starting point: an empty office with the receptionist. */
+const RECEPTIONIST: SeedEmployee = {
+  name: 'Danielly Laise',
+  role: 'EXECUTIVE_ASSISTANT',
+  seniority: 'SENIOR',
+  dept: 'board',
+  manager: null,
+  workstationId: 'ws.reception',
+  look: { body: 'BODY_B', skinTone: 1, hairStyle: 'LONG', hairColor: '#2a211c' },
+};
+
+function seeder(engine: SimulationEngine): Run {
+  return (command: Command) => {
     const result = engine.dispatch(command, { correlationId: 'seed' });
     if (!result.ok)
       throw new Error(`Seed failed on ${command.type}: ${JSON.stringify(result.error)}`);
     return result.value;
   };
+}
 
-  run({ type: 'CreateCompany', name: companyName });
-
+function seedBase(run: Run, opts: SeedOptions): Map<string, string> {
+  run({
+    type: 'CreateCompany',
+    name: opts.companyName ?? 'Forja Digital',
+    directorName: opts.directorName ?? 'Gabriel Linck',
+  });
   const deptIds = new Map<string, string>();
   for (const d of DEPARTMENTS) {
     const [event] = run({
@@ -194,21 +212,45 @@ export function seedCompany(engine: SimulationEngine, companyName = 'Forja Digit
     });
     if (event) deptIds.set(d.key, event.entityId);
   }
+  return deptIds;
+}
 
+function hire(run: Run, deptIds: Map<string, string>, e: SeedEmployee, managerId: string | null) {
+  const [event] = run({
+    type: 'CreateEmployee',
+    name: e.name,
+    role: e.role,
+    seniority: e.seniority,
+    departmentId: deptIds.get(e.dept) ?? '',
+    managerId,
+    workstationId: e.workstationId,
+    appearance: e.look,
+  });
+  return event?.entityId ?? '';
+}
+
+/**
+ * The company the director starts with: departments and the receptionist only — no
+ * fictional projects, meetings or agenda. Seeding goes through regular commands, so it
+ * exercises exactly the same validation as user actions.
+ */
+export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
+  const run = seeder(engine);
+  const deptIds = seedBase(run, opts);
+  hire(run, deptIds, RECEPTIONIST, null);
+}
+
+/**
+ * Fictional demo company (14 people, projects, dailies, a first agenda). Used by tests,
+ * the CLI demo and `?demo` in development. All names are invented.
+ */
+export function seedDemoCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
+  const run = seeder(engine);
+  const deptIds = seedBase(run, opts);
   const employeeIds = new Map<string, string>();
   for (const e of EMPLOYEES) {
     const managerId = e.manager === null ? null : (employeeIds.get(e.manager) ?? null);
-    const [event] = run({
-      type: 'CreateEmployee',
-      name: e.name,
-      role: e.role,
-      seniority: e.seniority,
-      departmentId: deptIds.get(e.dept) ?? '',
-      managerId,
-      workstationId: e.workstationId,
-      appearance: e.look,
-    });
-    if (event) employeeIds.set(e.name, event.entityId);
+    employeeIds.set(e.name, hire(run, deptIds, e, managerId));
   }
   seedWork(engine, run, employeeIds);
 }

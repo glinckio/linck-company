@@ -1,5 +1,5 @@
 import type { DepartmentKind } from '../domain/departments/department.ts';
-import type { AgendaKind } from '../domain/director/director.ts';
+import type { AgendaKind, ExternalAgendaSource } from '../domain/director/director.ts';
 import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { EmployeeStatus, Role, Seniority } from '../domain/employees/employee.ts';
 import type { MeetingKind } from '../domain/meetings/meeting.ts';
@@ -127,6 +127,14 @@ export type AgendaItemAdded = DomainEvent<
   { title: string; kind: AgendaKind; startMinute: number; meetingId: string | null }
 >;
 export type AgendaItemCancelled = DomainEvent<'AgendaItemCancelled', { title: string }>;
+export type ExternalAgendaSynced = DomainEvent<
+  'ExternalAgendaSynced',
+  { source: ExternalAgendaSource; added: number; updated: number; removed: number }
+>;
+export type AgendaSourceRemoved = DomainEvent<
+  'AgendaSourceRemoved',
+  { source: ExternalAgendaSource; removed: number }
+>;
 export type DirectorTaskAdded = DomainEvent<
   'DirectorTaskAdded',
   { title: string; priority: TaskPriority; dueMinute: number | null }
@@ -211,6 +219,8 @@ export type CoreEvent =
   | MeetingEnded
   | AgendaItemAdded
   | AgendaItemCancelled
+  | ExternalAgendaSynced
+  | AgendaSourceRemoved
   | DirectorTaskAdded
   | DirectorTaskCompleted
   | DirectorTaskCancelled
@@ -255,6 +265,8 @@ export const EVENT_SCHEMA_VERSIONS: { readonly [K in CoreEventType]: number } = 
   MeetingEnded: 1,
   AgendaItemAdded: 1,
   AgendaItemCancelled: 1,
+  ExternalAgendaSynced: 1,
+  AgendaSourceRemoved: 1,
   DirectorTaskAdded: 1,
   DirectorTaskCompleted: 1,
   DirectorTaskCancelled: 1,

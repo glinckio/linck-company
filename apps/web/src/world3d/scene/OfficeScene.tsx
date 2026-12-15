@@ -21,8 +21,8 @@ export default function OfficeScene() {
         if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __scene: scene });
       }}
     >
-      <color attach="background" args={['#efe8dc']} />
-      <fog attach="fog" args={['#efe8dc', 120, 260]} />
+      <color attach="background" args={['#0b1020']} />
+      <fog attach="fog" args={['#0b1020', 120, 260]} />
       <Lights />
       <Rooms />
       <Walls />

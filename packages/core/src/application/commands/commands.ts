@@ -1,5 +1,9 @@
 import type { DepartmentKind } from '../../domain/departments/department.ts';
-import type { AgendaKind } from '../../domain/director/director.ts';
+import type {
+  AgendaKind,
+  ExternalAgendaEntry,
+  ExternalAgendaSource,
+} from '../../domain/director/director.ts';
 import type { EmployeeAppearance } from '../../domain/employees/appearance.ts';
 import type { EmployeeStatus, Role, Seniority } from '../../domain/employees/employee.ts';
 import type { MeetingKind } from '../../domain/meetings/meeting.ts';
@@ -8,7 +12,7 @@ import type { SimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { Destination } from '../../simulation/movement/movement.ts';
 
 export type Command =
-  | { type: 'CreateCompany'; name: string }
+  | { type: 'CreateCompany'; name: string; directorName?: string }
   | {
       type: 'CreateDepartment';
       name: string;
@@ -105,8 +109,22 @@ export type Command =
       /** Non-empty → also books a meeting with these employees in `roomId`. */
       participantIds?: string[];
       notes?: string;
+      link?: string | null;
     }
   | { type: 'CancelAgendaItem'; agendaItemId: string }
+  /**
+   * Mirrors an external calendar for [fromMinute, toMinute): upserts by external id and
+   * removes items of that source in that range that are no longer there.
+   */
+  | {
+      type: 'SyncExternalAgenda';
+      source: ExternalAgendaSource;
+      fromMinute: number;
+      toMinute: number;
+      items: ExternalAgendaEntry[];
+    }
+  /** Forgets every item of a source (calendar disconnected). */
+  | { type: 'RemoveAgendaSource'; source: ExternalAgendaSource }
   | { type: 'AddDirectorTask'; title: string; priority: TaskPriority; dueMinute: number | null }
   | { type: 'CompleteDirectorTask'; directorTaskId: string }
   | { type: 'CancelDirectorTask'; directorTaskId: string }

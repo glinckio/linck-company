@@ -112,7 +112,7 @@ export function EmployeeDetails({ employee: e }: { employee: DeepReadonly<Employ
             <span className="shrink-0 font-mono text-ink-soft tabular-nums">
               {clockOf(startDate, h.simMinute)}
             </span>
-            <span>{formatEvent(h as CoreEvent, names)}</span>
+            <span>{formatEvent(h as CoreEvent, names, startDate)}</span>
           </li>
         ))}
       </ol>

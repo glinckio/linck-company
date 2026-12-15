@@ -4,7 +4,7 @@ import {
   freeWorkstationIds,
   pendingApprovals,
 } from '../src/application/queries/queries.ts';
-import { seedCompany } from '../src/application/seed.ts';
+import { seedCompany, seedDemoCompany } from '../src/application/seed.ts';
 import { routineFor, routineIntentAt } from '../src/domain/employees/routine.ts';
 import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
 import type { CoreEvent, CoreEventType } from '../src/events/core-events.ts';
@@ -17,7 +17,7 @@ const FIXED_WALL = () => Date.UTC(2026, 11, 15, 12, 0, 0);
 
 function seeded(seed = 'company') {
   const engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed, wallClock: FIXED_WALL });
-  seedCompany(engine);
+  seedDemoCompany(engine);
   return engine;
 }
 
@@ -169,7 +169,7 @@ describe('tasks', () => {
       seed: 'deps',
       wallClock: FIXED_WALL,
     });
-    seedCompany(engine);
+    seedDemoCompany(engine);
     const project = Object.values(engine.getState().projects)[0]?.id as string;
     const larissa = byName(engine, 'Larissa Couto');
     const a = engine.dispatch({
@@ -596,7 +596,9 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(3);
+    expect(migrated.value.schemaVersion).toBe(4);
+    expect(migrated.value.company?.directorName).toBe('Diretor');
+    expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
     expect(migrated.value.layoutId).toBe('office.v2');
     expect(
       Object.values(migrated.value.employees).every((e) => e.employment === 'STAFF' && e.routine),
@@ -627,5 +629,82 @@ describe('persistence', () => {
     for (const list of Object.values(s.activity))
       expect(list.length).toBeLessThanOrEqual(ACTIVITY_HISTORY_LIMIT);
     expect(JSON.stringify(s).length).toBeLessThan(1_500_000);
+  });
+});
+
+describe("the director's real company", () => {
+  it('starts with the receptionist only and no fictional data', () => {
+    const engine = new SimulationEngine({
+      layout: INITIAL_LAYOUT,
+      seed: 'real',
+      wallClock: FIXED_WALL,
+    });
+    seedCompany(engine);
+    const s = engine.getState();
+    expect(s.company?.directorName).toBe('Gabriel Linck');
+    const people = Object.values(s.employees);
+    expect(people.map((e) => e.name)).toEqual(['Danielly Laise']);
+    expect(people[0]?.role).toBe('EXECUTIVE_ASSISTANT');
+    expect(people[0]?.workstationId).toBe('ws.reception');
+    expect(Object.keys(s.projects)).toHaveLength(0);
+    expect(Object.keys(s.agenda)).toHaveLength(0);
+    expect(Object.keys(s.recurringMeetings)).toHaveLength(0);
+    // A full day runs without anyone else.
+    engine.step(24 * 60);
+    expect(Object.keys(engine.getState().employees)).toHaveLength(1);
+  });
+
+  it('mirrors an external calendar: upsert, remove stale, keep other sources', () => {
+    const engine = seeded();
+    const base = {
+      externalId: 'g1',
+      title: 'Reunião Google',
+      startMinute: 120,
+      durationMinutes: 30,
+      location: null,
+      link: 'https://meet.google.com/abc',
+      notes: '',
+    };
+    const sync = (items: (typeof base)[]) =>
+      engine.dispatch({
+        type: 'SyncExternalAgenda',
+        source: 'GOOGLE',
+        fromMinute: 0,
+        toMinute: 2000,
+        items,
+      });
+    expect(sync([base, { ...base, externalId: 'g2', title: 'Outra', startMinute: 300 }]).ok).toBe(
+      true,
+    );
+    const google = () =>
+      Object.values(engine.getState().agenda).filter((a) => a.source === 'GOOGLE');
+    expect(google()).toHaveLength(2);
+    expect(google().find((a) => a.externalId === 'g1')?.link).toBe('https://meet.google.com/abc');
+
+    // Moved and one deleted upstream.
+    expect(sync([{ ...base, startMinute: 150 }]).ok).toBe(true);
+    expect(google()).toHaveLength(1);
+    expect(google()[0]?.startMinute).toBe(150);
+
+    // Overlapping external events do not block the director's own appointments.
+    expect(
+      engine.dispatch({
+        type: 'AddAgendaItem',
+        title: 'Manual',
+        kind: 'EVENT',
+        startMinute: 150,
+        durationMinutes: 30,
+      }).ok,
+    ).toBe(true);
+
+    // Invalid input changes nothing.
+    const before = JSON.stringify(engine.getState().agenda);
+    expect(sync([base, base])).toMatchObject({ ok: false, error: { code: 'INVALID_FIELD' } });
+    expect(sync([{ ...base, link: 'javascript:alert(1)' }])).toMatchObject({ ok: false });
+    expect(JSON.stringify(engine.getState().agenda)).toBe(before);
+
+    expect(engine.dispatch({ type: 'RemoveAgendaSource', source: 'GOOGLE' }).ok).toBe(true);
+    expect(google()).toHaveLength(0);
+    expect(Object.values(engine.getState().agenda).some((a) => a.title === 'Manual')).toBe(true);
   });
 });

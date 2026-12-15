@@ -45,14 +45,14 @@ export function SceneLabels() {
           <Label key={e.id} id={`emp:${e.id}`} anchor={() => anchorAbove(e.id)}>
             <div
               data-testid="name-label"
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/85 px-2 py-0.5 text-[11px] text-paper shadow"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-accent/85 px-2 py-0.5 text-[11px] text-night shadow"
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ background: STATUS_COLOR[e.status] }}
               />
               {e.name.split(' ')[0]}
-              <span className="text-paper/60">· {STATUS_LABEL[e.status]}</span>
+              <span className="text-night/60">· {STATUS_LABEL[e.status]}</span>
             </div>
           </Label>
         ))}

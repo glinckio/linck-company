@@ -241,7 +241,7 @@ export function buildCharacter(
 /** Updates the per-instance colors without rebuilding (department change, etc.). */
 export function setHighlight(instance: CharacterInstance, mode: 'none' | 'hover' | 'selected') {
   for (const m of instance.materials) {
-    if (mode === 'selected') m.emissive.set('#c8553d');
+    if (mode === 'selected') m.emissive.set('#22d3ee');
     else if (mode === 'hover') m.emissive.set('#ffffff');
     else m.emissive.set('#000000');
     m.emissiveIntensity = mode === 'selected' ? 0.35 : mode === 'hover' ? 0.12 : 0;

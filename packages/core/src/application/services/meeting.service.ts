@@ -119,6 +119,8 @@ export function directorConflict(
   for (const item of Object.values(ctx.state.agenda)) {
     if (item.status !== 'PLANNED' || item.id === ignoreAgendaItemId) continue;
     if (item.kind === 'REMINDER') continue;
+    // Real calendars overlap all the time; only the director's own items block a slot.
+    if (item.source !== 'MANUAL') continue;
     if (agendaOverlap(item, slot)) return item.title;
   }
   for (const m of Object.values(ctx.state.meetings)) {

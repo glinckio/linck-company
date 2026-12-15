@@ -50,7 +50,7 @@ const RoomFloor = memo(function RoomFloor({ room }: { room: RoomDef }) {
         geometry={GEO.box}
         material={
           highlight === 'selected'
-            ? material(color, PALETTE.terracotta, 0.22)
+            ? material(color, PALETTE.accent, 0.22)
             : highlight === 'hover'
               ? material(color, '#ffffff', 0.12)
               : material(color)

@@ -3,8 +3,15 @@ import type { ReactNode } from 'react';
 
 export const btn = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 export const btnPrimary =
-  'rounded-full bg-ink px-3 py-1 text-xs font-semibold text-paper hover:bg-accent disabled:opacity-40';
+  'rounded-full bg-accent px-3 py-1 text-xs font-semibold text-night hover:brightness-110 disabled:opacity-40';
 export const input = 'w-full rounded-lg border border-line bg-paper px-2 py-1 text-xs';
+
+const FIELD_LABEL: Record<string, string> = {
+  link: 'link (use https://…)',
+  durationMinutes: 'duração',
+  location: 'local (até 80 letras)',
+  roomId: 'sala (escolha uma sala para chamar participantes)',
+};
 
 export function SectionTitle({ children, extra }: { children: ReactNode; extra?: ReactNode }) {
   return (
@@ -61,7 +68,7 @@ export function describeError(error: CommandError): string {
     case 'NOT_STAFF':
       return 'Só funcionários ativos.';
     case 'INVALID_FIELD':
-      return `Campo inválido: ${error.field}.`;
+      return `Campo inválido: ${FIELD_LABEL[error.field] ?? error.field}.`;
     default:
       return `Não foi possível (${error.code}).`;
   }

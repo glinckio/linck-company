@@ -1,4 +1,4 @@
-import { INITIAL_LAYOUT, SimulationEngine, seedCompany } from '@empresa/core';
+import { INITIAL_LAYOUT, SimulationEngine, seedDemoCompany } from '@empresa/core';
 import { describe, expect, it } from 'vitest';
 import {
   clearSnapshot,
@@ -21,7 +21,7 @@ function memoryStorage(): SaveStorage & { data: Map<string, string> } {
 describe('persistence', () => {
   it('saves and loads a snapshot that restores the same state', () => {
     const engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'save' });
-    seedCompany(engine);
+    seedDemoCompany(engine);
     engine.step(90);
     const storage = memoryStorage();
     expect(saveSnapshot(storage, engine.snapshot())).toBe(true);

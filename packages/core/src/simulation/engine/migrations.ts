@@ -46,7 +46,23 @@ function v2ToV3(s: Json): Json {
   };
 }
 
-const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3 };
+/** v3 → v4: director name, agenda sources (manual / Google / Microsoft) and links. */
+function v3ToV4(s: Json): Json {
+  const company = s.company as Json | null;
+  const agenda = (s.agenda ?? {}) as Record<string, Json>;
+  for (const item of Object.values(agenda)) {
+    item.link = null;
+    item.source = 'MANUAL';
+    item.externalId = null;
+  }
+  return {
+    ...s,
+    company: company ? { ...company, directorName: 'Diretor' } : company,
+    schemaVersion: 4,
+  };
+}
+
+const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3, 3: v3ToV4 };
 
 /**
  * Upgrades a persisted state to the current schema, one version at a time. Never mutates

@@ -13,7 +13,7 @@ export function EmployeeList() {
   return (
     <section
       data-testid="employee-list"
-      className="pointer-events-auto max-h-full w-full overflow-y-auto rounded-2xl border border-line bg-paper/90 p-3 shadow-sm backdrop-blur"
+      className="pointer-events-auto max-h-full w-full overflow-y-auto rounded-2xl glass p-3"
     >
       <h2 className="mb-2 text-xs font-semibold tracking-widest text-ink-soft uppercase">Equipe</h2>
       {departments.map((d) => {
@@ -34,7 +34,7 @@ export function EmployeeList() {
                       type="button"
                       data-testid={`employee-${e.id}`}
                       onClick={() => select({ kind: 'employee', id: e.id })}
-                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`}
+                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? 'bg-accent text-night' : 'hover:bg-paper-2'}`}
                     >
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -43,7 +43,7 @@ export function EmployeeList() {
                       />
                       <span className="truncate">{e.name}</span>
                       <span
-                        className={`ml-auto truncate text-[10px] ${active ? 'text-paper/70' : 'text-ink-soft'}`}
+                        className={`ml-auto truncate text-[10px] ${active ? 'text-night/70' : 'text-ink-soft'}`}
                       >
                         {ROLE_LABEL[e.role]}
                       </span>

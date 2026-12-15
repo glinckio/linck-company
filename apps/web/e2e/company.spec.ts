@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { openApp } from './setup.ts';
 
 /**
  * Phases 3–4 acceptance: the company runs on its own (routine, dailies, tasks), the
@@ -40,7 +41,7 @@ test.beforeEach(async ({ page }) => {
   consoleErrors.set(page, errors);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await openApp(page);
   await expect(page.getByTestId('company-name')).toHaveText('Forja Digital');
   await sim(page, (s) => s.dispatch({ type: 'PauseSimulation' }));
 });
@@ -90,9 +91,10 @@ test("the assistant prepares the director's day and the director manages it", as
 
   // New appointment in the agenda.
   await page.getByTestId('agenda-new').click();
-  await page.getByTestId('agenda-title').fill('Ligação e2e');
-  await page.getByTestId('agenda-time').fill('15:30');
-  await page.getByTestId('agenda-submit').click();
+  await page.getByTestId('event-title').fill('Ligação e2e');
+  await page.getByTestId('event-time').fill('15:30');
+  await page.getByTestId('event-submit').click();
+  await expect(page.getByTestId('event-modal')).toHaveCount(0);
   await expect(page.getByTestId('agenda-item').filter({ hasText: 'Ligação e2e' })).toBeVisible();
 });
 

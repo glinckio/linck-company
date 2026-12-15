@@ -1,19 +1,25 @@
 @import "tailwindcss";
 
 /*
- * Visual identity tokens. "Architectural model" mood: warm paper, ink, terracotta accent.
- * Deliberately not a generic admin-dashboard palette.
+ * Visual identity tokens — "dark neon" (director's choice, 2026-12-15): night-blue glass
+ * panels, cyan primary accent, violet secondary. Token names are semantic and older than
+ * the palette: `paper` = panel surface, `ink` = text, `line` = hairlines.
  */
 @theme {
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
 
-  --color-paper: #f4efe6;
-  --color-paper-2: #ebe3d5;
-  --color-ink: #2b2724;
-  --color-ink-soft: #6b625a;
-  --color-accent: #c8553d;
-  --color-line: #d8cdbb;
+  --color-night: #0b1020;
+  --color-paper: #111a2e;
+  --color-paper-2: #1a2540;
+  --color-ink: #e6edf7;
+  --color-ink-soft: #8b9bb4;
+  --color-accent: #22d3ee;
+  --color-accent-2: #8b5cf6;
+  --color-ok: #34d399;
+  --color-warn: #f59e0b;
+  --color-danger: #f43f5e;
+  --color-line: #26324d;
 }
 
 html,
@@ -24,8 +30,55 @@ body,
 }
 
 body {
-  background: var(--color-paper);
+  background: var(--color-night);
   color: var(--color-ink);
   font-family: var(--font-sans);
   overflow: hidden;
+  color-scheme: dark;
+}
+
+/* Floating glass panel with a faint neon rim. */
+.glass {
+  background: color-mix(in oklab, var(--color-paper) 82%, transparent);
+  border: 1px solid var(--color-line);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--color-accent) 8%, transparent),
+    0 10px 30px -12px rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(12px);
+}
+
+.neon-text {
+  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2));
+  background-clip: text;
+  color: transparent;
+}
+
+/* Panels slide/fade when toggled. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.panel-in {
+  animation: panel-in 140ms ease-out;
+}
+
+select,
+input,
+textarea {
+  color-scheme: dark;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 8px;
 }

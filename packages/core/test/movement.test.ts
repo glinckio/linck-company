@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seedCompany } from '../src/application/seed.ts';
+import { seedDemoCompany } from '../src/application/seed.ts';
 import type { Employee, PathPoint } from '../src/domain/employees/employee.ts';
 import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
 import { isInsideBounds, type ObjectKind, type Vec2 } from '../src/domain/world/layout.ts';
@@ -29,7 +29,7 @@ function engineWith(extra: Partial<EngineOptions> = {}) {
     behaviors: [movementBehavior()],
     ...extra,
   });
-  seedCompany(engine);
+  seedDemoCompany(engine);
   return engine;
 }
 
@@ -352,8 +352,8 @@ describe('movement with the default behaviors', () => {
   it('keeps occupancy invariants for a whole simulated day and is deterministic', () => {
     const a = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'day', wallClock: () => 0 });
     const b = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'day', wallClock: () => 0 });
-    seedCompany(a);
-    seedCompany(b);
+    seedDemoCompany(a);
+    seedDemoCompany(b);
     let walks = 0;
     a.subscribe('EmployeeMovementStarted', () => walks++);
     for (let i = 0; i < 24 * 60; i++) {

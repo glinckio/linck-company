@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { openApp } from './setup.ts';
 
 type SimHook = {
   step: (n: number) => void;
@@ -12,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   consoleErrors.set(page, errors);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await openApp(page);
   await expect(page.getByTestId('company-name')).toHaveText('Forja Digital');
 });
 

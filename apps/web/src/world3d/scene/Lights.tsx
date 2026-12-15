@@ -2,13 +2,13 @@
 export function Lights() {
   return (
     <>
-      <hemisphereLight args={['#fff4e2', '#a8977c', 1.5]} />
+      <hemisphereLight args={['#eef4ff', '#3a4766', 1.6]} />
       <ambientLight intensity={0.15} />
       <directionalLight
         castShadow
         position={[-14, 26, 16]}
         intensity={2.4}
-        color="#fff0d8"
+        color="#f4f8ff"
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-22}
         shadow-camera-right={22}

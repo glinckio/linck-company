@@ -78,7 +78,7 @@ export function EmployeeActions({ employee }: { employee: DeepReadonly<Employee>
                 key={b}
                 type="button"
                 aria-pressed={look.body === b}
-                className={look.body === b ? `${action} bg-ink text-paper` : action}
+                className={look.body === b ? `${action} bg-accent text-night` : action}
                 onClick={() => setLook({ body: b })}
               >
                 {i === 0 ? 'A' : 'B'}

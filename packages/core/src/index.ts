@@ -2,7 +2,7 @@
 
 export type { Command, CommandError, CommandType } from './application/commands/commands.ts';
 export * from './application/queries/queries.ts';
-export { seedCompany } from './application/seed.ts';
+export { type SeedOptions, seedCompany, seedDemoCompany } from './application/seed.ts';
 export { INTERVIEW_MINUTES, INTERVIEW_ROOM_ID } from './application/services/hiring.service.ts';
 export type { Company } from './domain/company/company.ts';
 export * from './domain/departments/department.ts';

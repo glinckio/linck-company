@@ -18,12 +18,12 @@ function Desk() {
       {/* mug + notebook */}
       <Part
         geo="cylinder"
-        color={P.terracotta}
+        color={P.violet}
         size={[0.08, 0.1, 0.08]}
         position={[0.55, 0.795, 0.15]}
       />
       <Part
-        color={P.mustard}
+        color={P.cyan}
         size={[0.22, 0.015, 0.3]}
         position={[-0.5, 0.752, 0.12]}
         rotation={[0, 0.3, 0]}
@@ -104,7 +104,7 @@ function Sofa() {
       <Part color={P.fabric} size={[0.16, 0.56, 0.9]} position={[-0.92, 0.3, 0]} />
       <Part color={P.fabric} size={[0.16, 0.56, 0.9]} position={[0.92, 0.3, 0]} />
       <Part
-        color={P.mustard}
+        color={P.cyan}
         size={[0.36, 0.3, 0.12]}
         position={[-0.6, 0.62, -0.16]}
         rotation={[-0.3, 0.2, 0]}
@@ -137,7 +137,7 @@ function Whiteboard() {
       <Part color={P.metal} size={[0.05, 1.9, 0.05]} position={[1.15, 0.95, 0]} />
       <Part color={P.paper} size={[2.3, 1.2, 0.04]} position={[0, 1.35, 0]} />
       <Part
-        color={P.terracotta}
+        color={P.violet}
         size={[0.8, 0.03, 0.005]}
         position={[-0.5, 1.6, 0.023]}
         castShadow={false}
@@ -181,7 +181,7 @@ function CoffeeMachine() {
       <Part color={P.paper} size={[1.44, 0.04, 0.64]} position={[0, 0.92, 0]} />
       <Part color={P.ink} size={[0.42, 0.55, 0.38]} position={[-0.3, 1.215, -0.05]} />
       <Part
-        color={P.terracotta}
+        color={P.violet}
         size={[0.3, 0.08, 0.02]}
         position={[-0.3, 1.38, 0.145]}
         castShadow={false}
@@ -195,7 +195,7 @@ function CoffeeMachine() {
 function ReceptionCounter() {
   return (
     <>
-      <Part color={P.terracotta} size={[2.4, 1.05, 0.12]} position={[0, 0.525, -0.34]} />
+      <Part color={P.violet} size={[2.4, 1.05, 0.12]} position={[0, 0.525, -0.34]} />
       <Part color={P.wood} size={[2.5, 0.05, 0.3]} position={[0, 1.07, -0.3]} />
       <Part color={P.paper} size={[2.3, 0.05, 0.7]} position={[0, 0.72, 0.02]} />
       <Part color={P.paper} size={[0.05, 0.7, 0.6]} position={[-1.1, 0.35, 0.05]} />
@@ -204,7 +204,7 @@ function ReceptionCounter() {
   );
 }
 
-const BOOK_COLORS = [P.terracotta, P.mustard, P.charcoal, P.fabric, P.paper, P.woodDark];
+const BOOK_COLORS = [P.violet, P.cyan, P.charcoal, P.fabric, P.paper, P.woodDark];
 
 const SHELVES = [0.05, 0.55, 1.05, 1.55, 1.98];
 const BOOKS = SHELVES.slice(0, 4).flatMap((y, row) =>

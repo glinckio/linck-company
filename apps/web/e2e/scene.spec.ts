@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { openApp } from './setup.ts';
 
 type Ui = {
   getState: () => {
@@ -27,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   consoleErrors.set(page, errors);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await openApp(page);
   await expect(page.locator('[data-testid="scene"] canvas')).toBeVisible();
 });
 

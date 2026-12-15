@@ -16,13 +16,15 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0009).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0010).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
 
-Fases 0–4 em `main` (Fases 3 e 4 = fim do MVP) — plano em [docs/PLANO-FASE-3-4.md](docs/PLANO-FASE-3-4.md). Próximo:
-**checkpoint do MVP com o diretor**; Fase 5 (IA real) só com pedido explícito.
+Fases 0–4 e 4.1 em `main` (MVP aprovado). Fase 4.1 (ADR-0010): empresa real só
+com a recepcionista Danielly Laise (diretor = Gabriel Linck), tempo real, modal de eventos,
+agendas Google/Teams só leitura, painéis recolhíveis, tema escuro neon. Próximo: checkpoint
+visual com o diretor. **Agentes de desenvolvimento só quando o diretor mandar** (não é fase).
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
 
@@ -41,14 +43,15 @@ Fases 0–4 em `main` (Fases 3 e 4 = fim do MVP) — plano em [docs/PLANO-FASE-3
 
 ```
 pnpm install
-pnpm dev          # http://localhost:5173
+pnpm dev          # http://localhost:5173 (empresa real) · /?demo = empresa fictícia (dev/E2E)
 pnpm check        # Biome + typecheck + Vitest (deve ficar verde)
 pnpm e2e          # Playwright (serial; ~5 min). Porta ocupada? E2E_PORT=5180 + servidor em 5180. 1ª vez: pnpm --filter @empresa/web exec playwright install chromium
 pnpm build
 pnpm demo [min] [seed]   # simulação sem navegador
 ```
 
-Último resultado conhecido (Fases 3–4, 2026-12-15): `pnpm check` 143 testes OK; E2E 24/24 OK; build OK. FPS não remedido nesta rodada (Fase 2: ~158).
+Último resultado conhecido (Fase 4.1, 2026-12-15): `pnpm check` 149 testes OK; E2E 28/28 OK; build OK. FPS não remedido (Fase 2: ~158).
+Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
 
@@ -67,10 +70,10 @@ pnpm demo [min] [seed]   # simulação sem navegador
 - `Animator.dispose()` não pode chamar `mixer.uncacheRoot` (quebra no StrictMode → T-pose).
 - `q.slerpQuaternions(identity, q, w)` com alvo igual a `q` faz aliasing; use quaternion separado.
 - Interpolação de posição usa `engine.stepAlpha`; com o jogo pausado, alfa = 1.
-- E2E roda serial (ADR-0005). Testes E2E não devem assumir status exato de quem está na
+- E2E roda serial (ADR-0005) e abre via `e2e/setup.ts` (`openApp`: `?demo` + todos os painéis visíveis). Testes E2E não devem assumir status exato de quem está na
   mesa (o behavior de trabalho alterna WORKING/FOCUSED/AVAILABLE). Testes que movem gente
   à mão limpam o calendário semeado (dailies/reunião com cliente) no `beforeEach`.
-- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 3) e escrever migração em `simulation/engine/migrations.ts`.
+- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 4) e escrever migração em `simulation/engine/migrations.ts`.
 - GLBs de personagem são gerados por `tools/assets/build-characters.mjs` com deps instaladas
   **fora** do repo; os zips originais não estão versionados (URLs em `docs/ASSETS.md`).
 - Em dev, `window.__scene` e `window.__gl` ficam expostos para inspeção/E2E.

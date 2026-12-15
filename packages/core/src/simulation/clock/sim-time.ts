@@ -1,4 +1,10 @@
-export const SIM_SPEEDS = [1, 2, 4, 8] as const;
+/**
+ * Real time: one virtual minute per real minute (speed 1× = one virtual minute per real
+ * second). Used by the director's real company so agenda and reminders follow the clock.
+ */
+export const REALTIME_SPEED = 1 / 60;
+export const SIM_SPEEDS = [REALTIME_SPEED, 1, 2, 4, 8] as const;
+/** One of `SIM_SPEEDS` (validated by `isSimSpeed`; `REALTIME_SPEED` is not a literal type). */
 export type SimSpeed = (typeof SIM_SPEEDS)[number];
 
 export const MINUTES_PER_HOUR = 60;

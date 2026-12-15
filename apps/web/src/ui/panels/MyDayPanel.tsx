@@ -1,20 +1,13 @@
-import {
-  AGENDA_KINDS,
-  type AgendaKind,
-  directorDay,
-  INITIAL_LAYOUT,
-  MEETING_ROOM_KINDS,
-  TASK_PRIORITIES,
-  type TaskPriority,
-} from '@empresa/core';
+import { directorDay, TASK_PRIORITIES, type TaskPriority } from '@empresa/core';
 import { useMemo, useState } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { simulationHost } from '../../bridge/simulation-host.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
-import { clockOf, minuteFromInput, suggestTime, whenLabel } from '../shared/time.ts';
+import { clockOf, dayLabel, whenLabel } from '../shared/time.ts';
 import { btn, btnPrimary, Dot, describeError, input, SectionTitle } from '../shared/ui.tsx';
 import {
   AGENDA_KIND_LABEL,
+  AGENDA_SOURCE_LABEL,
   MEETING_STATUS_LABEL,
   PRIORITY_LABEL,
   ROLE_LABEL,
@@ -23,9 +16,8 @@ import {
 } from '../theme/labels.ts';
 import { panelBox } from './SidePanel.tsx';
 
-const BOOKABLE_ROOMS = INITIAL_LAYOUT.rooms.filter((r) =>
-  (MEETING_ROOM_KINDS as readonly string[]).includes(r.kind),
-);
+const durationLabel = (m: number) =>
+  m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60}`;
 
 function run(command: Parameters<typeof simulationHost.dispatch>[0]): string | null {
   const r = simulationHost.dispatch(command);
@@ -91,7 +83,7 @@ function Agenda() {
   const meetings = useSimStore((s) => s.meetings);
   const [viewDay, setViewDay] = useState<number | null>(null);
   const shownDay = viewDay ?? day;
-  const [adding, setAdding] = useState(false);
+  const { openModal } = useUiStore.getState();
 
   const entries = useMemo(() => {
     const state = {
@@ -112,13 +104,16 @@ function Agenda() {
               type="button"
               className={btn}
               aria-label="Dia anterior"
-              disabled={shownDay <= day}
-              onClick={() => setViewDay(Math.max(day, shownDay - 1))}
+              disabled={shownDay <= day - 1}
+              onClick={() => setViewDay(Math.max(day - 1, shownDay - 1))}
             >
               ‹
             </button>
-            <span className="text-[10px] text-ink-soft">
-              {shownDay === day ? 'Hoje' : shownDay === day + 1 ? 'Amanhã' : `Dia ${shownDay + 1}`}
+            <span
+              data-testid="agenda-day"
+              className="min-w-14 text-center text-[10px] text-ink-soft"
+            >
+              {dayLabel(startDate, day, shownDay)}
             </span>
             <button
               type="button"
@@ -146,6 +141,7 @@ function Agenda() {
           const title = item?.title ?? meeting?.title ?? '';
           const duration = item?.durationMinutes ?? meeting?.durationMinutes ?? 0;
           const past = entry.startMinute + duration < minute;
+          const allDay = duration >= 1440 && entry.startMinute % 1440 === 0;
           const cancelled = item?.status === 'CANCELLED';
           return (
             <li
@@ -153,14 +149,22 @@ function Agenda() {
               data-testid="agenda-item"
               className={`flex items-start gap-2 rounded-lg px-1.5 py-1 ${past || cancelled ? 'opacity-50' : ''}`}
             >
-              <span className="w-10 shrink-0 font-mono tabular-nums">
-                {clockOf(startDate, entry.startMinute)}
+              <span className="w-10 shrink-0 font-mono text-accent tabular-nums">
+                {allDay ? 'dia' : clockOf(startDate, entry.startMinute)}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="font-semibold">{title}</span>
+                {item && item.source !== 'MANUAL' && (
+                  <span
+                    data-testid="agenda-source"
+                    className="ml-1.5 rounded-full border border-accent-2/60 px-1.5 text-[9px] text-accent-2"
+                  >
+                    {AGENDA_SOURCE_LABEL[item.source]}
+                  </span>
+                )}
                 <span className="block text-[10px] text-ink-soft">
                   {item ? AGENDA_KIND_LABEL[item.kind] : 'Reunião'}
-                  {duration > 0 && ` · ${duration} min`}
+                  {allDay ? ' · dia todo' : duration > 0 && ` · ${durationLabel(duration)}`}
                   {(item?.roomId ?? meeting?.roomId) &&
                     ` · ${roomName(item?.roomId ?? meeting?.roomId ?? null)}`}
                   {item?.location && ` · ${item.location}`}
@@ -168,7 +172,17 @@ function Agenda() {
                   {cancelled && ' · cancelado'}
                 </span>
               </span>
-              {item && item.status === 'PLANNED' && !past && (
+              {item?.link && !cancelled && (
+                <a
+                  href={item.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-full border border-accent/50 px-1.5 text-[10px] text-accent hover:bg-accent hover:text-night"
+                >
+                  Abrir
+                </a>
+              )}
+              {item && item.source === 'MANUAL' && item.status === 'PLANNED' && !past && (
                 <button
                   type="button"
                   className="text-ink-soft hover:text-accent"
@@ -182,156 +196,25 @@ function Agenda() {
           );
         })}
       </ul>
-      {adding ? (
-        <AgendaForm day={shownDay} onDone={() => setAdding(false)} />
-      ) : (
+      <div className="mt-2 flex gap-1.5">
         <button
           type="button"
           data-testid="agenda-new"
-          className={`${btn} mt-2`}
-          onClick={() => setAdding(true)}
+          className={btn}
+          onClick={() => openModal({ kind: 'event', day: shownDay })}
         >
-          + Compromisso
+          + Evento
         </button>
-      )}
+        <button
+          type="button"
+          data-testid="agenda-calendars"
+          className={btn}
+          onClick={() => openModal({ kind: 'calendars' })}
+        >
+          Agendas Google / Teams
+        </button>
+      </div>
     </>
-  );
-}
-
-function AgendaForm({ day, onDone }: { day: number; onDone: () => void }) {
-  const startDate = useSimStore((s) => s.startDate);
-  const minute = useSimStore((s) => s.minute);
-  const employees = useSimStore((s) => s.employees);
-  const staff = employees.filter((e) => e.employment === 'STAFF' && !e.departing);
-  const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<AgendaKind>('MEETING');
-  const [time, setTime] = useState(() => suggestTime(startDate, minute));
-  const [duration, setDuration] = useState(30);
-  const [roomId, setRoomId] = useState('');
-  const [location, setLocation] = useState('');
-  const [people, setPeople] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = () => {
-    const start = minuteFromInput(startDate, day, time);
-    if (start === null) return setError('Horário inválido.');
-    const message = run({
-      type: 'AddAgendaItem',
-      title,
-      kind,
-      startMinute: start,
-      durationMinutes: kind === 'REMINDER' ? 0 : duration,
-      roomId: roomId || null,
-      location: location || null,
-      participantIds: people,
-    });
-    if (message) setError(message);
-    else onDone();
-  };
-
-  return (
-    <div data-testid="agenda-form" className="mt-2 space-y-1.5 rounded-xl border border-line p-2">
-      <input
-        data-testid="agenda-title"
-        className={input}
-        placeholder="Título"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      <div className="flex gap-1">
-        <select
-          aria-label="Tipo"
-          className={input}
-          value={kind}
-          onChange={(e) => setKind(e.target.value as AgendaKind)}
-        >
-          {AGENDA_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {AGENDA_KIND_LABEL[k]}
-            </option>
-          ))}
-        </select>
-        <input
-          data-testid="agenda-time"
-          aria-label="Horário"
-          type="time"
-          className={input}
-          value={time}
-          onChange={(e) => setTime(e.target.value)}
-        />
-        <select
-          aria-label="Duração"
-          className={input}
-          value={duration}
-          onChange={(e) => setDuration(Number(e.target.value))}
-        >
-          {[15, 30, 45, 60, 90, 120].map((d) => (
-            <option key={d} value={d}>
-              {d} min
-            </option>
-          ))}
-        </select>
-      </div>
-      <select
-        data-testid="agenda-room"
-        aria-label="Sala"
-        className={input}
-        value={roomId}
-        onChange={(e) => setRoomId(e.target.value)}
-      >
-        <option value="">Sem sala (fora / online)</option>
-        {BOOKABLE_ROOMS.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-      {!roomId && (
-        <input
-          className={input}
-          placeholder="Local (opcional)"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-        />
-      )}
-      {roomId && (
-        <details>
-          <summary className="cursor-pointer text-xs text-ink-soft">
-            Participantes ({people.length}) — a secretária vai chamá-los
-          </summary>
-          <div className="mt-1 grid max-h-32 grid-cols-2 gap-x-2 overflow-y-auto text-[11px]">
-            {staff.map((e) => (
-              <label key={e.id} className="flex items-center gap-1 truncate">
-                <input
-                  type="checkbox"
-                  data-testid={`agenda-person-${e.id}`}
-                  checked={people.includes(e.id)}
-                  onChange={(ev) =>
-                    setPeople((p) =>
-                      ev.target.checked ? [...p, e.id] : p.filter((x) => x !== e.id),
-                    )
-                  }
-                />
-                {e.name}
-              </label>
-            ))}
-          </div>
-        </details>
-      )}
-      {error && (
-        <p data-testid="agenda-error" className="text-xs text-accent">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button type="button" data-testid="agenda-submit" className={btnPrimary} onClick={submit}>
-          Agendar
-        </button>
-        <button type="button" className={btn} onClick={onDone}>
-          Cancelar
-        </button>
-      </div>
-    </div>
   );
 }
 

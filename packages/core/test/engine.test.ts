@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { seedCompany } from '../src/application/seed.ts';
+import { seedDemoCompany } from '../src/application/seed.ts';
 import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
 import type { CoreEvent } from '../src/events/core-events.ts';
+import { REALTIME_SPEED } from '../src/simulation/clock/sim-time.ts';
 import type { Behavior } from '../src/simulation/engine/engine-context.ts';
 import {
   type EngineOptions,
@@ -18,7 +19,7 @@ const opts = (extra: Partial<EngineOptions> = {}): EngineOptions => ({
 
 function seeded(extra: Partial<EngineOptions> = {}) {
   const engine = new SimulationEngine(opts(extra));
-  seedCompany(engine);
+  seedDemoCompany(engine);
   return engine;
 }
 
@@ -229,6 +230,14 @@ describe('SimulationEngine — time', () => {
     engine.dispatch({ type: 'SetSimulationSpeed', speed: 4 });
     expect(engine.advance(100)).toBe(4);
     expect(engine.getState().clock).toEqual({ minute: 6, speed: 4, paused: false });
+  });
+
+  it('real-time speed runs one virtual minute per real minute (at 1 s/step)', () => {
+    const engine = new SimulationEngine(opts({ behaviors: [], clock: { msPerStepAt1x: 1000 } }));
+    engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
+    expect(engine.advance(59_000)).toBe(0);
+    expect(engine.advance(1_500)).toBe(1);
+    expect(engine.getState().clock.minute).toBe(1);
   });
 
   it('rejects invalid or unchanged speeds', () => {

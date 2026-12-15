@@ -2,21 +2,43 @@ import {
   type Command,
   type CommandError,
   type CoreEvent,
+  DEFAULT_START_DATE,
   INITIAL_LAYOUT,
+  REALTIME_SPEED,
   type Result,
   SimulationEngine,
   seedCompany,
+  seedDemoCompany,
 } from '@empresa/core';
+import { simMinuteOf, wallIso } from '../calendar/wall-clock.ts';
 import {
   browserStorage,
   clearSnapshot,
+  DEMO_SAVE_KEY,
+  LEGACY_SAVE_KEY,
   loadSnapshot,
+  SAVE_KEY,
   type SaveStorage,
   saveSnapshot,
 } from './persistence.ts';
 import { projectState } from './projection.ts';
 import { useSimStore } from './sim-store.ts';
 import { useUiStore } from './ui-store.ts';
+
+export interface HostOptions {
+  seed?: string;
+  storage?: SaveStorage | null;
+  /**
+   * 'real' (default): the director's company — starts now, runs in real time and catches
+   * up with the wall clock. 'demo': fictional 14-person company starting at a fixed date.
+   */
+  mode?: 'real' | 'demo';
+  /** Demo start date override (ISO, naive local time). */
+  startDate?: string;
+}
+
+/** Hard cap when catching up with the wall clock (a week of virtual minutes). */
+const MAX_CATCH_UP = 7 * 24 * 60;
 
 /**
  * Owns the engine in the browser and drives it with its own timer — independent of the
@@ -33,12 +55,19 @@ export class SimulationHost {
   private lastSaveTime = 0;
   private saving = true;
   private readonly storage: SaveStorage | null;
+  private readonly saveKey: string;
+  readonly mode: 'real' | 'demo';
 
-  constructor(seed = 'empresa-virtual', storage: SaveStorage | null = browserStorage()) {
+  constructor(options: HostOptions = {}) {
+    const seed = options.seed ?? 'empresa-virtual';
+    const storage = options.storage === undefined ? browserStorage() : options.storage;
+    this.mode = options.mode ?? 'real';
     this.storage = storage;
+    this.saveKey = this.mode === 'demo' ? DEMO_SAVE_KEY : SAVE_KEY;
+    if (this.mode === 'real') clearSnapshot(storage, LEGACY_SAVE_KEY);
     const onHandlerError = (error: unknown, event: CoreEvent) =>
       console.error(`Handler failed for ${event.type}`, error);
-    const saved = loadSnapshot(storage);
+    const saved = loadSnapshot(storage, this.saveKey);
     const restored = saved
       ? SimulationEngine.fromSnapshot(saved, { layout: INITIAL_LAYOUT, onHandlerError })
       : null;
@@ -47,10 +76,23 @@ export class SimulationHost {
       this.engine = restored.value;
       this.restored = true;
     } else {
-      this.engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed, onHandlerError });
-      seedCompany(this.engine);
+      const startDate =
+        this.mode === 'demo' ? (options.startDate ?? DEFAULT_START_DATE) : wallIso(new Date()); // the real company starts now
+      this.engine = new SimulationEngine({
+        layout: INITIAL_LAYOUT,
+        seed,
+        startDate,
+        onHandlerError,
+      });
+      if (this.mode === 'demo') {
+        seedDemoCompany(this.engine);
+      } else {
+        seedCompany(this.engine);
+        this.engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
+      }
       this.restored = false;
     }
+    if (this.mode === 'real') this.catchUpWithWallClock();
     this.project();
   }
 
@@ -76,7 +118,7 @@ export class SimulationHost {
   save(): boolean {
     this.lastSaveTime = performance.now();
     if (!this.saving || this.engine.revision === this.lastSavedRevision) return false;
-    const ok = saveSnapshot(this.storage, this.engine.snapshot());
+    const ok = saveSnapshot(this.storage, this.engine.snapshot(), this.saveKey);
     if (ok) this.lastSavedRevision = this.engine.revision;
     return ok;
   }
@@ -85,8 +127,28 @@ export class SimulationHost {
   resetAndReload(): void {
     this.saving = false;
     this.stop();
-    clearSnapshot(this.storage);
+    clearSnapshot(this.storage, this.saveKey);
     window.location.reload();
+  }
+
+  /** Virtual minutes the simulation is behind the real clock (0 when ahead). */
+  minutesBehindWallClock(): number {
+    const { startDate, clock } = this.engine.getState();
+    return Math.max(0, simMinuteOf(startDate, new Date()) - clock.minute);
+  }
+
+  /**
+   * Real company: after the tab was closed or asleep, run the missed minutes so the office
+   * shows what time it really is (bounded; never goes back in time).
+   */
+  catchUpWithWallClock(): number {
+    if (this.engine.getState().clock.paused) return 0;
+    const behind = Math.min(MAX_CATCH_UP, this.minutesBehindWallClock());
+    if (behind > 0) {
+      this.engine.step(behind);
+      this.project();
+    }
+    return behind;
   }
 
   dispatch(command: Command): Result<readonly CoreEvent[], CommandError> {
@@ -111,7 +173,16 @@ export class SimulationHost {
   }
 }
 
-export const simulationHost = new SimulationHost();
+/** Development only: `?demo` loads the fictional company (E2E, demos); `&start=ISO`. */
+function hostOptionsFromUrl(): HostOptions {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return {};
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('demo')) return {};
+  const start = params.get('start');
+  return start ? { mode: 'demo', startDate: start } : { mode: 'demo' };
+}
+
+export const simulationHost = new SimulationHost(hostOptionsFromUrl());
 simulationHost.start();
 
 if (typeof window !== 'undefined') {
@@ -119,6 +190,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => simulationHost.save());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') simulationHost.save();
+    else if (simulationHost.mode === 'real') simulationHost.catchUpWithWallClock();
   });
 }
 
@@ -130,6 +202,7 @@ if (import.meta.env.DEV) {
     getState: () => simulationHost.engine.getState(),
     save: () => simulationHost.save(),
     restored: simulationHost.restored,
+    mode: simulationHost.mode,
   };
   (window as unknown as { __ui: unknown }).__ui = {
     getState: () => useUiStore.getState(),

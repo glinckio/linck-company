@@ -68,7 +68,7 @@ export function Inspector() {
             type="button"
             data-testid="inspector-follow"
             aria-pressed={following}
-            className={following ? `${action} bg-ink text-paper` : action}
+            className={following ? `${action} bg-accent text-night` : action}
             onClick={() => {
               useUiStore.getState().follow(following ? null : e.id);
               if (!following) cameraApi.focusEntity(e.id);
@@ -149,7 +149,7 @@ export function Inspector() {
   return (
     <aside
       data-testid="inspector"
-      className="pointer-events-auto max-h-full w-80 overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 shadow-md backdrop-blur"
+      className="glass panel-in pointer-events-auto max-h-full w-80 overflow-y-auto rounded-2xl p-4"
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[10px] font-semibold tracking-widest text-ink-soft uppercase">

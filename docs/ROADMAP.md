@@ -10,8 +10,9 @@
 | 2 | Avatares e movimentação | ✅ concluída — `055eadd`. Diretor pediu commit/merge e disse que "está ficando bom"; melhorias visuais futuras ficam abertas. |
 | 3 | Motor empresarial simulado + **agenda/tarefas do diretor e secretária (simulada)** | ✅ concluída — ver [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md), ADR-0008/0009 |
 | 4 | Gestão e contratação | ✅ concluída — **aguarda checkpoint do MVP com o diretor** |
+| 4.1 | Empresa real (só Danielly), tempo real, agendas Google/Teams, modal de eventos, interface recolhível, tema neon | ✅ implementada — ADR-0010 (aguarda checkpoint visual) |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
-| 6 | Trabalho real: **agentes dev nos freelas** + **trilha de design** | futura |
+| 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
 | 8 | Integração Eartrack | futura |
 | 9 | Gerentes inteligentes (conversa com o diretor) | futura |
@@ -30,6 +31,15 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
 - Contratação completa (vaga → candidatos → entrevista no 3D → contratar/recusar) e gestão
   (departamento, gestor, mesa, desligar).
 - Persistência local com migração v2→v3.
+
+### Depois do MVP (Fase 4.1, ADR-0010)
+- Empresa real: só a recepcionista Danielly Laise; diretor Gabriel Linck no topo.
+- Tempo real por padrão; a empresa de demonstração fica em `?demo` (dev/testes).
+- Modal "Novo evento" e agendas Google / Microsoft Teams (só leitura) — precisam de Client IDs em `apps/web/.env.local`.
+- Dock para esconder painéis (P/E/C), modo foco (H), novo evento (N); tema escuro neon.
+
+**Agentes de desenvolvimento nos freelas:** fora do roadmap por fase — ficam para o fim,
+**só quando o diretor mandar**.
 
 ### Próximo passo
 Checkpoint do MVP com o diretor (visual + funcional). Só depois: Fase 5 (agentes reais),

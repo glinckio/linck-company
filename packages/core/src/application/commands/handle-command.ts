@@ -13,6 +13,8 @@ import {
   addDirectorTask,
   cancelAgendaItem,
   closeDirectorTask,
+  removeAgendaSource,
+  syncExternalAgenda,
 } from '../services/director.service.ts';
 import {
   closeJobPosition,
@@ -92,6 +94,10 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return addAgendaItem(ctx, command);
     case 'CancelAgendaItem':
       return cancelAgendaItem(ctx, command);
+    case 'SyncExternalAgenda':
+      return syncExternalAgenda(ctx, command);
+    case 'RemoveAgendaSource':
+      return removeAgendaSource(ctx, command.source);
     case 'AddDirectorTask':
       return addDirectorTask(ctx, command);
     case 'CompleteDirectorTask':
@@ -125,8 +131,15 @@ function createCompany(
 ): Handled {
   if (ctx.state.company) return err({ code: 'COMPANY_ALREADY_EXISTS' });
   if (!validName(cmd.name)) return err({ code: 'INVALID_NAME', field: 'name' });
+  const directorName = cmd.directorName?.trim() || 'Diretor';
+  if (!validName(directorName)) return err({ code: 'INVALID_NAME', field: 'directorName' });
   const id = ctx.nextId('company');
-  ctx.state.company = { id, name: cmd.name.trim(), foundedAtMinute: ctx.state.clock.minute };
+  ctx.state.company = {
+    id,
+    name: cmd.name.trim(),
+    directorName,
+    foundedAtMinute: ctx.state.clock.minute,
+  };
   ctx.emit('CompanyCreated', id, { name: cmd.name.trim() });
   return ok(undefined);
 }

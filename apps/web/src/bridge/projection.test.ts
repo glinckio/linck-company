@@ -1,10 +1,10 @@
-import { INITIAL_LAYOUT, SimulationEngine, seedCompany } from '@empresa/core';
+import { INITIAL_LAYOUT, SimulationEngine, seedDemoCompany } from '@empresa/core';
 import { describe, expect, it } from 'vitest';
 import { projectState } from './projection.ts';
 
 describe('projectState', () => {
   const engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'p', behaviors: [] });
-  seedCompany(engine);
+  seedDemoCompany(engine);
 
   it('exposes company, clock and entities', () => {
     const view = projectState(engine.getState(), engine.revision, engine.recentEvents());

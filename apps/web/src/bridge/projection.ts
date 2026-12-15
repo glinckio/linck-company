@@ -24,6 +24,7 @@ import {
 export interface SimView {
   revision: number;
   companyName: string;
+  directorName: string;
   clockLabel: string;
   startDate: string;
   minute: number;
@@ -47,6 +48,7 @@ export interface SimView {
 export const EMPTY_VIEW: SimView = {
   revision: -1,
   companyName: '',
+  directorName: '',
   clockLabel: '',
   startDate: '',
   minute: 0,
@@ -78,6 +80,7 @@ export function projectState(
   return {
     revision,
     companyName: state.company?.name ?? '—',
+    directorName: state.company?.directorName ?? '—',
     clockLabel: formatSimClock(state.startDate, state.clock.minute),
     startDate: state.startDate,
     minute: state.clock.minute,

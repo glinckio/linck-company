@@ -42,7 +42,8 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `core/src/simulation/movement` | navegação (Dijkstra em waypoints, pontos de pé por slot) e movimento passo a passo com reserva de assento |
 | `core/src/simulation/behaviors` | regras por tick (`defaultBehaviors`): movement → presence → recurringMeetings → meetings → routine → work → assistant (ADR-0008) |
 | `core/src/application` | comandos, handlers, serviços (`services/`: trabalho, rotina, reuniões, presença, diretor, contratação, equipe), queries, seed da empresa inicial |
-| `web/src/bridge` | host do motor, projeção para UI, stores Zustand, persistência em `localStorage` |
+| `web/src/bridge` | host do motor (empresa real em tempo real ou `?demo`), projeção para UI, stores Zustand, persistência em `localStorage` |
+| `web/src/calendar` | conexões só leitura com Google Agenda (GIS) e Microsoft 365/Teams (MSAL + Graph), conversão data real ↔ minuto da simulação, sincronização |
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 
@@ -68,6 +69,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0007](adr/0007-movimento-e-personagens.md) | Fase 2: movimento no core, reservas, personagens GLB CC0, roupa por shader |
 | [0008](adr/0008-empresa-simulada.md) | Fases 3–4: rotina por borda, reuniões, tarefas, diretor/secretária, contratação |
 | [0009](adr/0009-persistencia-e-schema-v3.md) | Persistência local e schema v3 com migração |
+| [0010](adr/0010-empresa-real-agendas-e-interface.md) | Empresa real, tempo real, agendas Google/Teams, interface recolhível, tema neon (schema v4) |
 
 ## Limitações conhecidas (Fase 4)
 
@@ -78,7 +80,8 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 - Log de eventos muito movimentado; sem filtro por tipo.
 - Câmera continua seguindo quem saiu do prédio (avatar some).
 - Pessoas não desviam umas das outras no corredor (só assentos são exclusivos).
-- Um único save local (`localStorage`); sem slots nem exportação.
+- Um save local por empresa (real / demo); sem slots nem exportação.
+- Conexões de agenda não testadas com contas reais; token Google dura ~1 h.
 - Rótulos não são ocluídos por paredes.
 - Warning `THREE.Clock deprecated` vem de dentro do R3F 9.8; inofensivo.
 - E2E roda serial (ADR-0005).

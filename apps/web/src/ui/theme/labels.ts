@@ -1,5 +1,6 @@
 import {
   type AgendaKind,
+  type AgendaSource,
   type CandidateStatus,
   type CoreEvent,
   DEFAULT_START_DATE,
@@ -73,7 +74,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   UX_DESIGNER: 'UX Designer',
   UI_DESIGNER: 'UI Designer',
   RECRUITER: 'Recrutamento',
-  EXECUTIVE_ASSISTANT: 'Secretária executiva',
+  EXECUTIVE_ASSISTANT: 'Recepcionista e secretária',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = {
@@ -140,6 +141,12 @@ export const AGENDA_KIND_LABEL: Record<AgendaKind, string> = {
   PERSONAL: 'Pessoal',
 };
 
+export const AGENDA_SOURCE_LABEL: Record<AgendaSource, string> = {
+  MANUAL: 'Manual',
+  GOOGLE: 'Google',
+  MICROSOFT: 'Teams',
+};
+
 export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
   APPLIED: 'Inscrito',
   INTERVIEW_SCHEDULED: 'Entrevista marcada',
@@ -157,14 +164,14 @@ export const ROUTINE_INTENT_LABEL: Record<RoutineIntent, string> = {
 
 /** Floor tint per room kind ("architectural model" pastel palette). */
 export const ROOM_FLOOR_COLOR: Record<RoomKind, string> = {
-  RECEPTION: '#e8d9c0',
-  DEVELOPMENT: '#d6e2ef',
-  MEETING: '#f0d5c9',
-  INTERVIEW: '#efe0cf',
-  BOARD: '#e6cfc8',
-  CAFE: '#dfe8cf',
-  PRODUCT_DESIGN: '#f2e3c4',
-  CORRIDOR: '#ece6dc',
+  RECEPTION: '#d5deeb',
+  DEVELOPMENT: '#c9d6e8',
+  MEETING: '#d4d0ec',
+  INTERVIEW: '#d9dde9',
+  BOARD: '#cdc8e6',
+  CAFE: '#cfe4e0',
+  PRODUCT_DESIGN: '#d8d2ec',
+  CORRIDOR: '#e2e7ef',
 };
 
 export const INITIAL_START = DEFAULT_START_DATE;
@@ -175,12 +182,14 @@ export function roomName(roomId: string | null): string {
   return roomId ? (ROOM_NAMES.get(roomId) ?? roomId) : 'fora do prédio';
 }
 
-const START = INITIAL_START;
-
-export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>): string {
+export function formatEvent(
+  event: CoreEvent,
+  names: ReadonlyMap<string, string>,
+  startDate: string = INITIAL_START,
+): string {
   const who = names.get(event.entityId) ?? event.entityId;
   const name = (id: string | null) => (id ? (names.get(id) ?? id) : 'ninguém');
-  const hhmm = (m: number) => formatSimClock(START, m).slice(-5);
+  const hhmm = (m: number) => formatSimClock(startDate, m).slice(-5);
   switch (event.type) {
     case 'CompanyCreated':
       return `Empresa “${event.payload.name}” criada`;
@@ -228,6 +237,12 @@ export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>
       return `Na sua agenda: ${event.payload.title} às ${hhmm(event.payload.startMinute)}`;
     case 'AgendaItemCancelled':
       return `Compromisso cancelado: ${event.payload.title}`;
+    case 'ExternalAgendaSynced': {
+      const p = event.payload;
+      return `Agenda ${AGENDA_SOURCE_LABEL[p.source]} sincronizada (+${p.added} ~${p.updated} −${p.removed})`;
+    }
+    case 'AgendaSourceRemoved':
+      return `Agenda ${AGENDA_SOURCE_LABEL[event.payload.source]} desconectada`;
     case 'DirectorTaskAdded':
       return `Nova tarefa sua: ${event.payload.title}`;
     case 'DirectorTaskCompleted':

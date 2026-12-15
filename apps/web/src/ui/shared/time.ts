@@ -12,7 +12,25 @@ export function whenLabel(startDate: string, today: number, minute: number): str
   const time = formatMinuteOfDay(c.hour * 60 + c.minute);
   if (c.day === today) return `Hoje ${time}`;
   if (c.day === today + 1) return `Amanhã ${time}`;
-  return `Dia ${c.day + 1} ${time}`;
+  return `${dateLabel(startDate, c.day)} ${time}`;
+}
+
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/** "ter 15/12" for a simulation day (the office calendar). */
+export function dateLabel(startDate: string, day: number): string {
+  const d = new Date(Date.parse(startDate) + day * 1440 * 60_000);
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return `${WEEKDAYS[d.getUTCDay()]} ${dd}/${mm}`;
+}
+
+/** "Hoje", "Amanhã", "Ontem" or "ter 15/12". */
+export function dayLabel(startDate: string, today: number, day: number): string {
+  if (day === today) return 'Hoje';
+  if (day === today + 1) return 'Amanhã';
+  if (day === today - 1) return 'Ontem';
+  return dateLabel(startDate, day);
 }
 
 /** Absolute minute for "HH:MM" on `day`, or null when the text is not a time. */

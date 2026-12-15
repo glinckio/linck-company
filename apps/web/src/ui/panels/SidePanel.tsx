@@ -23,21 +23,21 @@ export function SidePanel() {
   );
   return (
     <div className="pointer-events-auto flex max-h-full min-h-0 w-80 flex-col gap-2">
-      <nav className="flex gap-1 rounded-full border border-line bg-paper/90 p-1 shadow-sm backdrop-blur">
+      <nav className="flex gap-1 rounded-full glass p-1">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             data-testid={`tab-${t.id}`}
             aria-pressed={tab === t.id}
-            className={`relative flex-1 rounded-full px-2 py-1 text-xs font-semibold ${tab === t.id ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`}
+            className={`relative flex-1 rounded-full px-2 py-1 text-xs font-semibold ${tab === t.id ? 'bg-accent text-night' : 'hover:bg-paper-2'}`}
             onClick={() => setTab(t.id)}
           >
             {t.label}
             {t.id === 'day' && approvals > 0 && (
               <span
                 data-testid="approvals-badge"
-                className="absolute -top-1 -right-1 rounded-full bg-accent px-1.5 text-[10px] text-paper"
+                className="absolute -top-1 -right-1 rounded-full bg-accent px-1.5 text-[10px] text-night"
               >
                 {approvals}
               </span>
@@ -54,4 +54,4 @@ export function SidePanel() {
 }
 
 export const panelBox =
-  'pointer-events-auto max-h-full min-h-0 overflow-y-auto rounded-2xl border border-line bg-paper/90 p-3 shadow-sm backdrop-blur';
+  'glass panel-in pointer-events-auto max-h-full min-h-0 overflow-y-auto rounded-2xl p-3';
