@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/*
+ * Visual identity tokens. "Architectural model" mood: warm paper, ink, terracotta accent.
+ * Deliberately not a generic admin-dashboard palette.
+ */
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+
+  --color-paper: #f4efe6;
+  --color-paper-2: #ebe3d5;
+  --color-ink: #2b2724;
+  --color-ink-soft: #6b625a;
+  --color-accent: #c8553d;
+  --color-line: #d8cdbb;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}

@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+
+# Keep a single Vite version (also used by Vitest). Avoid same-day releases (pnpm minimumReleaseAge).
+overrides:
+  vite: 8.4.3

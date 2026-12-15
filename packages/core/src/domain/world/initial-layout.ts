@@ -1,0 +1,238 @@
+import type {
+  ObjectKind,
+  RoomDef,
+  SlotDef,
+  Vec2,
+  WaypointDef,
+  WorkstationDef,
+  WorldLayout,
+  WorldObjectDef,
+} from './layout.ts';
+
+/*
+ * Initial office floor plan (Phase 0/1). 32 m × 22 m, centered at the origin.
+ *
+ *   z=-11 ┌──────────┬────────────────────┬──────────────┐
+ *         │ Recepção │   Desenvolvimento  │   Reuniões   │
+ *   z=-1  ├──────────┴────────────────────┴──────────────┤
+ *         │                 Corredor                   │
+ *   z=1   ├─────────┬─────────┬────────────┬────────────┤
+ *         │Diretoria│Entrevis.│ Copa/Desc. │ Produto &  │
+ *         │         │         │            │  Design    │
+ *   z=11  └─────────┴─────────┴────────────┴────────────┘
+ *       x=-16     -9        -3            6           16
+ */
+
+const HALF_PI = Math.PI / 2;
+const PI = Math.PI;
+
+const rooms: RoomDef[] = [
+  room('room.reception', 'Recepção', 'RECEPTION', [-16, -11], [-8, -1], 6),
+  room('room.engineering', 'Desenvolvimento', 'DEVELOPMENT', [-8, -11], [6, -1], 12),
+  room('room.meeting', 'Sala de Reuniões', 'MEETING', [6, -11], [16, -1], 8),
+  room('room.corridor', 'Corredor', 'CORRIDOR', [-16, -1], [16, 1], 20),
+  room('room.board', 'Diretoria', 'BOARD', [-16, 1], [-9, 11], 4),
+  room('room.interview', 'Sala de Entrevistas', 'INTERVIEW', [-9, 1], [-3, 11], 3),
+  room('room.cafe', 'Copa e Descanso', 'CAFE', [-3, 1], [6, 11], 10),
+  room('room.product', 'Produto e Design', 'PRODUCT_DESIGN', [6, 1], [16, 11], 8),
+];
+
+const objects: WorldObjectDef[] = [];
+const workstations: WorkstationDef[] = [];
+
+// --- Engineering: two rows of four desks facing each other across a central aisle.
+for (const [i, x] of [-6, -4, 2, 4].entries()) {
+  addWorkstation(`ws.eng.${i + 1}`, 'room.engineering', { x, z: -9 }, 'NORTH');
+  addWorkstation(`ws.eng.${i + 5}`, 'room.engineering', { x, z: -3 }, 'SOUTH');
+}
+obj('whiteboard.eng', 'WHITEBOARD', 'room.engineering', { x: -7.8, z: -6 }, HALF_PI);
+obj('plant.eng.1', 'PLANT', 'room.engineering', { x: -7.4, z: -10.4 });
+obj('plant.eng.2', 'PLANT', 'room.engineering', { x: 5.4, z: -10.4 });
+
+// --- Product & Design: two rows facing the same direction.
+for (const [i, x] of [8.5, 13.5].entries()) {
+  addWorkstation(`ws.prd.${i + 1}`, 'room.product', { x, z: 5 }, 'SOUTH');
+  addWorkstation(`ws.prd.${i + 3}`, 'room.product', { x, z: 8.5 }, 'SOUTH');
+}
+obj('bookshelf.prd', 'BOOKSHELF', 'room.product', { x: 15.6, z: 6 }, -HALF_PI);
+obj('plant.prd', 'PLANT', 'room.product', { x: 6.6, z: 10.4 });
+
+// --- Meeting room: table for eight and a TV.
+obj('table.meeting', 'MEETING_TABLE', 'room.meeting', { x: 11, z: -6.5 });
+for (const [i, x] of [9.5, 10.5, 11.5, 12.5].entries()) {
+  seat(`chair.meeting.${i + 1}`, 'room.meeting', { x, z: -7.6 }, 0);
+  seat(`chair.meeting.${i + 5}`, 'room.meeting', { x, z: -5.4 }, PI);
+}
+obj('tv.meeting', 'TV', 'room.meeting', { x: 11, z: -10.8 });
+obj('plant.meeting', 'PLANT', 'room.meeting', { x: 15.4, z: -10.4 });
+
+// --- Interview room: interviewer faces two candidate chairs.
+obj('table.interview', 'SMALL_TABLE', 'room.interview', { x: -6, z: 7 });
+seat('chair.interview.host', 'room.interview', { x: -6, z: 8 }, PI);
+seat('chair.interview.guest.1', 'room.interview', { x: -6.5, z: 6 }, 0);
+seat('chair.interview.guest.2', 'room.interview', { x: -5.5, z: 6 }, 0);
+obj('plant.interview', 'PLANT', 'room.interview', { x: -8.5, z: 10.4 });
+
+// --- Board (director's office).
+addWorkstation('ws.board', 'room.board', { x: -12.5, z: 8 }, 'NORTH');
+sofa('sofa.board', 'room.board', { x: -15.4, z: 4 }, HALF_PI);
+obj('bookshelf.board', 'BOOKSHELF', 'room.board', { x: -12.5, z: 10.7 }, PI);
+
+// --- Cafe / rest area.
+obj('coffee.cafe', 'COFFEE_MACHINE', 'room.cafe', { x: 4, z: 10.6 }, PI, [
+  { id: 'coffee.cafe#use', kind: 'USE', offset: { x: 0, z: 0.7 } },
+]);
+sofa('sofa.cafe', 'room.cafe', { x: -2.4, z: 7 }, HALF_PI);
+obj('table.cafe', 'SMALL_TABLE', 'room.cafe', { x: 1.5, z: 7 });
+seat('chair.cafe.1', 'room.cafe', { x: 1.5, z: 6.2 }, 0);
+seat('chair.cafe.2', 'room.cafe', { x: 1.5, z: 7.8 }, PI);
+obj('tv.cafe', 'TV', 'room.cafe', { x: 1.5, z: 10.8 }, 0);
+obj('plant.cafe', 'PLANT', 'room.cafe', { x: 5.4, z: 1.6 });
+
+// --- Reception.
+addWorkstation('ws.reception', 'room.reception', { x: -12, z: -8 }, 'SOUTH', 'RECEPTION_COUNTER');
+sofa('sofa.reception', 'room.reception', { x: -15.4, z: -3.5 }, HALF_PI);
+obj('plant.reception.1', 'PLANT', 'room.reception', { x: -15.4, z: -10.4 });
+obj('plant.reception.2', 'PLANT', 'room.reception', { x: -8.6, z: -10.4 });
+
+// --- Doors (one per room onto the corridor, plus the building entrance).
+obj('door.entrance', 'DOOR', 'room.reception', { x: -16, z: -5 }, HALF_PI);
+obj('door.reception', 'DOOR', 'room.reception', { x: -12, z: -1 });
+obj('door.engineering', 'DOOR', 'room.engineering', { x: -1, z: -1 });
+obj('door.meeting', 'DOOR', 'room.meeting', { x: 11, z: -1 });
+obj('door.board', 'DOOR', 'room.board', { x: -12, z: 1 });
+obj('door.interview', 'DOOR', 'room.interview', { x: -6, z: 1 });
+obj('door.cafe', 'DOOR', 'room.cafe', { x: -1, z: 1 });
+obj('door.product', 'DOOR', 'room.product', { x: 11, z: 1 });
+
+// --- Navigation graph (used for movement in Phase 2).
+const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = [
+  ['wp.entrance', 'room.reception', -16, -5],
+  ['wp.reception', 'room.reception', -12, -5],
+  ['wp.door.reception', 'room.reception', -12, -1],
+  ['wp.hall.w', 'room.corridor', -12, 0],
+  ['wp.hall.cw', 'room.corridor', -6, 0],
+  ['wp.hall.c', 'room.corridor', -1, 0],
+  ['wp.hall.e', 'room.corridor', 11, 0],
+  ['wp.door.board', 'room.board', -12, 1],
+  ['wp.board', 'room.board', -12.5, 4],
+  ['wp.door.interview', 'room.interview', -6, 1],
+  ['wp.interview', 'room.interview', -6, 3.5],
+  ['wp.door.engineering', 'room.engineering', -1, -1],
+  ['wp.engineering', 'room.engineering', -1, -6],
+  ['wp.door.cafe', 'room.cafe', -1, 1],
+  ['wp.cafe', 'room.cafe', 1.5, 3.5],
+  ['wp.door.meeting', 'room.meeting', 11, -1],
+  ['wp.meeting', 'room.meeting', 11, -3],
+  ['wp.door.product', 'room.product', 11, 1],
+  ['wp.product', 'room.product', 11, 3],
+];
+const edges: Array<[string, string]> = [
+  ['wp.entrance', 'wp.reception'],
+  ['wp.reception', 'wp.door.reception'],
+  ['wp.door.reception', 'wp.hall.w'],
+  ['wp.hall.w', 'wp.door.board'],
+  ['wp.door.board', 'wp.board'],
+  ['wp.hall.w', 'wp.hall.cw'],
+  ['wp.hall.cw', 'wp.door.interview'],
+  ['wp.door.interview', 'wp.interview'],
+  ['wp.hall.cw', 'wp.hall.c'],
+  ['wp.hall.c', 'wp.door.engineering'],
+  ['wp.door.engineering', 'wp.engineering'],
+  ['wp.hall.c', 'wp.door.cafe'],
+  ['wp.door.cafe', 'wp.cafe'],
+  ['wp.hall.c', 'wp.hall.e'],
+  ['wp.hall.e', 'wp.door.meeting'],
+  ['wp.door.meeting', 'wp.meeting'],
+  ['wp.hall.e', 'wp.door.product'],
+  ['wp.door.product', 'wp.product'],
+];
+const waypoints: WaypointDef[] = waypointDefs.map(([id, roomId, x, z]) => ({
+  id,
+  roomId,
+  position: { x, z },
+  links: edges.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])),
+}));
+
+export const INITIAL_LAYOUT: WorldLayout = {
+  id: 'office.v1',
+  version: 1,
+  size: { width: 32, depth: 22 },
+  rooms,
+  objects,
+  waypoints,
+  workstations,
+  entranceWaypointId: 'wp.entrance',
+};
+
+// ---------------------------------------------------------------------------------------
+
+function room(
+  id: string,
+  name: string,
+  kind: RoomDef['kind'],
+  [minX, minZ]: [number, number],
+  [maxX, maxZ]: [number, number],
+  capacity: number,
+): RoomDef {
+  return {
+    id,
+    name,
+    kind,
+    bounds: { min: { x: minX, z: minZ }, max: { x: maxX, z: maxZ } },
+    capacity,
+  };
+}
+
+function obj(
+  id: string,
+  kind: ObjectKind,
+  roomId: string,
+  position: Vec2,
+  rotation = 0,
+  slots: SlotDef[] = [],
+): WorldObjectDef {
+  const o: WorldObjectDef = { id, kind, roomId, position, rotation, slots };
+  objects.push(o);
+  return o;
+}
+
+function seat(id: string, roomId: string, position: Vec2, rotation: number): WorldObjectDef {
+  return obj(id, 'CHAIR', roomId, position, rotation, [
+    { id: `${id}#seat`, kind: 'SIT', offset: { x: 0, z: 0 } },
+  ]);
+}
+
+function sofa(id: string, roomId: string, position: Vec2, rotation: number): WorldObjectDef {
+  return obj(id, 'SOFA', roomId, position, rotation, [
+    { id: `${id}#seat.1`, kind: 'SIT', offset: { x: -0.5, z: 0 } },
+    { id: `${id}#seat.2`, kind: 'SIT', offset: { x: 0.5, z: 0 } },
+  ]);
+}
+
+/**
+ * Desk + chair + monitor. `facing` is where the seated person looks:
+ * NORTH = towards -Z (person sits on the +Z side of the desk), SOUTH = towards +Z.
+ */
+function addWorkstation(
+  id: string,
+  roomId: string,
+  desk: Vec2,
+  facing: 'NORTH' | 'SOUTH',
+  deskKind: ObjectKind = 'DESK',
+): void {
+  const north = facing === 'NORTH';
+  const deskId = `${id}.desk`;
+  const chairId = `${id}.chair`;
+  const monitorId = `${id}.monitor`;
+  obj(deskId, deskKind, roomId, desk, north ? 0 : PI);
+  seat(chairId, roomId, { x: desk.x, z: desk.z + (north ? 0.8 : -0.8) }, north ? PI : 0);
+  obj(
+    monitorId,
+    'MONITOR',
+    roomId,
+    { x: desk.x, z: desk.z + (north ? -0.2 : 0.2) },
+    north ? 0 : PI,
+  );
+  workstations.push({ id, roomId, deskId, chairId, monitorId, seatSlotId: `${chairId}#seat` });
+}
