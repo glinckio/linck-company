@@ -9,7 +9,8 @@ export interface LayoutIssue {
     | 'ASYMMETRIC_LINK'
     | 'DISCONNECTED_WAYPOINT'
     | 'BAD_WORKSTATION'
-    | 'UNKNOWN_ENTRANCE';
+    | 'UNKNOWN_ENTRANCE'
+    | 'UNREACHABLE_SLOT';
   readonly id: string;
   readonly message: string;
 }
@@ -115,6 +116,16 @@ export function validateLayout(layout: WorldLayout): LayoutIssue[] {
         id: ws.id,
         message: 'Invalid desk/chair/monitor/seat',
       });
+    }
+  }
+
+  // Every reservable slot needs a waypoint in its room to be approached from.
+  const roomsWithWaypoints = new Set(layout.waypoints.map((w) => w.roomId));
+  for (const o of layout.objects) {
+    if (o.slots.length > 0 && !roomsWithWaypoints.has(o.roomId)) {
+      for (const s of o.slots) {
+        issues.push({ code: 'UNREACHABLE_SLOT', id: s.id, message: `No waypoint in ${o.roomId}` });
+      }
     }
   }
 

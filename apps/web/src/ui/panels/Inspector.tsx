@@ -4,6 +4,7 @@ import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
+import { EmployeeActions, MeetingActions } from './EmployeeActions.tsx';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 
@@ -16,7 +17,9 @@ export function Inspector() {
 
   const roomName = (id: string | null) =>
     INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—';
-  const occupantOf = (slotId: string) => employees.find((e) => e.location.slotId === slotId);
+  // Includes reservations: someone walking to a seat already holds it.
+  const occupantOf = (slotId: string) =>
+    employees.find((e) => e.location.slotId === slotId || e.movement?.targetSlotId === slotId);
   let title = '';
   let body: ReactNode = null;
 
@@ -72,6 +75,7 @@ export function Inspector() {
             {following ? 'Parar de seguir' : 'Seguir'}
           </button>
         </div>
+        <EmployeeActions employee={e} />
       </>
     );
   } else if (selection.kind === 'room') {
@@ -104,6 +108,7 @@ export function Inspector() {
             Focar sala
           </button>
         </div>
+        {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );
   } else {
@@ -121,7 +126,11 @@ export function Inspector() {
               return (
                 <li key={s.id} className="flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-full ${who ? 'bg-accent' : 'bg-[#5fae5f]'}`} />
-                  {who ? `Ocupado por ${who.name}` : 'Livre'}
+                  {who
+                    ? who.movement
+                      ? `Reservado por ${who.name}`
+                      : `Ocupado por ${who.name}`
+                    : 'Livre'}
                 </li>
               );
             })}

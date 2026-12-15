@@ -155,15 +155,18 @@ describe('SimulationEngine — commands', () => {
     ]);
   });
 
-  it('allows employees without a workstation', () => {
+  it('allows employees without a workstation (they start at the entrance)', () => {
     const { engine, deptId } = companyWithDept();
     const r = engine.dispatch(newEmployee(deptId, null));
     expect(r.ok).toBe(true);
-    expect(engine.getState().employees.emp_1?.location).toEqual({
-      roomId: null,
-      waypointId: null,
+    const e = engine.getState().employees.emp_1;
+    expect(e?.location).toEqual({
+      roomId: 'room.reception',
+      waypointId: 'wp.entrance',
       slotId: null,
     });
+    expect(e?.position).toEqual({ x: -16, z: -5 });
+    expect(e?.movement).toBeNull();
   });
 
   it('changes status through the state machine', () => {

@@ -17,8 +17,8 @@ export default function OfficeScene() {
       shadows="percentage"
       dpr={[1, 2]}
       onPointerMissed={() => useUiStore.getState().select(null)}
-      onCreated={({ gl }) => {
-        if (import.meta.env.DEV) (window as unknown as { __gl: unknown }).__gl = gl;
+      onCreated={({ gl, scene }) => {
+        if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __scene: scene });
       }}
     >
       <color attach="background" args={['#efe8dc']} />

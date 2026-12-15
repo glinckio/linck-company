@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceFor, HAIR_STYLES, SKIN_TONES } from './appearance.ts';
+import { outfitExtrasFor, PANTS_COLORS, SHOE_COLORS } from './appearance.ts';
 
-describe('appearanceFor', () => {
+describe('outfitExtrasFor', () => {
   it('is deterministic per id', () => {
-    expect(appearanceFor('emp_1')).toEqual(appearanceFor('emp_1'));
+    expect(outfitExtrasFor('emp_1')).toEqual(outfitExtrasFor('emp_1'));
   });
 
-  it('produces values from the palettes and a sane height', () => {
+  it('uses the palettes and a phase in [0, 1)', () => {
     for (let i = 0; i < 50; i++) {
-      const a = appearanceFor(`emp_${i}`);
-      expect(SKIN_TONES).toContain(a.skin);
-      expect(HAIR_STYLES).toContain(a.hairStyle);
-      expect(a.scale).toBeGreaterThanOrEqual(0.94);
-      expect(a.scale).toBeLessThanOrEqual(1.06);
+      const o = outfitExtrasFor(`emp_${i}`);
+      expect(PANTS_COLORS).toContain(o.pants);
+      expect(SHOE_COLORS).toContain(o.shoes);
+      expect(o.phase).toBeGreaterThanOrEqual(0);
+      expect(o.phase).toBeLessThan(1);
     }
   });
 
   it('varies across employees', () => {
-    const skins = new Set(Array.from({ length: 30 }, (_, i) => appearanceFor(`emp_${i}`).skin));
-    expect(skins.size).toBeGreaterThan(3);
+    const pants = new Set(Array.from({ length: 30 }, (_, i) => outfitExtrasFor(`emp_${i}`).pants));
+    expect(pants.size).toBeGreaterThan(3);
   });
 });

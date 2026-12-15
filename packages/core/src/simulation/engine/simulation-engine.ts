@@ -12,7 +12,8 @@ import { EventLog } from '../../events/event-log.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { nextId } from '../../shared/sequences.ts';
 import type { DeepReadonly } from '../../shared/types.ts';
-import { placeholderActivity } from '../behaviors/placeholder-activity.ts';
+import { movementBehavior } from '../behaviors/movement-behavior.ts';
+import { placeholderActivity, placeholderBreaks } from '../behaviors/placeholder-activity.ts';
 import { FixedStepClock, type FixedStepClockOptions } from '../clock/fixed-step-clock.ts';
 import { MINUTES_PER_HOUR, simCalendar, simMinuteToIso } from '../clock/sim-time.ts';
 import { createRandomSource, seedFromString } from '../rng/rng.ts';
@@ -64,7 +65,11 @@ export class SimulationEngine {
     this.bus = new EventBus<CoreEvent>(options.onHandlerError);
     this.log = new EventLog<CoreEvent>(options.eventLogCapacity ?? 200);
     this.clock = new FixedStepClock(options.clock);
-    this.behaviors = options.behaviors ?? [placeholderActivity()];
+    this.behaviors = options.behaviors ?? [
+      movementBehavior(),
+      placeholderActivity(),
+      placeholderBreaks(),
+    ];
     this.wallClock = options.wallClock ?? Date.now;
     this.state = restoredState ?? {
       schemaVersion: SIM_STATE_SCHEMA_VERSION,

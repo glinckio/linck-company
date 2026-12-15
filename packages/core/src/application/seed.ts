@@ -1,4 +1,5 @@
 import type { DepartmentKind } from '../domain/departments/department.ts';
+import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { Role, Seniority } from '../domain/employees/employee.ts';
 import type { SimulationEngine } from '../simulation/engine/simulation-engine.ts';
 import type { Command } from './commands/commands.ts';
@@ -18,6 +19,7 @@ interface SeedEmployee {
   dept: string;
   manager: string | null;
   workstationId: string;
+  look: EmployeeAppearance;
 }
 
 /** Fictional starting company. All names are invented. */
@@ -44,6 +46,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: null,
     workstationId: 'ws.eng.1',
+    look: { body: 'BODY_B', skinTone: 0, hairStyle: 'LONG', hairColor: '#4a3223' },
   },
   {
     name: 'Rafael Tavares',
@@ -52,6 +55,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: 'Helena Prado',
     workstationId: 'ws.eng.2',
+    look: { body: 'BODY_A', skinTone: 1, hairStyle: 'SHORT_BEARD', hairColor: '#2a211c' },
   },
   {
     name: 'Bianca Lopes',
@@ -60,6 +64,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: 'Helena Prado',
     workstationId: 'ws.eng.3',
+    look: { body: 'BODY_B', skinTone: 2, hairStyle: 'BUNS', hairColor: '#2a211c' },
   },
   {
     name: 'Diego Nakamura',
@@ -68,6 +73,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: 'Bianca Lopes',
     workstationId: 'ws.eng.4',
+    look: { body: 'BODY_A', skinTone: 0, hairStyle: 'SHORT', hairColor: '#2a211c' },
   },
   {
     name: 'Larissa Couto',
@@ -76,6 +82,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: 'Bianca Lopes',
     workstationId: 'ws.eng.5',
+    look: { body: 'BODY_B', skinTone: 1, hairStyle: 'LONG', hairColor: '#a2412b' },
   },
   {
     name: 'Thiago Moreira',
@@ -84,6 +91,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'eng',
     manager: 'Helena Prado',
     workstationId: 'ws.eng.6',
+    look: { body: 'BODY_A', skinTone: 3, hairStyle: 'BUZZED', hairColor: '#2a211c' },
   },
   {
     name: 'Camila Ferraz',
@@ -92,6 +100,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'qa',
     manager: 'Helena Prado',
     workstationId: 'ws.eng.7',
+    look: { body: 'BODY_B', skinTone: 3, hairStyle: 'BUZZED_SOFT', hairColor: '#2a211c' },
   },
   {
     name: 'Otávio Ribas',
@@ -100,6 +109,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'qa',
     manager: 'Camila Ferraz',
     workstationId: 'ws.eng.8',
+    look: { body: 'BODY_A', skinTone: 1, hairStyle: 'SHORT', hairColor: '#b88a4a' },
   },
   {
     name: 'Marina Albuquerque',
@@ -108,6 +118,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'product',
     manager: null,
     workstationId: 'ws.prd.1',
+    look: { body: 'BODY_B', skinTone: 0, hairStyle: 'LONG', hairColor: '#d9c08a' },
   },
   {
     name: 'Lucas Siqueira',
@@ -116,6 +127,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'product',
     manager: 'Marina Albuquerque',
     workstationId: 'ws.prd.2',
+    look: { body: 'BODY_A', skinTone: 2, hairStyle: 'BUZZED_BEARD', hairColor: '#4a3223' },
   },
   {
     name: 'Yasmin Okafor',
@@ -124,6 +136,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'design',
     manager: 'Marina Albuquerque',
     workstationId: 'ws.prd.3',
+    look: { body: 'BODY_B', skinTone: 3, hairStyle: 'BUNS', hairColor: '#2a211c' },
   },
   {
     name: 'Pedro Vasconcelos',
@@ -132,6 +145,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'design',
     manager: 'Yasmin Okafor',
     workstationId: 'ws.prd.4',
+    look: { body: 'BODY_A', skinTone: 0, hairStyle: 'SHORT', hairColor: '#7b5434' },
   },
   {
     name: 'Sofia Andrade',
@@ -140,6 +154,7 @@ const EMPLOYEES: SeedEmployee[] = [
     dept: 'people',
     manager: null,
     workstationId: 'ws.reception',
+    look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#2a211c' },
   },
 ];
 
@@ -180,6 +195,7 @@ export function seedCompany(engine: SimulationEngine, companyName = 'Forja Digit
       departmentId: deptIds.get(e.dept) ?? '',
       managerId,
       workstationId: e.workstationId,
+      appearance: e.look,
     });
     if (event) employeeIds.set(e.name, event.entityId);
   }

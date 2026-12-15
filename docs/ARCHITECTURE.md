@@ -1,6 +1,6 @@
 # Arquitetura
 
-> Documento vivo. Última atualização: 2026-12-15 (Fase 1 pronta para checkpoint visual).
+> Documento vivo. Última atualização: 2026-12-15 (Fase 2 pronta para checkpoint visual).
 
 ## Visão geral
 
@@ -20,7 +20,7 @@ packages/core
    │
    ▼ eventos + revision
 bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
-                         → cena lê store (Fase 0) / getState() em useFrame (Fase 2+)
+                         → cena lê engine.getState() + stepAlpha em useFrame (interpolação)
 ```
 
 ## Módulos
@@ -35,10 +35,11 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `core/src/simulation/clock` | tempo virtual (`sim-time`), `FixedStepClock` (acumulador) |
 | `core/src/simulation/rng` | PRNG com seed (mulberry32), estado no snapshot |
 | `core/src/simulation/engine` | `SimulationEngine`, `SimState`, ocupação de slots, contexto de handlers |
-| `core/src/simulation/behaviors` | regras por tick. Hoje: `placeholderActivity` (substituída na Fase 3) |
+| `core/src/simulation/movement` | navegação (Dijkstra em waypoints, pontos de pé por slot) e movimento passo a passo com reserva de assento |
+| `core/src/simulation/behaviors` | regras por tick: `movementBehavior`, `placeholderActivity`, `placeholderBreaks` (placeholders substituídos na Fase 3) |
 | `core/src/application` | comandos, handlers, queries, seed da empresa inicial |
 | `web/src/bridge` | host do motor, projeção para UI, stores Zustand |
-| `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), pessoas low-poly, câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
+| `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, equipe, inspetor, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 
 ## Regras invioláveis
@@ -60,11 +61,15 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0004](adr/0004-estado-ui-e-render.md) | Divisão de estado: motor / projeção / UI / render |
 | [0005](adr/0005-ferramentas.md) | TS 6.0 + Biome, Vite fixado, E2E serial |
 | [0006](adr/0006-render-fase-1.md) | Render da Fase 1: primitivas, rótulos próprios, realce, câmera, desempenho |
+| [0007](adr/0007-movimento-e-personagens.md) | Fase 2: movimento no core, reservas, personagens GLB CC0, roupa por shader |
 
-## Limitações conhecidas (Fase 1)
+## Limitações conhecidas (Fase 2)
 
-- Pessoas não se movem nem animam (Fase 2); todas aparecem sentadas na própria estação.
-- Visual procedural provisório; GLB (Kenney/Quaternius) só após aprovação do estilo (Fase 1b).
+- Digitação é pose procedural (pacote não tem clipe); algum clipping braço/mesa.
+- Roupa pintada por shader sobre corpo base; sem variação de modelo de roupa.
+- ~8,5 MB de modelos (ver `docs/ASSETS.md`).
+- Pausas para café e alternância trabalho/foco são placeholders até a agenda da Fase 3.
+- Pessoas não desviam umas das outras no corredor (só assentos são exclusivos).
 - Sem persistência entre recarregamentos (Fase 3).
 - Rótulos não são ocluídos por paredes.
 - Warning `THREE.Clock deprecated` vem de dentro do R3F 9.8; inofensivo.

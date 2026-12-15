@@ -1,6 +1,6 @@
 # Empresa Virtual — Laboratório 3D
 
-Empresa de tecnologia simulada em um escritório 3D interativo. Fase atual: **0 (fundação)**.
+Empresa de tecnologia simulada em um escritório 3D interativo. Fase atual: **2 (avatares e movimentação)**.
 Nenhuma IA é usada nesta fase; todo comportamento é simulado de forma determinística.
 
 ## Requisitos
@@ -19,6 +19,8 @@ Nenhuma IA é usada nesta fase; todo comportamento é simulado de forma determin
 | `pnpm coverage` | testes com cobertura |
 | `pnpm e2e` | smoke E2E (Playwright, Chromium). 1ª vez: `pnpm --filter @empresa/web exec playwright install chromium` |
 | `pnpm demo [minutos] [seed]` | roda a simulação **sem navegador** e imprime os eventos |
+
+Modelos de personagem: `apps/web/public/models/characters` (CC0, ver [docs/ASSETS.md](docs/ASSETS.md); gerados por `tools/assets/build-characters.mjs`).
 
 ## Estrutura
 

@@ -1,4 +1,12 @@
-import type { CoreEvent, EmployeeStatus, ObjectKind, Role, RoomKind } from '@empresa/core';
+import {
+  type CoreEvent,
+  type EmployeeStatus,
+  type HairStyle,
+  INITIAL_LAYOUT,
+  type ObjectKind,
+  type Role,
+  type RoomKind,
+} from '@empresa/core';
 
 export const STATUS_LABEL: Record<EmployeeStatus, string> = {
   AVAILABLE: 'Disponível',
@@ -11,6 +19,16 @@ export const STATUS_LABEL: Record<EmployeeStatus, string> = {
   AT_LEISURE: 'Lazer',
   WAITING: 'Aguardando',
   OFFLINE: 'Fora',
+};
+
+export const HAIR_STYLE_LABEL: Record<HairStyle, string> = {
+  SHORT: 'Curto',
+  BUZZED: 'Raspado',
+  BUZZED_SOFT: 'Raspado suave',
+  LONG: 'Longo',
+  BUNS: 'Coques',
+  SHORT_BEARD: 'Curto + barba',
+  BUZZED_BEARD: 'Raspado + barba',
 };
 
 export const STATUS_COLOR: Record<EmployeeStatus, string> = {
@@ -59,6 +77,12 @@ export const ROOM_FLOOR_COLOR: Record<RoomKind, string> = {
   CORRIDOR: '#ece6dc',
 };
 
+const ROOM_NAMES = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.name]));
+
+export function roomName(roomId: string | null): string {
+  return roomId ? (ROOM_NAMES.get(roomId) ?? roomId) : '—';
+}
+
 export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>): string {
   const who = names.get(event.entityId) ?? event.entityId;
   switch (event.type) {
@@ -70,6 +94,12 @@ export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>
       return `${event.payload.name} entrou na empresa`;
     case 'EmployeeStatusChanged':
       return `${who}: ${STATUS_LABEL[event.payload.from]} → ${STATUS_LABEL[event.payload.to]}`;
+    case 'EmployeeMovementStarted':
+      return `${who} vai para ${roomName(event.payload.toRoomId)} (${event.payload.reason})`;
+    case 'EmployeeArrived':
+      return `${who} chegou: ${roomName(event.payload.roomId)}`;
+    case 'EmployeeAppearanceChanged':
+      return `${who} mudou a aparência`;
     case 'SimulationPaused':
       return 'Simulação pausada';
     case 'SimulationResumed':

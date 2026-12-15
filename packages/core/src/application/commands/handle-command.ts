@@ -1,9 +1,12 @@
 import { isHexColor } from '../../domain/departments/department.ts';
+import { isValidAppearance, randomAppearance } from '../../domain/employees/appearance.ts';
+import type { Employee } from '../../domain/employees/employee.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { assertNever } from '../../shared/types.ts';
 import { isSimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
 import { checkSlotAvailable, occupySlot } from '../../simulation/engine/occupancy.ts';
+import { startMovement } from '../../simulation/movement/movement.ts';
 import type { Command, CommandError } from './commands.ts';
 import { changeEmployeeStatus } from './employee-status.service.ts';
 
@@ -19,6 +22,15 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return createEmployee(ctx, command);
     case 'ChangeEmployeeStatus':
       return changeEmployeeStatus(ctx, command.employeeId, command.to, command.reason);
+    case 'UpdateEmployeeAppearance':
+      return updateAppearance(ctx, command);
+    case 'MoveEmployee':
+      return startMovement(
+        ctx,
+        command.employeeId,
+        command.destination,
+        command.reason ?? 'ordem do diretor',
+      );
     case 'PauseSimulation':
       return setPaused(ctx, true);
     case 'ResumeSimulation':
@@ -91,6 +103,10 @@ function createEmployee(
       return err({ code: 'WORKSTATION_TAKEN', workstationId: cmd.workstationId, by: owner.id });
   }
 
+  if (cmd.appearance !== undefined && !isValidAppearance(cmd.appearance)) {
+    return err({ code: 'INVALID_APPEARANCE' });
+  }
+
   const id = ctx.nextId('emp');
   if (workstation) {
     const seat = checkSlotAvailable(state.occupancy, layout.slotIds, workstation.seatSlotId, id);
@@ -109,9 +125,32 @@ function createEmployee(
     managerId: cmd.managerId,
     workstationId: cmd.workstationId,
     status: 'AVAILABLE',
-    location: { roomId: workstation?.roomId ?? null, waypointId: null, slotId: null },
+    location: { roomId: null, waypointId: null, slotId: null },
+    position: { x: 0, z: 0 },
+    heading: 0,
+    movement: null,
+    appearance: cmd.appearance ? { ...cmd.appearance } : randomAppearance(ctx.random),
     hiredAtMinute: state.clock.minute,
   };
+  const employee = state.employees[id] as Employee;
+  const seatPlacement = workstation ? layout.slots.get(workstation.seatSlotId) : undefined;
+  if (seatPlacement) {
+    employee.position = { ...seatPlacement.stand };
+    employee.heading = seatPlacement.heading;
+    employee.location = {
+      roomId: seatPlacement.roomId,
+      waypointId: seatPlacement.accessWaypointId,
+      slotId: null,
+    };
+  } else {
+    const entrance = layout.waypoints.get(layout.layout.entranceWaypointId);
+    employee.position = entrance ? { ...entrance.position } : { x: 0, z: 0 };
+    employee.location = {
+      roomId: entrance?.roomId ?? null,
+      waypointId: entrance?.id ?? null,
+      slotId: null,
+    };
+  }
   if (workstation) occupySlot(state, workstation.seatSlotId, id);
 
   ctx.emit('EmployeeCreated', id, {
@@ -122,6 +161,21 @@ function createEmployee(
     managerId: cmd.managerId,
     workstationId: cmd.workstationId,
   });
+  return ok(undefined);
+}
+
+function updateAppearance(
+  ctx: EngineContext,
+  cmd: Extract<Command, { type: 'UpdateEmployeeAppearance' }>,
+): Handled {
+  const employee = ctx.state.employees[cmd.employeeId];
+  if (!employee) return err({ code: 'UNKNOWN_EMPLOYEE', employeeId: cmd.employeeId });
+  const next = { ...employee.appearance, ...cmd.appearance };
+  if (!isValidAppearance(next)) return err({ code: 'INVALID_APPEARANCE' });
+  if (JSON.stringify(next) === JSON.stringify(employee.appearance))
+    return err({ code: 'NO_CHANGE' });
+  employee.appearance = next;
+  ctx.emit('EmployeeAppearanceChanged', employee.id, { appearance: { ...next } });
   return ok(undefined);
 }
 

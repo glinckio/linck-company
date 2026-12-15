@@ -51,7 +51,12 @@ export function projectState(
     paused: state.clock.paused,
     // Structural copies so React never sees engine-owned objects mutate under it.
     departments: Object.values(state.departments).map((d) => ({ ...d })),
-    employees: Object.values(state.employees).map((e) => ({ ...e, location: { ...e.location } })),
+    employees: Object.values(state.employees).map((e) => ({
+      ...e,
+      location: { ...e.location },
+      position: { ...e.position },
+      movement: e.movement ? { ...e.movement } : null,
+    })),
     recentEvents: recentEvents.slice(-maxEvents).reverse(),
   };
 }

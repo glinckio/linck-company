@@ -27,6 +27,8 @@ export interface RandomSource {
   /** Integer in [0, maxExclusive). */
   int(maxExclusive: number): number;
   chance(probability: number): boolean;
+  /** Uniformly picks one element. Throws on an empty list. */
+  pick<T>(items: readonly T[]): T;
 }
 
 export function createRandomSource(holder: { rngState: number }): RandomSource {
@@ -39,5 +41,9 @@ export function createRandomSource(holder: { rngState: number }): RandomSource {
     next,
     int: (maxExclusive) => Math.floor(next() * maxExclusive),
     chance: (probability) => next() < probability,
+    pick: <T>(items: readonly T[]): T => {
+      if (items.length === 0) throw new RangeError('pick() on an empty list');
+      return items[Math.floor(next() * items.length)] as T;
+    },
   };
 }

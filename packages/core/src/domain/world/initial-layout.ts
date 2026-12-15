@@ -10,7 +10,7 @@ import type {
 } from './layout.ts';
 
 /*
- * Initial office floor plan (Phase 0/1). 32 m × 22 m, centered at the origin.
+ * Initial office floor plan (Phase 0–2). 32 m × 22 m, centered at the origin.
  *
  *   z=-11 ┌──────────┬────────────────────┬──────────────┐
  *         │ Recepção │   Desenvolvimento  │   Reuniões   │
@@ -60,8 +60,8 @@ obj('plant.prd', 'PLANT', 'room.product', { x: 6.6, z: 10.4 });
 // --- Meeting room: table for eight and a TV.
 obj('table.meeting', 'MEETING_TABLE', 'room.meeting', { x: 11, z: -6.5 });
 for (const [i, x] of [9.5, 10.5, 11.5, 12.5].entries()) {
-  seat(`chair.meeting.${i + 1}`, 'room.meeting', { x, z: -7.6 }, 0);
-  seat(`chair.meeting.${i + 5}`, 'room.meeting', { x, z: -5.4 }, PI);
+  seat(`chair.meeting.${i + 1}`, 'room.meeting', { x, z: -7.7 }, 0);
+  seat(`chair.meeting.${i + 5}`, 'room.meeting', { x, z: -5.3 }, PI);
 }
 obj('tv.meeting', 'TV', 'room.meeting', { x: 11, z: -10.8 });
 obj('plant.meeting', 'PLANT', 'room.meeting', { x: 15.4, z: -10.4 });
@@ -84,8 +84,8 @@ obj('coffee.cafe', 'COFFEE_MACHINE', 'room.cafe', { x: 4, z: 10.6 }, PI, [
 ]);
 sofa('sofa.cafe', 'room.cafe', { x: -2.4, z: 7 }, HALF_PI);
 obj('table.cafe', 'SMALL_TABLE', 'room.cafe', { x: 1.5, z: 7 });
-seat('chair.cafe.1', 'room.cafe', { x: 1.5, z: 6.2 }, 0);
-seat('chair.cafe.2', 'room.cafe', { x: 1.5, z: 7.8 }, PI);
+seat('chair.cafe.1', 'room.cafe', { x: 1.5, z: 6.1 }, 0);
+seat('chair.cafe.2', 'room.cafe', { x: 1.5, z: 7.9 }, PI);
 obj('tv.cafe', 'TV', 'room.cafe', { x: 1.5, z: 10.8 }, 0);
 obj('plant.cafe', 'PLANT', 'room.cafe', { x: 5.4, z: 1.6 });
 
@@ -105,10 +105,13 @@ obj('door.interview', 'DOOR', 'room.interview', { x: -6, z: 1 });
 obj('door.cafe', 'DOOR', 'room.cafe', { x: -1, z: 1 });
 obj('door.product', 'DOOR', 'room.product', { x: 11, z: 1 });
 
-// --- Navigation graph (used for movement in Phase 2).
+// --- Navigation graph. Room hubs + extra points so that the straight line from a room
+// waypoint to any seat approach never crosses furniture (see simulation/movement).
 const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = [
   ['wp.entrance', 'room.reception', -16, -5],
   ['wp.reception', 'room.reception', -12, -5],
+  ['wp.reception.side', 'room.reception', -9.8, -6.5],
+  ['wp.reception.desk', 'room.reception', -9.8, -9.6],
   ['wp.door.reception', 'room.reception', -12, -1],
   ['wp.hall.w', 'room.corridor', -12, 0],
   ['wp.hall.cw', 'room.corridor', -6, 0],
@@ -116,34 +119,48 @@ const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = 
   ['wp.hall.e', 'room.corridor', 11, 0],
   ['wp.door.board', 'room.board', -12, 1],
   ['wp.board', 'room.board', -12.5, 4],
+  ['wp.board.desk', 'room.board', -10.6, 8.8],
   ['wp.door.interview', 'room.interview', -6, 1],
   ['wp.interview', 'room.interview', -6, 3.5],
+  ['wp.interview.host', 'room.interview', -7.9, 8.8],
   ['wp.door.engineering', 'room.engineering', -1, -1],
   ['wp.engineering', 'room.engineering', -1, -6],
   ['wp.door.cafe', 'room.cafe', -1, 1],
   ['wp.cafe', 'room.cafe', 1.5, 3.5],
+  ['wp.cafe.e', 'room.cafe', 4, 7.5],
   ['wp.door.meeting', 'room.meeting', 11, -1],
   ['wp.meeting', 'room.meeting', 11, -3],
+  ['wp.meeting.sw', 'room.meeting', 8, -3.5],
+  ['wp.meeting.nw', 'room.meeting', 8, -8.8],
+  ['wp.meeting.n', 'room.meeting', 11, -8.8],
   ['wp.door.product', 'room.product', 11, 1],
   ['wp.product', 'room.product', 11, 3],
 ];
 const edges: Array<[string, string]> = [
   ['wp.entrance', 'wp.reception'],
   ['wp.reception', 'wp.door.reception'],
+  ['wp.reception', 'wp.reception.side'],
+  ['wp.reception.side', 'wp.reception.desk'],
   ['wp.door.reception', 'wp.hall.w'],
   ['wp.hall.w', 'wp.door.board'],
   ['wp.door.board', 'wp.board'],
+  ['wp.board', 'wp.board.desk'],
   ['wp.hall.w', 'wp.hall.cw'],
   ['wp.hall.cw', 'wp.door.interview'],
   ['wp.door.interview', 'wp.interview'],
+  ['wp.interview', 'wp.interview.host'],
   ['wp.hall.cw', 'wp.hall.c'],
   ['wp.hall.c', 'wp.door.engineering'],
   ['wp.door.engineering', 'wp.engineering'],
   ['wp.hall.c', 'wp.door.cafe'],
   ['wp.door.cafe', 'wp.cafe'],
+  ['wp.cafe', 'wp.cafe.e'],
   ['wp.hall.c', 'wp.hall.e'],
   ['wp.hall.e', 'wp.door.meeting'],
   ['wp.door.meeting', 'wp.meeting'],
+  ['wp.meeting', 'wp.meeting.sw'],
+  ['wp.meeting.sw', 'wp.meeting.nw'],
+  ['wp.meeting.nw', 'wp.meeting.n'],
   ['wp.hall.e', 'wp.door.product'],
   ['wp.door.product', 'wp.product'],
 ];

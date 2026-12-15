@@ -5,6 +5,7 @@ export * from './application/queries/queries.ts';
 export { seedCompany } from './application/seed.ts';
 export type { Company } from './domain/company/company.ts';
 export * from './domain/departments/department.ts';
+export * from './domain/employees/appearance.ts';
 export * from './domain/employees/employee.ts';
 export * from './domain/employees/employee-status.ts';
 export { INITIAL_LAYOUT } from './domain/world/initial-layout.ts';
@@ -16,7 +17,12 @@ export { EventBus, type Unsubscribe } from './events/event-bus.ts';
 export { EventLog } from './events/event-log.ts';
 export * from './shared/result.ts';
 export type { DeepReadonly } from './shared/types.ts';
-export { placeholderActivity } from './simulation/behaviors/placeholder-activity.ts';
+export { movementBehavior } from './simulation/behaviors/movement-behavior.ts';
+export {
+  type PlaceholderBreakOptions,
+  placeholderActivity,
+  placeholderBreaks,
+} from './simulation/behaviors/placeholder-activity.ts';
 export { FixedStepClock, type FixedStepClockOptions } from './simulation/clock/fixed-step-clock.ts';
 export * from './simulation/clock/sim-time.ts';
 export type { Behavior, EngineContext } from './simulation/engine/engine-context.ts';
@@ -28,3 +34,13 @@ export {
   SimulationEngine,
   type SnapshotError,
 } from './simulation/engine/simulation-engine.ts';
+export { type Destination, STAND_UP_STEPS } from './simulation/movement/movement.ts';
+export {
+  CHAIR_SIDE_OFFSET,
+  computeSlotPlacements,
+  findWaypointRoute,
+  forwardOf,
+  SIT_FORWARD_OFFSET,
+  type SlotPlacement,
+  WALK_SPEED_M_PER_MIN,
+} from './simulation/movement/navigation.ts';

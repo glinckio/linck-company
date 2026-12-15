@@ -4,7 +4,8 @@ import type { Employee } from '../../domain/employees/employee.ts';
 import type { Sequences } from '../../shared/sequences.ts';
 import type { ClockState } from '../clock/sim-time.ts';
 
-export const SIM_STATE_SCHEMA_VERSION = 1;
+/** v2 (Phase 2): employees gained position, heading and movement. */
+export const SIM_STATE_SCHEMA_VERSION = 2;
 
 /**
  * Entire business state. Must stay JSON-serializable (no classes, Maps, Dates or functions)
@@ -21,6 +22,6 @@ export interface SimState {
   company: Company | null;
   departments: Record<string, Department>;
   employees: Record<string, Employee>;
-  /** slotId → employeeId. */
+  /** slotId → employeeId (occupied, or reserved by someone walking there). */
   occupancy: Record<string, string>;
 }
