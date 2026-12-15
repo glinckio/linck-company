@@ -5,3 +5,9 @@ test-results/
 playwright-report/
 *.log
 .vite/
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+*.pem
+*.key
