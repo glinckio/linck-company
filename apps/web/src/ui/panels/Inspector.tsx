@@ -1,20 +1,32 @@
 import { INITIAL_LAYOUT } from '@empresa/core';
+import type { ReactNode } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
-import { ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
+import { cameraApi } from '../../world3d/camera/camera-api.ts';
+import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
+
+const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 
 export function Inspector() {
   const selection = useUiStore((s) => s.selection);
+  const followId = useUiStore((s) => s.followId);
   const employees = useSimStore((s) => s.employees);
   const departments = useSimStore((s) => s.departments);
   if (!selection) return null;
 
-  let body: React.ReactNode = null;
+  const roomName = (id: string | null) =>
+    INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—';
+  const occupantOf = (slotId: string) => employees.find((e) => e.location.slotId === slotId);
+  let title = '';
+  let body: ReactNode = null;
+
   if (selection.kind === 'employee') {
     const e = employees.find((x) => x.id === selection.id);
     if (!e) return null;
     const dept = departments.find((d) => d.id === e.departmentId);
     const manager = employees.find((x) => x.id === e.managerId);
+    const following = followId === e.id;
+    title = 'Funcionário';
     body = (
       <>
         <h3 className="text-base font-bold">{e.name}</h3>
@@ -31,28 +43,93 @@ export function Inspector() {
           <dd>{dept?.name ?? '—'}</dd>
           <dt className="text-ink-soft">Gestor</dt>
           <dd>{manager?.name ?? '—'}</dd>
+          <dt className="text-ink-soft">Local</dt>
+          <dd>{roomName(e.location.roomId)}</dd>
           <dt className="text-ink-soft">Estação</dt>
           <dd className="font-mono">{e.workstationId ?? '—'}</dd>
           <dt className="text-ink-soft">ID</dt>
           <dd className="font-mono">{e.id}</dd>
         </dl>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            data-testid="inspector-focus"
+            className={action}
+            onClick={() => cameraApi.focusEntity(e.id)}
+          >
+            Focar
+          </button>
+          <button
+            type="button"
+            data-testid="inspector-follow"
+            aria-pressed={following}
+            className={following ? `${action} bg-ink text-paper` : action}
+            onClick={() => {
+              useUiStore.getState().follow(following ? null : e.id);
+              if (!following) cameraApi.focusEntity(e.id);
+            }}
+          >
+            {following ? 'Parar de seguir' : 'Seguir'}
+          </button>
+        </div>
       </>
     );
   } else if (selection.kind === 'room') {
     const room = INITIAL_LAYOUT.rooms.find((r) => r.id === selection.id);
     if (!room) return null;
     const inside = employees.filter((e) => e.location.roomId === room.id);
+    const seats = INITIAL_LAYOUT.objects
+      .filter((o) => o.roomId === room.id)
+      .flatMap((o) => o.slots);
+    title = 'Sala';
     body = (
       <>
         <h3 className="text-base font-bold">{room.name}</h3>
         <p className="text-sm text-ink-soft">
-          Capacidade {room.capacity} · {inside.length} pessoa(s)
+          Capacidade {room.capacity} · {inside.length} pessoa(s) · {seats.length} lugar(es)
         </p>
-        <p className="mt-1 font-mono text-xs text-ink-soft">{room.id}</p>
+        <ul className="mt-2 text-xs">
+          {inside.map((e) => (
+            <li key={e.id}>{e.name}</li>
+          ))}
+        </ul>
+        <p className="mt-1 font-mono text-[10px] text-ink-soft">{room.id}</p>
+        <div className="mt-3">
+          <button
+            type="button"
+            data-testid="inspector-focus"
+            className={action}
+            onClick={() => cameraApi.focusRoom(room.id)}
+          >
+            Focar sala
+          </button>
+        </div>
       </>
     );
   } else {
-    body = <p className="font-mono text-xs">{selection.id}</p>;
+    const object = INITIAL_LAYOUT.objects.find((o) => o.id === selection.id);
+    if (!object) return null;
+    title = 'Objeto';
+    body = (
+      <>
+        <h3 className="text-base font-bold">{OBJECT_LABEL[object.kind]}</h3>
+        <p className="text-sm text-ink-soft">{roomName(object.roomId)}</p>
+        {object.slots.length > 0 && (
+          <ul data-testid="inspector-slots" className="mt-2 space-y-0.5 text-xs">
+            {object.slots.map((s) => {
+              const who = occupantOf(s.id);
+              return (
+                <li key={s.id} className="flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${who ? 'bg-accent' : 'bg-[#5fae5f]'}`} />
+                  {who ? `Ocupado por ${who.name}` : 'Livre'}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="mt-1 font-mono text-[10px] text-ink-soft">{object.id}</p>
+      </>
+    );
   }
 
   return (
@@ -62,7 +139,7 @@ export function Inspector() {
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
-          Inspetor
+          {title}
         </span>
         <button
           type="button"

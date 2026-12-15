@@ -6,17 +6,36 @@ export type Selection =
   | { kind: 'object'; id: string }
   | null;
 
+export type CameraProjection = 'perspective' | 'orthographic';
+
 interface UiState {
   selection: Selection;
   hoveredId: string | null;
+  /** Employee the camera keeps centered, if any. */
+  followId: string | null;
+  projection: CameraProjection;
+  showNames: boolean;
+  showRoomLabels: boolean;
+  debug: boolean;
   select: (selection: Selection) => void;
   hover: (id: string | null) => void;
+  follow: (id: string | null) => void;
+  setProjection: (projection: CameraProjection) => void;
+  toggle: (key: 'showNames' | 'showRoomLabels' | 'debug') => void;
 }
 
-/** Interaction state (selection, hover). Never holds business or per-frame render state. */
+/** Interaction state. Never holds business state or per-frame render state (ADR-0004). */
 export const useUiStore = create<UiState>((set) => ({
   selection: null,
   hoveredId: null,
+  followId: null,
+  projection: 'perspective',
+  showNames: false,
+  showRoomLabels: true,
+  debug: false,
   select: (selection) => set({ selection }),
   hover: (hoveredId) => set({ hoveredId }),
+  follow: (followId) => set({ followId }),
+  setProjection: (projection) => set({ projection }),
+  toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<UiState>),
 }));

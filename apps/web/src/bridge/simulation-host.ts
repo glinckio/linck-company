@@ -9,6 +9,7 @@ import {
 } from '@empresa/core';
 import { projectState } from './projection.ts';
 import { useSimStore } from './sim-store.ts';
+import { useUiStore } from './ui-store.ts';
 
 /**
  * Owns the engine in the browser and drives it with its own timer — independent of the
@@ -77,6 +78,9 @@ if (import.meta.env.DEV) {
     dispatch: (c: Command) => simulationHost.dispatch(c),
     step: (n: number) => simulationHost.step(n),
     getState: () => simulationHost.engine.getState(),
+  };
+  (window as unknown as { __ui: unknown }).__ui = {
+    getState: () => useUiStore.getState(),
   };
 }
 

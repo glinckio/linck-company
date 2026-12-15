@@ -1,6 +1,6 @@
 # Plano técnico — Fase 0 (Fundação) e Fase 1 (Ambiente 3D)
 
-> Status: **aprovado em 2026-12-15**. Fase 0 concluída (ver `ARCHITECTURE.md` e ADRs 0001–0005). Fase 1 pendente.
+> Status: **aprovado em 2026-12-15**. Fases 0 e 1 concluídas. **Checkpoint visual aprovado pelo diretor em 2026-12-15** (visual procedural; refinamentos futuros previstos). Projeção padrão segue perspectiva, com alternância para isométrica.
 > Data: 2026-12-15
 
 ---

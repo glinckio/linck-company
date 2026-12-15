@@ -1,6 +1,6 @@
 # Arquitetura
 
-> Documento vivo. Última atualização: 2026-12-15 (fim da Fase 0).
+> Documento vivo. Última atualização: 2026-12-15 (Fase 1 pronta para checkpoint visual).
 
 ## Visão geral
 
@@ -38,8 +38,8 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `core/src/simulation/behaviors` | regras por tick. Hoje: `placeholderActivity` (substituída na Fase 3) |
 | `core/src/application` | comandos, handlers, queries, seed da empresa inicial |
 | `web/src/bridge` | host do motor, projeção para UI, stores Zustand |
-| `web/src/world3d` | cena R3F: luzes, salas, móveis e avatares placeholder, câmera |
-| `web/src/ui` | painéis (topo, equipe, inspetor, eventos), tema e rótulos pt-BR |
+| `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), pessoas low-poly, câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
+| `web/src/ui` | painéis (topo, equipe, inspetor, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 
 ## Regras invioláveis
 
@@ -59,11 +59,13 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0003](adr/0003-mundo-como-dados.md) | Planta do escritório como dados no `core` |
 | [0004](adr/0004-estado-ui-e-render.md) | Divisão de estado: motor / projeção / UI / render |
 | [0005](adr/0005-ferramentas.md) | TS 6.0 + Biome, Vite fixado, E2E serial |
+| [0006](adr/0006-render-fase-1.md) | Render da Fase 1: primitivas, rótulos próprios, realce, câmera, desempenho |
 
-## Limitações conhecidas (Fase 0)
+## Limitações conhecidas (Fase 1)
 
-- Móveis e avatares são caixas/cápsulas placeholder; câmera sem presets, sem foco e sem seguir.
-- Funcionários não se movem; só o status muda (comportamento placeholder aleatório com seed).
-- Sem persistência entre recarregamentos (snapshot existe, armazenamento é Fase 3).
+- Pessoas não se movem nem animam (Fase 2); todas aparecem sentadas na própria estação.
+- Visual procedural provisório; GLB (Kenney/Quaternius) só após aprovação do estilo (Fase 1b).
+- Sem persistência entre recarregamentos (Fase 3).
+- Rótulos não são ocluídos por paredes.
 - Warning `THREE.Clock deprecated` vem de dentro do R3F 9.8; inofensivo.
 - E2E roda serial (ADR-0005).

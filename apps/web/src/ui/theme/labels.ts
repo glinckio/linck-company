@@ -1,4 +1,4 @@
-import type { CoreEvent, EmployeeStatus, Role, RoomKind } from '@empresa/core';
+import type { CoreEvent, EmployeeStatus, ObjectKind, Role, RoomKind } from '@empresa/core';
 
 export const STATUS_LABEL: Record<EmployeeStatus, string> = {
   AVAILABLE: 'Disponível',
@@ -80,3 +80,19 @@ export function formatEvent(event: CoreEvent, names: ReadonlyMap<string, string>
       return `${String(event.payload.hour).padStart(2, '0')}:00`;
   }
 }
+
+export const OBJECT_LABEL: Record<ObjectKind, string> = {
+  DESK: 'Mesa',
+  CHAIR: 'Cadeira',
+  MONITOR: 'Monitor',
+  MEETING_TABLE: 'Mesa de reunião',
+  SMALL_TABLE: 'Mesa',
+  SOFA: 'Sofá',
+  TV: 'Televisor',
+  WHITEBOARD: 'Quadro branco',
+  PLANT: 'Planta',
+  COFFEE_MACHINE: 'Máquina de café',
+  RECEPTION_COUNTER: 'Balcão da recepção',
+  DOOR: 'Porta',
+  BOOKSHELF: 'Estante',
+};

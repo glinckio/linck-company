@@ -2,26 +2,35 @@ import { Canvas } from '@react-three/fiber';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { CameraRig } from '../camera/CameraRig.tsx';
 import { Employees } from '../characters/Employees.tsx';
+import { DebugLayer } from '../debug/DebugLayer.tsx';
 import { Rooms } from '../environments/Rooms.tsx';
+import { Walls } from '../environments/Walls.tsx';
+import { LabelProjector } from '../labels/LabelProjector.tsx';
 import { Furniture } from '../objects/Furniture.tsx';
 import { Lights } from './Lights.tsx';
 
 /** Root of the 3D view. Renders engine state; never mutates business state directly. */
-export function OfficeScene() {
+export default function OfficeScene() {
   return (
     <Canvas
       // three r18x removed PCFSoftShadowMap; 'percentage' = PCFShadowMap (no fallback warning).
       shadows="percentage"
       dpr={[1, 2]}
-      camera={{ position: [24, 26, 28], fov: 30, near: 0.5, far: 300 }}
       onPointerMissed={() => useUiStore.getState().select(null)}
+      onCreated={({ gl }) => {
+        if (import.meta.env.DEV) (window as unknown as { __gl: unknown }).__gl = gl;
+      }}
     >
-      <color attach="background" args={['#f4efe6']} />
+      <color attach="background" args={['#efe8dc']} />
+      <fog attach="fog" args={['#efe8dc', 120, 260]} />
       <Lights />
       <Rooms />
+      <Walls />
       <Furniture />
       <Employees />
+      <DebugLayer />
       <CameraRig />
+      <LabelProjector />
     </Canvas>
   );
 }
