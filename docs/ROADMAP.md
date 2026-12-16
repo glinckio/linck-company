@@ -16,7 +16,8 @@
 | 4.4 | RH autônomo (Luana Lima contrata sozinha), barra de ícones, Meu dia novo, Projetos na sala Desenvolvimento | ✅ implementada — ADR-0013 |
 | 5.1 | Agentes reais: equipes por andar (PO, Arquiteto, TL, Dev, QA, Revisor), repositório no projeto | ✅ etapa 1 — ADR-0014 |
 | 5.2 | Runner em Docker com `claude -p` (assinatura) — `apps/runner` | ✅ etapa 2 — ADR-0014, [RUNNER.md](RUNNER.md) |
-| 5.3 | Fluxo até PR, painel de execução, deploy na VPS Hostinger | ⏳ etapas 3–5 — ADR-0014 |
+| 5.3 | Área contábil: Marcos Oliveira (IA), sala Financeiro, gasto de tokens dos agentes | ✅ ADR-0015 |
+| 5.4 | Fluxo até PR, painel de execução, deploy na VPS Hostinger | ⏳ etapas 3–5 — ADR-0014 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -52,6 +53,13 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
+
+### Área contábil (2026-12-16, ADR-0015)
+- Sala **Financeiro** no 1º andar (parte da Copa) com o contador **Marcos Oliveira**, agente de IA.
+- Runner grava tokens e US$ estimado de cada execução; rota `GET /ledger`.
+- Cartão **Gastos dos agentes** no inspetor do Marcos: totais, por andar (os dois), por agente,
+  por dia e por modelo. US$ = estimativa a preço de API; a assinatura não cobra por token.
+- Próximo: primeira execução real do runner; depois etapa 3 do ADR-0014.
 
 ### Agentes reais — etapa 1 (2026-12-16, ADR-0014)
 - Duas equipes de agentes (uma por andar): PO, Arquiteto, Tech Lead, Dev Full Stack, QA e Revisor.

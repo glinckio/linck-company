@@ -51,6 +51,19 @@ export const FINAL_STATUSES: readonly RunStatus[] = [
   'TIMED_OUT',
 ];
 
+/** Token counts of one run (whole tree: main loop and subagents). */
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}
+
+/** Per-model share of a run, as Claude Code reports it. `costUsd` is an API-price estimate. */
+export interface ModelSpend extends TokenUsage {
+  costUsd: number;
+}
+
 export interface RunResult {
   /** Final text of the agent. */
   summary: string;
@@ -64,6 +77,10 @@ export interface RunResult {
   pushedBranch: string | null;
   /** Tool calls the agent was not allowed to make. */
   deniedTools: string[];
+  /** Tokens of the run; null when the engine reported none (crash, cancel). */
+  usage?: TokenUsage | null;
+  /** Tokens and estimated cost per model. */
+  models?: Record<string, ModelSpend>;
 }
 
 export interface Run {

@@ -13,7 +13,7 @@ describe('projectState', () => {
     expect(view.employees).toHaveLength(14);
     expect(view.projects).toHaveLength(3);
     expect(view.agenda.length).toBeGreaterThan(0);
-    expect(view.departments).toHaveLength(6);
+    expect(view.departments).toHaveLength(7);
   });
 
   it('returns newest events first and caps them', () => {

@@ -64,6 +64,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   UI_DESIGNER: 'UI Designer',
   RECRUITER: 'Recrutamento',
   EXECUTIVE_ASSISTANT: 'Recepcionista e secretária',
+  ACCOUNTANT: 'Contabilidade',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = {

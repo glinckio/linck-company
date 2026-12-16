@@ -4,6 +4,15 @@ import { git } from '../git.ts';
 import type { AgentEvent } from '../types.ts';
 import type { AgentEngine, EngineJob, EngineOutcome } from './engine.ts';
 
+/** What one fake run "spends", so the ledger has numbers to show in tests and demos. */
+export const FAKE_USAGE = {
+  inputTokens: 1200,
+  outputTokens: 300,
+  cacheReadTokens: 5000,
+  cacheCreationTokens: 800,
+} as const;
+export const FAKE_COST_USD = 0.02;
+
 export interface FakeEngineOptions {
   /** Milliseconds the "agent" takes (cancel/timeout tests). */
   delayMs?: number;
@@ -41,7 +50,15 @@ export class FakeEngine implements AgentEngine {
         resolve(true);
       });
     });
-    const base = { costUsd: 0, numTurns: 1, sessionId: 'fake-session', deniedTools: [] };
+    const spend = { ...FAKE_USAGE, costUsd: FAKE_COST_USD };
+    const base = {
+      costUsd: FAKE_COST_USD,
+      numTurns: 1,
+      sessionId: 'fake-session',
+      deniedTools: [],
+      usage: { ...FAKE_USAGE },
+      models: { 'fake-model': spend },
+    };
     if (aborted) return { ...base, ok: false, summary: '', error: 'interrompido' };
     if (this.opts.fail) return { ...base, ok: false, summary: '', error: this.opts.fail };
     if (this.opts.commit) {

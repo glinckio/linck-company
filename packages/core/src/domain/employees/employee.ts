@@ -23,6 +23,7 @@ export const ROLES = [
   'UI_DESIGNER',
   'RECRUITER',
   'EXECUTIVE_ASSISTANT',
+  'ACCOUNTANT',
 ] as const;
 export type Role = (typeof ROLES)[number];
 

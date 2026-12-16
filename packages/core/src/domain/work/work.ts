@@ -138,6 +138,7 @@ const ROLE_DISCIPLINE: { readonly [R in Role]: Discipline | null } = {
   UI_DESIGNER: 'DESIGN',
   RECRUITER: null,
   EXECUTIVE_ASSISTANT: null,
+  ACCOUNTANT: null,
 };
 
 /** Discipline a role works on (null = does not take project tasks automatically). */
@@ -152,4 +153,5 @@ export const DEPARTMENT_DISCIPLINE: { readonly [K in DepartmentKind]: Discipline
   QUALITY: 'QUALITY',
   DESIGN: 'DESIGN',
   PEOPLE: null,
+  FINANCE: null,
 };

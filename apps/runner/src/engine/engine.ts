@@ -1,4 +1,4 @@
-import type { AgentEvent } from '../types.ts';
+import type { AgentEvent, ModelSpend, TokenUsage } from '../types.ts';
 
 /** One agent turn on a prepared workspace. */
 export interface EngineJob {
@@ -18,6 +18,8 @@ export interface EngineOutcome {
   numTurns: number | null;
   sessionId: string | null;
   deniedTools: string[];
+  usage: TokenUsage | null;
+  models: Record<string, ModelSpend>;
   /** Why it failed, when it did. */
   error: string | null;
 }

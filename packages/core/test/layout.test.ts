@@ -28,6 +28,7 @@ describe('initial layout', () => {
         'CAFE',
         'CORRIDOR',
         'DEVELOPMENT',
+        'FINANCE',
         'INTERVIEW',
         'MEETING',
         'PRODUCT_DESIGN',
@@ -40,7 +41,7 @@ describe('initial layout', () => {
     const rooms = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.floorId]));
     const desks = (floor: string) =>
       INITIAL_LAYOUT.workstations.filter((w) => rooms.get(w.roomId) === floor);
-    expect(desks('floor.1')).toHaveLength(17);
+    expect(desks('floor.1')).toHaveLength(18);
     expect(desks('floor.2')).toHaveLength(13);
     // The reception and the director's personal desk stay on floor 1 (layout v2 ids).
     expect(rooms.get('room.reception')).toBe('floor.1');

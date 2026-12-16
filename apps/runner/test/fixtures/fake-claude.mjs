@@ -59,6 +59,16 @@ if (mode === 'hang') {
     total_cost_usd: 0.0123,
     num_turns: 2,
     session_id: 's-1',
+    usage: { input_tokens: 10, output_tokens: 5 },
+    modelUsage: {
+      'claude-opus-5-5': {
+        inputTokens: 120,
+        outputTokens: 60,
+        cacheReadInputTokens: 900,
+        cacheCreationInputTokens: 30,
+        costUSD: 0.0123,
+      },
+    },
     permission_denials: [{ tool_name: 'WebFetch', tool_use_id: 'x', tool_input: {} }],
   });
 }

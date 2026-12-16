@@ -118,7 +118,9 @@ describe('ClaudeCodeEngine (stand-in process)', () => {
       sessionId: 's-1',
       deniedTools: ['WebFetch'],
       error: null,
+      usage: { inputTokens: 120, outputTokens: 60, cacheReadTokens: 900, cacheCreationTokens: 30 },
     });
+    expect(out.models['claude-opus-5-5']?.costUsd).toBe(0.0123);
     expect(events.map((e) => e.kind)).toEqual(['started', 'text', 'tool', 'tool_result']);
     const seen = JSON.parse(readFileSync(dump, 'utf8')) as { env: Record<string, string> };
     expect(seen.env.CLAUDE_CODE_OAUTH_TOKEN).toBe('oauth-xyz');

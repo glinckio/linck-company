@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FakeEngine } from '../src/engine/fake.ts';
+import { FAKE_COST_USD, FAKE_USAGE, FakeEngine } from '../src/engine/fake.ts';
 import { createRunnerServer } from '../src/http.ts';
 import { RunManager } from '../src/manager.ts';
 import { RunStore } from '../src/store.ts';
@@ -122,5 +122,22 @@ describe('runner HTTP API', () => {
   it('404s unknown runs', async () => {
     const { call } = await start();
     expect((await call('/runs/run_nope')).status).toBe(404);
+  });
+
+  it('serves the ledger with what finished runs spent', async () => {
+    const { call, manager } = await start(new FakeEngine({ commit: true }));
+    expect((await call('/ledger', {}, null)).status).toBe(401);
+    const res = await call('/runs', { method: 'POST', body: JSON.stringify(baseRequest) });
+    const { run } = (await res.json()) as { run: Run };
+    await manager.settled(run.id);
+    const ledger = await (await call('/ledger?days=7&tzOffset=-180')).json();
+    expect(ledger).toMatchObject({
+      estimate: true,
+      currency: 'USD',
+      totals: { runs: 1, inputTokens: FAKE_USAGE.inputTokens, costUsd: FAKE_COST_USD },
+      byFloor: [{ floorId: 'floor.1', runs: 1 }],
+      byAgent: [{ employeeId: baseRequest.employeeId, agentName: baseRequest.agentName }],
+      byModel: [{ model: 'fake-model' }],
+    });
   });
 });
