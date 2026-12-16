@@ -1,9 +1,9 @@
-import { INITIAL_LAYOUT } from '@empresa/core';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
+import { FLOOR_LAYOUTS } from '../../world3d/floors.ts';
 
 const btn = 'rounded-full px-2.5 py-1 text-xs hover:bg-paper-2';
-const on = 'rounded-full px-2.5 py-1 text-xs bg-ink text-paper';
+const on = 'rounded-full px-2.5 py-1 text-xs bg-accent text-night';
 
 /** Camera and view toggles. Everything here is also reachable without touching the 3D scene. */
 export function CameraPanel() {
@@ -11,12 +11,13 @@ export function CameraPanel() {
   const showNames = useUiStore((s) => s.showNames);
   const showRoomLabels = useUiStore((s) => s.showRoomLabels);
   const debug = useUiStore((s) => s.debug);
+  const floor = useUiStore((s) => s.floor);
   const { setProjection, toggle, follow } = useUiStore.getState();
 
   return (
     <nav
       data-testid="camera-panel"
-      className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-line bg-paper/90 px-2 py-1.5 shadow-sm backdrop-blur"
+      className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl glass px-2 py-1.5"
     >
       <button
         type="button"
@@ -42,7 +43,7 @@ export function CameraPanel() {
         }}
       >
         <option value="">Ir para sala…</option>
-        {INITIAL_LAYOUT.rooms
+        {FLOOR_LAYOUTS[floor].rooms
           .filter((r) => r.kind !== 'CORRIDOR')
           .map((r) => (
             <option key={r.id} value={r.id}>

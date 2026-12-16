@@ -7,7 +7,7 @@ import {
   formatSimClock,
   INITIAL_LAYOUT,
   SimulationEngine,
-  seedCompany,
+  seedDemoCompany,
   validateLayout,
 } from '../src/index.ts';
 
@@ -53,7 +53,7 @@ engine.subscribeAll((e) => {
   }
 });
 
-seedCompany(engine);
+seedDemoCompany(engine);
 engine.step(minutes);
 
 const before = JSON.stringify(engine.getState());

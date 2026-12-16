@@ -3,10 +3,12 @@ import { memo } from 'react';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { ROOM_FLOOR_COLOR } from '../../ui/theme/labels.ts';
 import { FLOOR_Y } from '../constants.ts';
+import { FLOOR_LAYOUTS } from '../floors.ts';
 import { GEO, material, PALETTE } from '../materials.ts';
 
 export function Rooms() {
   const { width, depth } = INITIAL_LAYOUT.size;
+  const floor = useUiStore((s) => s.floor);
   return (
     <group>
       {/* Table surface the model stands on */}
@@ -26,7 +28,7 @@ export function Rooms() {
         receiveShadow
         castShadow
       />
-      {INITIAL_LAYOUT.rooms.map((room) => (
+      {FLOOR_LAYOUTS[floor].rooms.map((room) => (
         <RoomFloor key={room.id} room={room} />
       ))}
     </group>
@@ -50,7 +52,7 @@ const RoomFloor = memo(function RoomFloor({ room }: { room: RoomDef }) {
         geometry={GEO.box}
         material={
           highlight === 'selected'
-            ? material(color, PALETTE.terracotta, 0.22)
+            ? material(color, PALETTE.accent, 0.22)
             : highlight === 'hover'
               ? material(color, '#ffffff', 0.12)
               : material(color)

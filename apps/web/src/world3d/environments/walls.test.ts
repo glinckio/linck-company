@@ -1,5 +1,6 @@
 import { INITIAL_LAYOUT } from '@empresa/core';
 import { describe, expect, it } from 'vitest';
+import { FLOOR_LAYOUTS } from '../floors.ts';
 import { computeWalls, DOOR_WIDTH, mergeIntervals, subtractIntervals } from './walls.ts';
 
 describe('interval helpers', () => {
@@ -34,8 +35,9 @@ describe('interval helpers', () => {
   });
 });
 
-describe('computeWalls (initial layout)', () => {
-  const walls = computeWalls(INITIAL_LAYOUT);
+describe.each(['floor.1', 'floor.2'] as const)('computeWalls (%s)', (floorId) => {
+  const layout = FLOOR_LAYOUTS[floorId];
+  const walls = computeWalls(layout);
 
   it('produces no overlapping segments on the same line', () => {
     const byLine = new Map<string, typeof walls>();
@@ -48,8 +50,10 @@ describe('computeWalls (initial layout)', () => {
     }
   });
 
-  it('leaves an opening at every door', () => {
-    for (const door of INITIAL_LAYOUT.objects.filter((o) => o.kind === 'DOOR')) {
+  it('leaves an opening at every door of the floor', () => {
+    const doors = layout.objects.filter((o) => o.kind === 'DOOR');
+    expect(doors.length).toBeGreaterThan(4);
+    for (const door of doors) {
       const blocked = walls.some((w) => {
         const onLine = w.axis === 'x' ? door.position.z === w.line : door.position.x === w.line;
         const c = w.axis === 'x' ? door.position.x : door.position.z;
@@ -61,15 +65,16 @@ describe('computeWalls (initial layout)', () => {
 
   it('openings have the configured door width', () => {
     const north = walls.filter((w) => w.axis === 'x' && w.line === -1);
-    // engineering door at x=-1 → gap from -1.65 to -0.35
-    const gapEnd = north.find((w) => Math.abs(w.from - (-1 + DOOR_WIDTH / 2)) < 1e-6);
+    // engineering door (x=-1 on floor 1, x=-6 on floor 2)
+    const doorX = floorId === 'floor.1' ? -1 : -6;
+    const gapEnd = north.find((w) => Math.abs(w.from - (doorX + DOOR_WIDTH / 2)) < 1e-6);
     expect(gapEnd).toBeDefined();
   });
 
-  it('marks the building perimeter as exterior and fully covers it except the entrance', () => {
+  it('closes the perimeter; only floor 1 has the street entrance', () => {
     const exterior = walls.filter((w) => w.exterior);
     const length = exterior.reduce((sum, w) => sum + (w.to - w.from), 0);
     const perimeter = 2 * (INITIAL_LAYOUT.size.width + INITIAL_LAYOUT.size.depth);
-    expect(length).toBeCloseTo(perimeter - DOOR_WIDTH, 6);
+    expect(length).toBeCloseTo(floorId === 'floor.1' ? perimeter - DOOR_WIDTH : perimeter, 6);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seedCompany } from '../src/application/seed.ts';
+import { seedDemoCompany } from '../src/application/seed.ts';
 import {
   HAIR_STYLES,
   isValidAppearance,
@@ -17,7 +17,7 @@ const engine = () => {
     behaviors: [],
     wallClock: () => 0,
   });
-  seedCompany(e);
+  seedDemoCompany(e);
   return e;
 };
 

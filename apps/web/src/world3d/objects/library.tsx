@@ -1,5 +1,6 @@
 import type { ObjectKind } from '@empresa/core';
 import type { ReactElement } from 'react';
+import { SCENE_STYLE } from '../../theme/palette.ts';
 import { PALETTE as P } from '../materials.ts';
 import { Part } from './Part.tsx';
 
@@ -18,12 +19,12 @@ function Desk() {
       {/* mug + notebook */}
       <Part
         geo="cylinder"
-        color={P.terracotta}
+        color={P.violet}
         size={[0.08, 0.1, 0.08]}
         position={[0.55, 0.795, 0.15]}
       />
       <Part
-        color={P.mustard}
+        color={P.cyan}
         size={[0.22, 0.015, 0.3]}
         position={[-0.5, 0.752, 0.12]}
         rotation={[0, 0.3, 0]}
@@ -104,7 +105,7 @@ function Sofa() {
       <Part color={P.fabric} size={[0.16, 0.56, 0.9]} position={[-0.92, 0.3, 0]} />
       <Part color={P.fabric} size={[0.16, 0.56, 0.9]} position={[0.92, 0.3, 0]} />
       <Part
-        color={P.mustard}
+        color={P.cyan}
         size={[0.36, 0.3, 0.12]}
         position={[-0.6, 0.62, -0.16]}
         rotation={[-0.3, 0.2, 0]}
@@ -137,7 +138,7 @@ function Whiteboard() {
       <Part color={P.metal} size={[0.05, 1.9, 0.05]} position={[1.15, 0.95, 0]} />
       <Part color={P.paper} size={[2.3, 1.2, 0.04]} position={[0, 1.35, 0]} />
       <Part
-        color={P.terracotta}
+        color={P.violet}
         size={[0.8, 0.03, 0.005]}
         position={[-0.5, 1.6, 0.023]}
         castShadow={false}
@@ -159,7 +160,19 @@ function Whiteboard() {
   );
 }
 
+/** Whatever the theme puts where the layout has a plant (SCENE_STYLE.decor). */
 function Plant() {
+  switch (SCENE_STYLE.decor) {
+    case 'pumpkin':
+      return <Pumpkin />;
+    case 'holo':
+      return <Hologram />;
+    default:
+      return <PottedPlant />;
+  }
+}
+
+function PottedPlant() {
   return (
     <>
       <Part geo="pot" color={P.pot} size={[0.44, 0.42, 0.44]} position={[0, 0.21, 0]} />
@@ -174,6 +187,65 @@ function Plant() {
   );
 }
 
+/** Jack-o'-lantern: three lobes, a stem and a glowing face (front = +Z). */
+function Pumpkin() {
+  return (
+    <>
+      <Part geo="sphere" color={P.plant} size={[0.75, 0.55, 0.7]} position={[0, 0.28, 0]} />
+      <Part geo="sphere" color={P.plantLight} size={[0.4, 0.5, 0.6]} position={[-0.25, 0.27, 0]} />
+      <Part geo="sphere" color={P.plantLight} size={[0.4, 0.5, 0.6]} position={[0.25, 0.27, 0]} />
+      <Part geo="cylinder" color="#3f6212" size={[0.07, 0.18, 0.07]} position={[0, 0.62, 0]} />
+      {[-0.13, 0.13].map((x) => (
+        <Part
+          key={x}
+          geo="cone"
+          color="#fde047"
+          emissive="#facc15"
+          emissiveIntensity={1.6}
+          size={[0.1, 0.1, 0.04]}
+          position={[x, 0.36, 0.34]}
+          castShadow={false}
+        />
+      ))}
+      <Part
+        color="#fde047"
+        emissive="#facc15"
+        emissiveIntensity={1.6}
+        size={[0.26, 0.05, 0.04]}
+        position={[0, 0.2, 0.34]}
+        castShadow={false}
+      />
+    </>
+  );
+}
+
+/** Floating holographic crystal over a chrome base. */
+function Hologram() {
+  return (
+    <>
+      <Part geo="cylinder" color={P.metal} size={[0.4, 0.12, 0.4]} position={[0, 0.06, 0]} />
+      <Part
+        geo="cylinder"
+        color={P.plant}
+        emissive={P.plant}
+        emissiveIntensity={1.2}
+        size={[0.3, 0.02, 0.3]}
+        position={[0, 0.13, 0]}
+        castShadow={false}
+      />
+      <Part
+        geo="octa"
+        color={P.plantLight}
+        emissive={P.plant}
+        emissiveIntensity={1.1}
+        size={[0.35, 0.6, 0.35]}
+        position={[0, 0.9, 0]}
+        castShadow={false}
+      />
+    </>
+  );
+}
+
 function CoffeeMachine() {
   return (
     <>
@@ -181,7 +253,7 @@ function CoffeeMachine() {
       <Part color={P.paper} size={[1.44, 0.04, 0.64]} position={[0, 0.92, 0]} />
       <Part color={P.ink} size={[0.42, 0.55, 0.38]} position={[-0.3, 1.215, -0.05]} />
       <Part
-        color={P.terracotta}
+        color={P.violet}
         size={[0.3, 0.08, 0.02]}
         position={[-0.3, 1.38, 0.145]}
         castShadow={false}
@@ -195,7 +267,7 @@ function CoffeeMachine() {
 function ReceptionCounter() {
   return (
     <>
-      <Part color={P.terracotta} size={[2.4, 1.05, 0.12]} position={[0, 0.525, -0.34]} />
+      <Part color={P.violet} size={[2.4, 1.05, 0.12]} position={[0, 0.525, -0.34]} />
       <Part color={P.wood} size={[2.5, 0.05, 0.3]} position={[0, 1.07, -0.3]} />
       <Part color={P.paper} size={[2.3, 0.05, 0.7]} position={[0, 0.72, 0.02]} />
       <Part color={P.paper} size={[0.05, 0.7, 0.6]} position={[-1.1, 0.35, 0.05]} />
@@ -204,7 +276,7 @@ function ReceptionCounter() {
   );
 }
 
-const BOOK_COLORS = [P.terracotta, P.mustard, P.charcoal, P.fabric, P.paper, P.woodDark];
+const BOOK_COLORS = [P.violet, P.cyan, P.charcoal, P.fabric, P.paper, P.woodDark];
 
 const SHELVES = [0.05, 0.55, 1.05, 1.55, 1.98];
 const BOOKS = SHELVES.slice(0, 4).flatMap((y, row) =>
@@ -248,6 +320,33 @@ function Door() {
   );
 }
 
+/** Elevator against a wall (front faces local +Z): frame, steel doors and a neon floor light. */
+function Elevator() {
+  return (
+    <>
+      <Part color={P.wallCap} size={[1.7, 2.3, 0.3]} position={[0, 1.15, -0.2]} />
+      <Part color={P.metal} size={[0.68, 2, 0.04]} position={[-0.35, 1, -0.03]} />
+      <Part color={P.metal} size={[0.68, 2, 0.04]} position={[0.35, 1, -0.03]} />
+      <Part
+        color={P.accent}
+        emissive={P.accent}
+        emissiveIntensity={1.4}
+        size={[1.4, 0.05, 0.03]}
+        position={[0, 2.12, -0.02]}
+        castShadow={false}
+      />
+      <Part
+        color={P.accent}
+        emissive={P.accent}
+        emissiveIntensity={0.35}
+        size={[1.4, 0.012, 0.7]}
+        position={[0, 0.006, 0.35]}
+        castShadow={false}
+      />
+    </>
+  );
+}
+
 export const FURNITURE: Record<ObjectKind, () => ReactElement> = {
   DESK: Desk,
   CHAIR: Chair,
@@ -262,4 +361,5 @@ export const FURNITURE: Record<ObjectKind, () => ReactElement> = {
   RECEPTION_COUNTER: ReceptionCounter,
   DOOR: Door,
   BOOKSHELF: Bookshelf,
+  ELEVATOR: Elevator,
 };

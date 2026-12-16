@@ -1,10 +1,16 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { useUiStore } from '../bridge/ui-store.ts';
+import { type PanelKey, useUiStore } from '../bridge/ui-store.ts';
+import { startCalendarAutoSync } from '../calendar/calendar-store.ts';
+import { THEME_IDS } from '../theme/themes.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
-import { EmployeeList } from '../ui/panels/EmployeeList.tsx';
+import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
+import { EventModal } from '../ui/modals/EventModal.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
+import { SidePanel } from '../ui/panels/SidePanel.tsx';
 import { TopBar } from '../ui/panels/TopBar.tsx';
+import { IconEye } from '../ui/shared/icons.tsx';
+import { FLOORS } from '../world3d/floors.ts';
 
 // three.js + R3F + drei live in their own chunk; panels render immediately.
 const OfficeScene = lazy(() => import('../world3d/scene/OfficeScene.tsx'));
@@ -12,13 +18,41 @@ const SceneLabels = lazy(() =>
   import('../ui/overlays/SceneLabels.tsx').then((m) => ({ default: m.SceneLabels })),
 );
 
-/** The 3D office fills the screen; panels float over it. */
+const PANEL_KEYS: Record<string, PanelKey> = { p: 'side', e: 'events', c: 'camera' };
+
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+/** The 3D office fills the screen; panels float over it and can be hidden. */
 export function App() {
+  const panels = useUiStore((s) => s.panels);
+  const focusMode = useUiStore((s) => s.focusMode);
+  const modal = useUiStore((s) => s.modal);
+
   useEffect(() => {
+    startCalendarAutoSync();
     const onKey = (e: KeyboardEvent) => {
+      const ui = useUiStore.getState();
       if (e.key === 'Escape') {
-        useUiStore.getState().select(null);
-        useUiStore.getState().follow(null);
+        if (ui.modal) return; // the modal handles it
+        if (ui.focusMode) ui.setFocusMode(false);
+        ui.select(null);
+        ui.follow(null);
+        return;
+      }
+      if (ui.modal || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const panel = PANEL_KEYS[key];
+      if (panel) ui.togglePanel(panel);
+      else if (key === 'h') ui.setFocusMode(!ui.focusMode);
+      else if (key === 't') {
+        const i = THEME_IDS.indexOf(ui.themeId);
+        ui.setTheme(THEME_IDS[(i + 1) % THEME_IDS.length] ?? 'neon');
+      } else if (key === 'f') {
+        const i = FLOORS.findIndex((f) => f.id === ui.floor);
+        ui.setFloor((FLOORS[(i + 1) % FLOORS.length] ?? FLOORS[0])?.id ?? 'floor.1');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -39,21 +73,37 @@ export function App() {
           <SceneLabels />
         </Suspense>
       </div>
-      <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-4">
-        <TopBar />
-        <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
-          <div className="flex max-h-full min-h-0 flex-col gap-3">
-            <EmployeeList />
+      {focusMode ? (
+        <button
+          type="button"
+          data-testid="show-ui"
+          title="Mostrar a interface (H)"
+          className="glass pointer-events-auto absolute top-4 right-4 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-ink-soft hover:text-accent"
+          onClick={() => useUiStore.getState().setFocusMode(false)}
+        >
+          <IconEye /> Mostrar interface
+        </button>
+      ) : (
+        <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-4">
+          <TopBar />
+          <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
+            <div className="flex max-h-full min-h-0 flex-col gap-3">
+              <SidePanel />
+            </div>
+            <div className="flex max-h-full min-h-0 flex-col items-end gap-3">
+              <Inspector />
+              {panels.events && <EventLog />}
+            </div>
           </div>
-          <div className="flex max-h-full min-h-0 flex-col items-end gap-3">
-            <Inspector />
-            <EventLog />
-          </div>
+          {panels.camera && (
+            <div className="flex justify-center">
+              <CameraPanel />
+            </div>
+          )}
         </div>
-        <div className="flex justify-center">
-          <CameraPanel />
-        </div>
-      </div>
+      )}
+      {modal?.kind === 'event' && <EventModal day={modal.day} />}
+      {modal?.kind === 'connections' && <ConnectionsModal floor={modal.floor} />}
     </div>
   );
 }

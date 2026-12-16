@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Conectando…</title>
+  </head>
+  <body>
+    <p>Conectando à conta Microsoft…</p>
+    <!-- MSAL v5 redirect bridge: hands the login result back to the app window. -->
+    <script type="module">
+      import { broadcastResponseToMainFrame } from '@azure/msal-browser/redirect-bridge';
+
+      broadcastResponseToMainFrame().catch((error) => console.error(error));
+    </script>
+  </body>
+</html>

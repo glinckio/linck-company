@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seedCompany } from '../src/application/seed.ts';
+import { seedDemoCompany } from '../src/application/seed.ts';
 import type { Employee, PathPoint } from '../src/domain/employees/employee.ts';
 import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
 import { isInsideBounds, type ObjectKind, type Vec2 } from '../src/domain/world/layout.ts';
@@ -29,7 +29,7 @@ function engineWith(extra: Partial<EngineOptions> = {}) {
     behaviors: [movementBehavior()],
     ...extra,
   });
-  seedCompany(engine);
+  seedDemoCompany(engine);
   return engine;
 }
 
@@ -106,14 +106,24 @@ function segmentHitsBox(a: Vec2, b: Vec2, center: Vec2, rot: number, w: number, 
   );
 }
 
-function collisions(path: readonly PathPoint[], ignore: ReadonlySet<string>): string[] {
+/** Furniture hit by a path, floor by floor (the elevator switches floors). */
+function collisions(
+  path: readonly PathPoint[],
+  ignore: ReadonlySet<string>,
+  startFloor: string,
+): string[] {
   const hits: string[] = [];
+  const floorOfWaypoint = (id: string) =>
+    index.rooms.get(index.waypoints.get(id)?.roomId ?? '')?.floorId;
+  let floor = startFloor;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1] as PathPoint;
     const b = path[i] as PathPoint;
+    if (a.waypointId) floor = floorOfWaypoint(a.waypointId) ?? floor;
     for (const o of INITIAL_LAYOUT.objects) {
       const fp = FOOTPRINT[o.kind];
       if (!fp || ignore.has(o.id)) continue;
+      if (index.rooms.get(o.roomId)?.floorId !== floor) continue;
       if (segmentHitsBox(a, b, o.position, o.rotation, fp.w, fp.d)) hits.push(`${o.id}@${i}`);
     }
   }
@@ -171,7 +181,8 @@ describe('navigation data', () => {
           continue;
         }
         const ownChair = index.workstations.get(e.workstationId ?? '')?.chairId ?? '';
-        const hits = collisions(path, new Set([ownChair, target.objectId]));
+        const startFloor = index.rooms.get(e.location.roomId ?? 'room.reception')?.floorId;
+        const hits = collisions(path, new Set([ownChair, target.objectId]), startFloor ?? '');
         if (hits.length) failures.push(`${e.id}→${target.slotId}: ${hits.join(', ')}`);
       }
     }
@@ -352,8 +363,8 @@ describe('movement with the default behaviors', () => {
   it('keeps occupancy invariants for a whole simulated day and is deterministic', () => {
     const a = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'day', wallClock: () => 0 });
     const b = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'day', wallClock: () => 0 });
-    seedCompany(a);
-    seedCompany(b);
+    seedDemoCompany(a);
+    seedDemoCompany(b);
     let walks = 0;
     a.subscribe('EmployeeMovementStarted', () => walks++);
     for (let i = 0; i < 24 * 60; i++) {

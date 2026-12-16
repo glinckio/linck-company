@@ -8,37 +8,75 @@
 | 0 | Fundação (motor, eventos, app 3D mínimo) | ✅ concluída — commit `dee2891` |
 | 1 | Ambiente 3D (salas, móveis, câmera, seleção) | ✅ concluída, visual aprovado — `4b318d7` |
 | 2 | Avatares e movimentação | ✅ concluída — `055eadd`. Diretor pediu commit/merge e disse que "está ficando bom"; melhorias visuais futuras ficam abertas. |
-| 3 | Motor empresarial simulado + **agenda/tarefas do diretor e secretária (simulada)** | ⏭ próxima |
-| 4 | Gestão e contratação | pendente — fim do MVP |
+| 3 | Motor empresarial simulado + **agenda/tarefas do diretor e secretária (simulada)** | ✅ concluída — ver [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md), ADR-0008/0009 |
+| 4 | Gestão e contratação | ✅ concluída — **aguarda checkpoint do MVP com o diretor** |
+| 4.1 | Empresa real (só Danielly), tempo real, agendas Google/Teams, modal de eventos, interface recolhível, tema neon | ✅ concluída — `c1a1aba`, ADR-0010 |
+| 4.2 | Prédio de 2 andares (1º pessoal, 2º trabalho), isolamento entre andares, cofre de credenciais por andar, GitHub por andar (token fine-grained) | ✅ implementada — ADR-0011 (aguarda checkpoint visual) |
+| 4.3 | Temas visuais (Neon padrão, Halloween, Futurista) com decoração 3D própria em cada tema, botão Tema e tecla T | ✅ implementada — ADR-0012 |
+| 4.4 | RH autônomo (Luana Lima contrata sozinha), barra de ícones, Meu dia novo, Projetos na sala Desenvolvimento | ✅ implementada — ADR-0013 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
-| 6 | Trabalho real: **agentes dev nos freelas** + **trilha de design** | futura |
+| 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
 | 8 | Integração Eartrack | futura |
 | 9 | Gerentes inteligentes (conversa com o diretor) | futura |
 | 10 | Múltiplos projetos (clientes de freela isolados) | futura |
 
-## Fase 3 — escopo proposto (validar com o diretor antes de implementar)
+## Fases 3 e 4 — entregue
 
-Da especificação:
-- Rotina diária: chegada, trabalho, almoço/pausas, saída (relógio virtual já existe).
-- Agendas por funcionário; reuniões agendadas (sala reservada, conflito de horário e
-  capacidade validados); tarefas fictícias com ciclo de vida.
-- Máquinas de estado; histórico de atividades.
-- Persistência inicial (local, com versão de schema e migração — estado já é JSON, schema v2).
-- Substituir `placeholderActivity` e `placeholderBreaks`.
+Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR-0008
+(empresa simulada) e ADR-0009 (persistência, schema v3).
 
-Do adendo (novo):
-- Cargo `EXECUTIVE_ASSISTANT` (Diretoria), mesa perto da sala da diretoria, no seed.
-- `core`: agenda do diretor (compromissos) e tarefas do diretor, com comandos e eventos.
-- `Project` com `client` (freela) para tarefas fictícias já terem o formato final.
-- UI: painel "Meu dia" (agenda + tarefas do diretor + pendências de aprovação).
-- 3D: secretária vai chamar participantes quando a reunião do diretor está para começar.
+- Rotina diária por funcionário (chegada, pausas, almoço, saída; fora do prédio some).
+- Projetos de freela/internos, tarefas com ciclo de vida, distribuição e revisão.
+- Reuniões agendadas e dailies recorrentes com sala reservada e validação de conflitos.
+- Secretária (simulada) na Diretoria: resumo do dia, lembretes, chama o pessoal.
+- Aba **Meu dia** (agenda, tarefas do diretor, aprovações), **Projetos**, **Contratação**.
+- Contratação completa (vaga → candidatos → entrevista no 3D → contratar/recusar) e gestão
+  (departamento, gestor, mesa, desligar).
+- Persistência local com migração v2→v3.
 
-Critérios de aceite da spec (Fase 3) + agenda do diretor visível, editável e persistida.
+### Depois do MVP (Fase 4.1, ADR-0010)
+- Empresa real: só a recepcionista Danielly Laise; diretor Gabriel Linck no topo.
+- Tempo real por padrão; a empresa de demonstração fica em `?demo` (dev/testes).
+- Modal "Novo evento" e agendas Google / Microsoft Teams (só leitura) — precisam de Client IDs em `apps/web/.env.local`.
+- Dock para esconder painéis (P/E/C), modo foco (H); tema escuro neon.
 
-## Pendências e limitações herdadas da Fase 2
+### Ajustes de interface (2026-12-16)
+- Barra superior da empresa real: só dia, hora e pausar. Velocidades, avançar tempo e
+  recomeçar ficam só na demo (`?demo`). Sem botão "+ Evento" nem tecla N: novos eventos
+  serão pedidos à recepcionista. Até ela virar agente, o "+ Evento" fica no painel **Meu dia**.
+- Painel do funcionário mais resumido: cabeçalho com status e local, cartões **Trabalho**
+  (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
+  pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
+  "Voltar à mesa" e Aparência.
+
+### RH e navegação (2026-12-16, ADR-0013)
+- Recrutadora **Luana Lima** (1º andar, Sala de Entrevistas). O diretor abre a vaga no inspetor
+  dela; ela entrevista um candidato por vez e contrata o melhor sozinha (nota ≥ 50, até 2 rodadas).
+- Lateral vira barra de ícones (Equipe, Meu dia); Meu dia largo com Agora/Próximo e linha do tempo.
+- Projetos no inspetor da sala Desenvolvimento; Contratação no inspetor do RH.
+- Barra superior: Conexões com status, Tema com prévias; sem Painel/Eventos/Câmera.
+
+### Fase 4.2 (ADR-0011)
+- 1º andar · Pessoal: recepcionista, agendas (Google pessoal + Teams do trabalho), freelas e projetos pessoais, GitHub pessoal.
+- 2º andar · Trabalho: projetos e GitHub da empresa onde o diretor trabalha. Andares ligados por elevador.
+- Tarefas e pessoas não cruzam andares (`FLOOR_MISMATCH`); cada andar tem o seu cofre no navegador.
+- Seletor de andar na barra superior e tecla F; modal **Conexões** por andar.
+
+**Agentes de desenvolvimento nos freelas:** fora do roadmap por fase — ficam para o fim,
+**só quando o diretor mandar**.
+
+### Próximo passo
+Checkpoint do MVP com o diretor (visual + funcional). Só depois: Fase 5 (agentes reais),
+**apenas com pedido explícito**.
+
+## Pendências e limitações
 
 - Digitação é pose procedural; algum clipping braço/mesa.
 - Roupa pintada por shader (corpo base CC0 vem só de roupa íntima).
 - Pessoas não desviam umas das outras no corredor.
 - Warning `THREE.Clock deprecated` vem do R3F; inofensivo.
+- Caminhada lenta faz reuniões reunirem 40 min antes; log de eventos movimentado (sem filtro).
+- Câmera segue quem saiu do prédio (avatar some).
+- Cofres por andar são isolamento lógico no navegador (não criptografado); conexão real ao GitHub ainda não testada com token do diretor.
+- Elevador instantâneo; câmera não troca de andar sozinha ao seguir alguém no elevador.

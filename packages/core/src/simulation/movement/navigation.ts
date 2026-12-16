@@ -178,7 +178,10 @@ export function pathLength(path: readonly PathPoint[]): number {
 /** Appends a point unless it repeats the previous one. */
 export function pushPoint(path: PathPoint[], p: Vec2, waypointId: string | null): void {
   const last = path[path.length - 1];
-  if (last && dist(last, p) < 1e-6) {
+  // Two different waypoints at the same spot (the elevator cabins on each floor) are both
+  // kept: crossing that zero-length segment is what moves a person to the other floor.
+  const otherWaypoint = !!waypointId && !!last?.waypointId && last.waypointId !== waypointId;
+  if (last && dist(last, p) < 1e-6 && !otherWaypoint) {
     if (waypointId && !last.waypointId) last.waypointId = waypointId;
     return;
   }

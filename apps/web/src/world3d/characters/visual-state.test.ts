@@ -21,6 +21,13 @@ function employee(patch: Partial<Employee>): DeepReadonly<Employee> {
     movement: null,
     appearance: { body: 'BODY_A', skinTone: 0, hairStyle: 'SHORT', hairColor: '#2a211c' },
     hiredAtMinute: 0,
+    employment: 'STAFF',
+    skills: [],
+    routine: null,
+    routineIntent: 'DESK',
+    currentTaskId: null,
+    meetingId: null,
+    departing: false,
     ...patch,
   };
 }
@@ -33,6 +40,7 @@ const walking = (delay: number): Movement => ({
   targetRoomId: 'room.y',
   targetSlotId: null,
   targetWaypointId: 'wp.y',
+  exits: false,
   targetHeading: 0,
   arrivalStatus: 'AVAILABLE',
   reason: 't',

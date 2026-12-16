@@ -15,27 +15,8 @@ export const GEO = {
 } as const;
 export type GeoKey = keyof typeof GEO;
 
-export const PALETTE = {
-  wood: '#c49a6c',
-  woodDark: '#8c6a4f',
-  ink: '#2f2b28',
-  charcoal: '#3e4a5a',
-  metal: '#a3a7ab',
-  paper: '#f7f5ef',
-  fabric: '#6f8f7a',
-  terracotta: '#c8553d',
-  mustard: '#e0a43a',
-  plant: '#5f8f4e',
-  plantLight: '#7fae5f',
-  pot: '#d9b48f',
-  screen: '#22303f',
-  screenGlow: '#6d9bd6',
-  wall: '#f3ede2',
-  wallCap: '#cdbfa8',
-  wallExterior: '#e9dfcf',
-  ground: '#e4dbcc',
-  slab: '#cfc3ae',
-} as const;
+/** Live scene colors of the active theme (see theme/palette.ts and theme/themes.ts). */
+export { PALETTE } from '../theme/palette.ts';
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 

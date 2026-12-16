@@ -1,7 +1,8 @@
-import { INITIAL_LAYOUT, type ObjectKind, type WorldObjectDef } from '@empresa/core';
+import type { ObjectKind, WorldObjectDef } from '@empresa/core';
 import { memo } from 'react';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { FLOOR_Y } from '../constants.ts';
+import { FLOOR_LAYOUTS } from '../floors.ts';
 import { FURNITURE } from './library.tsx';
 import { HighlightContext, SelectionRing } from './Part.tsx';
 
@@ -16,6 +17,7 @@ const RING_RADIUS: Partial<Record<ObjectKind, number>> = {
   TV: 1,
   DESK: 0.9,
   DOOR: 0.75,
+  ELEVATOR: 1.1,
   CHAIR: 0.4,
   MONITOR: 0.4,
   PLANT: 0.4,
@@ -24,9 +26,10 @@ const RING_RADIUS: Partial<Record<ObjectKind, number>> = {
 
 /** Renders every layout object through the kind → component registry. */
 export function Furniture() {
+  const floor = useUiStore((s) => s.floor);
   return (
     <group>
-      {INITIAL_LAYOUT.objects.map((o) => (
+      {FLOOR_LAYOUTS[floor].objects.map((o) => (
         <Piece key={o.id} object={o} />
       ))}
     </group>

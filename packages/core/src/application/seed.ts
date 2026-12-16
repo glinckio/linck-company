@@ -1,6 +1,8 @@
 import type { DepartmentKind } from '../domain/departments/department.ts';
 import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { Role, Seniority } from '../domain/employees/employee.ts';
+import { disciplineOf } from '../domain/work/work.ts';
+import { absoluteMinute } from '../simulation/clock/sim-time.ts';
 import type { SimulationEngine } from '../simulation/engine/simulation-engine.ts';
 import type { Command } from './commands/commands.ts';
 
@@ -22,7 +24,7 @@ interface SeedEmployee {
   look: EmployeeAppearance;
 }
 
-/** Fictional starting company. All names are invented. */
+/** Departments exist from day one, even empty (hiring fills them). */
 const DEPARTMENTS: SeedDepartment[] = [
   { key: 'board', name: 'Diretoria', kind: 'BOARD', color: '#c8553d', roomId: 'room.board' },
   {
@@ -38,6 +40,7 @@ const DEPARTMENTS: SeedDepartment[] = [
   { key: 'people', name: 'Pessoas', kind: 'PEOPLE', color: '#7a9e4f', roomId: 'room.reception' },
 ];
 
+/** Demo company staff. All names are invented. */
 const EMPLOYEES: SeedEmployee[] = [
   {
     name: 'Helena Prado',
@@ -156,22 +159,60 @@ const EMPLOYEES: SeedEmployee[] = [
     workstationId: 'ws.reception',
     look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#2a211c' },
   },
+  {
+    name: 'Beatriz Mendonça',
+    role: 'EXECUTIVE_ASSISTANT',
+    seniority: 'SENIOR',
+    dept: 'board',
+    manager: null,
+    workstationId: 'ws.board.assistant',
+    look: { body: 'BODY_B', skinTone: 1, hairStyle: 'BUNS', hairColor: '#7b5434' },
+  },
 ];
 
-/**
- * Populates an empty engine with the starting company through regular commands,
- * so seeding exercises exactly the same validation as user actions.
- */
-export function seedCompany(engine: SimulationEngine, companyName = 'Forja Digital'): void {
-  const run = (command: Command) => {
+export interface SeedOptions {
+  companyName?: string;
+  directorName?: string;
+}
+
+/** The director's real starting point: an empty office with the receptionist. */
+const RECEPTIONIST: SeedEmployee = {
+  name: 'Danielly Laise',
+  role: 'EXECUTIVE_ASSISTANT',
+  seniority: 'SENIOR',
+  dept: 'board',
+  manager: null,
+  workstationId: 'ws.reception',
+  look: { body: 'BODY_B', skinTone: 1, hairStyle: 'LONG', hairColor: '#2a211c' },
+};
+
+/** HR: runs hiring on her own (interviews in the interview room, picks and hires). */
+export const RECRUITER_NAME = 'Luana Lima';
+const RECRUITER: SeedEmployee = {
+  name: RECRUITER_NAME,
+  role: 'RECRUITER',
+  seniority: 'SENIOR',
+  dept: 'people',
+  manager: null,
+  workstationId: 'ws.people',
+  look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#7b5434' },
+};
+
+function seeder(engine: SimulationEngine): Run {
+  return (command: Command) => {
     const result = engine.dispatch(command, { correlationId: 'seed' });
     if (!result.ok)
       throw new Error(`Seed failed on ${command.type}: ${JSON.stringify(result.error)}`);
     return result.value;
   };
+}
 
-  run({ type: 'CreateCompany', name: companyName });
-
+function seedBase(run: Run, opts: SeedOptions): Map<string, string> {
+  run({
+    type: 'CreateCompany',
+    name: opts.companyName ?? 'Forja Digital',
+    directorName: opts.directorName ?? 'Gabriel Linck',
+  });
   const deptIds = new Map<string, string>();
   for (const d of DEPARTMENTS) {
     const [event] = run({
@@ -183,20 +224,230 @@ export function seedCompany(engine: SimulationEngine, companyName = 'Forja Digit
     });
     if (event) deptIds.set(d.key, event.entityId);
   }
+  return deptIds;
+}
 
+function hire(run: Run, deptIds: Map<string, string>, e: SeedEmployee, managerId: string | null) {
+  const [event] = run({
+    type: 'CreateEmployee',
+    name: e.name,
+    role: e.role,
+    seniority: e.seniority,
+    departmentId: deptIds.get(e.dept) ?? '',
+    managerId,
+    workstationId: e.workstationId,
+    appearance: e.look,
+  });
+  return event?.entityId ?? '';
+}
+
+/**
+ * The company the director starts with: departments and the receptionist only — no
+ * fictional projects, meetings or agenda. Seeding goes through regular commands, so it
+ * exercises exactly the same validation as user actions.
+ */
+export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
+  const run = seeder(engine);
+  const deptIds = seedBase(run, opts);
+  hire(run, deptIds, RECEPTIONIST, null);
+  hire(run, deptIds, RECRUITER, null);
+}
+
+/**
+ * Saves created before HR existed: hires Luana when the company has no recruiter yet and
+ * her desk is free. Returns true when she was added. Idempotent.
+ */
+export function ensureRecruiter(engine: SimulationEngine): boolean {
+  const state = engine.getState();
+  const employees = Object.values(state.employees);
+  if (employees.some((e) => e.role === 'RECRUITER' && e.employment === 'STAFF')) return false;
+  if (employees.some((e) => e.workstationId === RECRUITER.workstationId)) return false;
+  const people = Object.values(state.departments).find((d) => d.kind === 'PEOPLE');
+  if (!people) return false;
+  const result = engine.dispatch({
+    type: 'CreateEmployee',
+    name: RECRUITER.name,
+    role: RECRUITER.role,
+    seniority: RECRUITER.seniority,
+    departmentId: people.id,
+    managerId: null,
+    workstationId: RECRUITER.workstationId,
+    appearance: RECRUITER.look,
+  });
+  return result.ok;
+}
+
+/**
+ * Fictional demo company (14 people, projects, dailies, a first agenda). Used by tests,
+ * the CLI demo and `?demo` in development. All names are invented.
+ */
+export function seedDemoCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
+  const run = seeder(engine);
+  const deptIds = seedBase(run, opts);
   const employeeIds = new Map<string, string>();
   for (const e of EMPLOYEES) {
     const managerId = e.manager === null ? null : (employeeIds.get(e.manager) ?? null);
-    const [event] = run({
-      type: 'CreateEmployee',
-      name: e.name,
-      role: e.role,
-      seniority: e.seniority,
-      departmentId: deptIds.get(e.dept) ?? '',
-      managerId,
-      workstationId: e.workstationId,
-      appearance: e.look,
-    });
-    if (event) employeeIds.set(e.name, event.entityId);
+    employeeIds.set(e.name, hire(run, deptIds, e, managerId));
   }
+  seedWork(engine, run, employeeIds);
+}
+
+type Run = (command: Command) => readonly { type: string; entityId: string }[];
+
+/**
+ * Phase 3 starting point: two freelance projects and an internal one, a first task for
+ * everyone who does project work, the dailies, and the director's first day.
+ */
+function seedWork(engine: SimulationEngine, run: Run, ids: Map<string, string>): void {
+  const id = (name: string) => ids.get(name) ?? '';
+  const created = (command: Command, type: string) =>
+    run(command).find((e) => e.type === type)?.entityId ?? '';
+  const { startDate } = engine.getState();
+  const at = (day: number, hh: number, mm = 0) => absoluteMinute(startDate, day, hh * 60 + mm);
+
+  const bakery = created(
+    {
+      type: 'CreateProject',
+      name: 'App de delivery',
+      client: 'Padaria Bom Grão',
+      kind: 'FREELANCE',
+      description: 'App de pedidos com entrega para a rede de padarias.',
+      deadlineMinute: at(25, 18),
+      budget: 38000,
+    },
+    'ProjectCreated',
+  );
+  const clinic = created(
+    {
+      type: 'CreateProject',
+      name: 'Site institucional',
+      client: 'Clínica Vida Plena',
+      kind: 'FREELANCE',
+      description: 'Site com agendamento online de consultas.',
+      deadlineMinute: at(11, 18),
+      budget: 12000,
+    },
+    'ProjectCreated',
+  );
+  const internal = created(
+    {
+      type: 'CreateProject',
+      name: 'Portfólio da empresa',
+      client: null,
+      kind: 'INTERNAL',
+      description: 'Site próprio com os cases de freela.',
+    },
+    'ProjectCreated',
+  );
+
+  const firstTasks: Array<[string, string, string, 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT', number]> =
+    [
+      ['Rafael Tavares', bakery, 'Definir arquitetura do app', 'HIGH', 180],
+      ['Bianca Lopes', bakery, 'Quebrar épico de pedidos em tarefas', 'MEDIUM', 90],
+      ['Diego Nakamura', bakery, 'Tela de cardápio', 'MEDIUM', 240],
+      ['Larissa Couto', bakery, 'API de pedidos', 'HIGH', 240],
+      ['Thiago Moreira', clinic, 'Configurar hospedagem e deploy', 'MEDIUM', 120],
+      ['Camila Ferraz', clinic, 'Plano de testes do agendamento', 'MEDIUM', 120],
+      ['Otávio Ribas', bakery, 'Automatizar teste de login', 'LOW', 150],
+      ['Marina Albuquerque', clinic, 'Validar requisitos com a clínica', 'HIGH', 90],
+      ['Lucas Siqueira', bakery, 'Refinar histórias do checkout', 'MEDIUM', 120],
+      ['Yasmin Okafor', clinic, 'Layout da página inicial', 'HIGH', 180],
+      ['Pedro Vasconcelos', internal, 'Wireframe do portfólio', 'LOW', 150],
+    ];
+  for (const [who, project, title, priority, effort] of firstTasks) {
+    const assigneeId = id(who);
+    const role = EMPLOYEES.find((e) => e.name === who)?.role;
+    run({
+      type: 'CreateTask',
+      projectId: project,
+      title,
+      priority,
+      assigneeId,
+      discipline: (role && disciplineOf(role)) || 'ENGINEERING',
+      effortMinutes: effort,
+      dueMinute: at(2, 17),
+      needsDirectorApproval: project === clinic && title.startsWith('Layout'),
+      acceptanceCriteria: ['Revisado pela liderança'],
+    });
+  }
+
+  const eng = [
+    'Helena Prado',
+    'Rafael Tavares',
+    'Bianca Lopes',
+    'Diego Nakamura',
+    'Larissa Couto',
+    'Thiago Moreira',
+    'Camila Ferraz',
+    'Otávio Ribas',
+  ].map(id);
+  run({
+    type: 'CreateRecurringMeeting',
+    title: 'Daily de engenharia',
+    kind: 'DAILY',
+    roomId: 'room.meeting',
+    minuteOfDay: 9 * 60 + 30,
+    durationMinutes: 15,
+    participantIds: eng,
+    weekdays: [1, 2, 3, 4, 5],
+  });
+  run({
+    type: 'CreateRecurringMeeting',
+    title: 'Daily de produto e design',
+    kind: 'DAILY',
+    roomId: 'room.meeting',
+    minuteOfDay: 10 * 60 + 15,
+    durationMinutes: 15,
+    participantIds: [
+      'Marina Albuquerque',
+      'Lucas Siqueira',
+      'Yasmin Okafor',
+      'Pedro Vasconcelos',
+    ].map(id),
+    weekdays: [1, 2, 3, 4, 5],
+  });
+
+  run({
+    type: 'AddAgendaItem',
+    title: 'Alinhamento com a Padaria Bom Grão',
+    kind: 'CLIENT',
+    startMinute: at(0, 11),
+    durationMinutes: 45,
+    roomId: 'room.meeting',
+    participantIds: ['Marina Albuquerque', 'Rafael Tavares', 'Beatriz Mendonça'].map(id),
+    notes: 'Apresentar a arquitetura proposta e o cronograma.',
+  });
+  run({
+    type: 'AddAgendaItem',
+    title: 'Revisar proposta da Clínica Vida Plena',
+    kind: 'EVENT',
+    startMinute: at(0, 14),
+    durationMinutes: 60,
+    location: 'Sala da diretoria',
+  });
+  run({
+    type: 'AddAgendaItem',
+    title: 'Ligar para o contador',
+    kind: 'REMINDER',
+    startMinute: at(0, 16, 30),
+    durationMinutes: 0,
+  });
+  run({
+    type: 'AddDirectorTask',
+    title: 'Aprovar orçamento do app de delivery',
+    priority: 'HIGH',
+    dueMinute: at(0, 17),
+  });
+  run({
+    type: 'AddDirectorTask',
+    title: 'Responder e-mail da Clínica Vida Plena',
+    priority: 'MEDIUM',
+    dueMinute: at(1, 12),
+  });
+  run({
+    type: 'AddDirectorTask',
+    title: 'Definir meta de faturamento do trimestre',
+    priority: 'LOW',
+    dueMinute: null,
+  });
 }

@@ -4,7 +4,10 @@ import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
-import { EmployeeActions, MeetingActions } from './EmployeeActions.tsx';
+import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
+import { MeetingActions } from './MeetingActions.tsx';
+import { ProjectsPanel } from './ProjectsPanel.tsx';
+import { RecruiterHiring } from './RecruiterHiring.tsx';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 
@@ -16,12 +19,13 @@ export function Inspector() {
   if (!selection) return null;
 
   const roomName = (id: string | null) =>
-    INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—';
+    id === null ? 'Fora do prédio' : (INITIAL_LAYOUT.rooms.find((r) => r.id === id)?.name ?? '—');
   // Includes reservations: someone walking to a seat already holds it.
   const occupantOf = (slotId: string) =>
     employees.find((e) => e.location.slotId === slotId || e.movement?.targetSlotId === slotId);
   let title = '';
   let body: ReactNode = null;
+  let wide = false;
 
   if (selection.kind === 'employee') {
     const e = employees.find((x) => x.id === selection.id);
@@ -29,53 +33,76 @@ export function Inspector() {
     const dept = departments.find((d) => d.id === e.departmentId);
     const manager = employees.find((x) => x.id === e.managerId);
     const following = followId === e.id;
-    title = 'Funcionário';
+    const visitor = e.employment === 'CANDIDATE';
+    title = visitor ? 'Candidato(a) em visita' : 'Funcionário';
+    const initials = e.name
+      .split(' ')
+      .map((w) => w[0])
+      .slice(0, 2)
+      .join('');
     body = (
       <>
-        <h3 className="text-base font-bold">{e.name}</h3>
-        <p className="text-sm text-ink-soft">
-          {ROLE_LABEL[e.role]} · {e.seniority}
-        </p>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-          <dt className="text-ink-soft">Status</dt>
-          <dd data-testid="inspector-status" className="flex items-center gap-1.5 font-semibold">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-bold text-accent ring-1 ring-accent/40">
+            {initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base leading-tight font-bold">{e.name}</h3>
+            <p className="truncate text-xs text-ink-soft">
+              {ROLE_LABEL[e.role]} · {e.seniority}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span
+            data-testid="inspector-status"
+            className="flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 font-semibold"
+          >
             <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR[e.status] }} />
             {STATUS_LABEL[e.status]}
-          </dd>
-          <dt className="text-ink-soft">Departamento</dt>
-          <dd>{dept?.name ?? '—'}</dd>
-          <dt className="text-ink-soft">Gestor</dt>
-          <dd>{manager?.name ?? '—'}</dd>
-          <dt className="text-ink-soft">Local</dt>
-          <dd>{roomName(e.location.roomId)}</dd>
-          <dt className="text-ink-soft">Estação</dt>
-          <dd className="font-mono">{e.workstationId ?? '—'}</dd>
-          <dt className="text-ink-soft">ID</dt>
-          <dd className="font-mono">{e.id}</dd>
-        </dl>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            data-testid="inspector-focus"
-            className={action}
-            onClick={() => cameraApi.focusEntity(e.id)}
-          >
-            Focar
-          </button>
-          <button
-            type="button"
-            data-testid="inspector-follow"
-            aria-pressed={following}
-            className={following ? `${action} bg-ink text-paper` : action}
-            onClick={() => {
-              useUiStore.getState().follow(following ? null : e.id);
-              if (!following) cameraApi.focusEntity(e.id);
-            }}
-          >
-            {following ? 'Parar de seguir' : 'Seguir'}
-          </button>
+          </span>
+          <span className="text-ink-soft">{roomName(e.location.roomId)}</span>
+          <span className="ml-auto flex gap-1">
+            <button
+              type="button"
+              data-testid="inspector-focus"
+              title="Focar a câmera"
+              className={action}
+              onClick={() => cameraApi.focusEntity(e.id)}
+            >
+              Focar
+            </button>
+            <button
+              type="button"
+              data-testid="inspector-follow"
+              aria-pressed={following}
+              title="A câmera acompanha a pessoa"
+              className={following ? `${action} bg-accent text-night` : action}
+              onClick={() => {
+                useUiStore.getState().follow(following ? null : e.id);
+                if (!following) cameraApi.focusEntity(e.id);
+              }}
+            >
+              {following ? 'Parar' : 'Seguir'}
+            </button>
+          </span>
         </div>
-        <EmployeeActions employee={e} />
+        {!visitor && <EmployeeDetails employee={e} />}
+        {!visitor && e.role === 'RECRUITER' && <RecruiterHiring recruiterId={e.id} />}
+        <details data-testid="inspector-more" className="mt-3 text-xs">
+          <summary className="cursor-pointer text-ink-soft">Mais detalhes</summary>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt className="text-ink-soft">Departamento</dt>
+            <dd>{dept?.name ?? '—'}</dd>
+            <dt className="text-ink-soft">Gestor</dt>
+            <dd>{manager?.name ?? '—'}</dd>
+            <dt className="text-ink-soft">Estação</dt>
+            <dd className="font-mono">{e.workstationId ?? '—'}</dd>
+            <dt className="text-ink-soft">ID</dt>
+            <dd className="font-mono">{e.id}</dd>
+          </dl>
+        </details>
+        {!visitor && <EmployeeManagement employee={e} />}
       </>
     );
   } else if (selection.kind === 'room') {
@@ -86,6 +113,7 @@ export function Inspector() {
       .filter((o) => o.roomId === room.id)
       .flatMap((o) => o.slots);
     title = 'Sala';
+    wide = room.kind === 'DEVELOPMENT';
     body = (
       <>
         <h3 className="text-base font-bold">{room.name}</h3>
@@ -108,6 +136,8 @@ export function Inspector() {
             Focar sala
           </button>
         </div>
+        <RoomSchedule roomId={room.id} />
+        {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );
@@ -144,7 +174,7 @@ export function Inspector() {
   return (
     <aside
       data-testid="inspector"
-      className="pointer-events-auto w-72 rounded-2xl border border-line bg-paper/95 p-4 shadow-md backdrop-blur"
+      className={`glass panel-in pointer-events-auto max-h-full overflow-y-auto rounded-2xl p-4 ${wide ? 'w-96' : 'w-80'}`}
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[10px] font-semibold tracking-widest text-ink-soft uppercase">

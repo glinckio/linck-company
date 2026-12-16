@@ -4,6 +4,7 @@ export interface LayoutIssue {
   readonly code:
     | 'DUPLICATE_ID'
     | 'UNKNOWN_ROOM'
+    | 'UNKNOWN_FLOOR'
     | 'OUT_OF_BOUNDS'
     | 'UNKNOWN_WAYPOINT_LINK'
     | 'ASYMMETRIC_LINK'
@@ -25,7 +26,17 @@ export function validateLayout(layout: WorldLayout): LayoutIssue[] {
   };
 
   const rooms = new Map(layout.rooms.map((r) => [r.id, r]));
-  for (const r of layout.rooms) claim(r.id);
+  const floors = new Set<string>(layout.floors.map((f) => f.id));
+  for (const r of layout.rooms) {
+    claim(r.id);
+    if (!floors.has(r.floorId)) {
+      issues.push({
+        code: 'UNKNOWN_FLOOR',
+        id: r.id,
+        message: `Room on unknown floor ${r.floorId}`,
+      });
+    }
+  }
 
   const objects = new Map(layout.objects.map((o) => [o.id, o]));
   for (const o of layout.objects) {

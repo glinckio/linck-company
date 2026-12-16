@@ -1,12 +1,14 @@
-import { INITIAL_LAYOUT } from '@empresa/core';
 import { useMemo } from 'react';
+import { useUiStore } from '../../bridge/ui-store.ts';
 import { EXTERIOR_WALL_HEIGHT, FLOOR_Y, WALL_HEIGHT, WALL_THICKNESS } from '../constants.ts';
+import { FLOOR_LAYOUTS } from '../floors.ts';
 import { GEO, material, PALETTE } from '../materials.ts';
 import { computeWalls } from './walls.ts';
 
 /** Low "cutaway" walls with a darker cap: reads like an architectural model from above. */
 export function Walls() {
-  const segments = useMemo(() => computeWalls(INITIAL_LAYOUT), []);
+  const floor = useUiStore((s) => s.floor);
+  const segments = useMemo(() => computeWalls(FLOOR_LAYOUTS[floor]), [floor]);
   return (
     <group>
       {segments.map((s) => {

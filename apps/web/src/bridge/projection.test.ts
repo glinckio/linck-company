@@ -1,16 +1,18 @@
-import { INITIAL_LAYOUT, SimulationEngine, seedCompany } from '@empresa/core';
+import { INITIAL_LAYOUT, SimulationEngine, seedDemoCompany } from '@empresa/core';
 import { describe, expect, it } from 'vitest';
 import { projectState } from './projection.ts';
 
 describe('projectState', () => {
   const engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed: 'p', behaviors: [] });
-  seedCompany(engine);
+  seedDemoCompany(engine);
 
   it('exposes company, clock and entities', () => {
     const view = projectState(engine.getState(), engine.revision, engine.recentEvents());
     expect(view.companyName).toBe('Forja Digital');
     expect(view.clockLabel).toBe('Dia 1 · 08:00');
-    expect(view.employees).toHaveLength(13);
+    expect(view.employees).toHaveLength(14);
+    expect(view.projects).toHaveLength(3);
+    expect(view.agenda.length).toBeGreaterThan(0);
     expect(view.departments).toHaveLength(6);
   });
 
