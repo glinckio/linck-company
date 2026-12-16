@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useRef } from 'react';
 import { Vector3 } from 'three';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
+import { useAgentDetail } from '../../runner/agent-activity.ts';
 import { FLOOR_Y } from '../../world3d/constants.ts';
 import { FLOOR_LAYOUTS, floorOfRoomId } from '../../world3d/floors.ts';
 import { labelRegistry } from '../../world3d/labels/label-registry.ts';
@@ -10,6 +11,8 @@ import { entityPositions } from '../../world3d/registry.ts';
 import { STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
 
 const NAME_HEIGHT = 2.45;
+/** Agents at work: speech bubble above the name (ADR-0014 stage 4). */
+const BUBBLE_HEIGHT = 3.15;
 
 /** DOM labels anchored to 3D points; positioned every frame by <LabelProjector>. */
 export function SceneLabels() {
@@ -19,6 +22,7 @@ export function SceneLabels() {
   const hoveredId = useUiStore((s) => s.hoveredId);
   const employees = useSimStore((s) => s.employees);
   const floor = useUiStore((s) => s.floor);
+  const details = useAgentDetail((s) => s.detail);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -59,8 +63,35 @@ export function SceneLabels() {
             </div>
           </Label>
         ))}
+      {employees
+        .filter((e) => e.agent?.activity && floorOfRoomId(e.location.roomId) === floor)
+        .map((e) => (
+          <Label key={`bubble-${e.id}`} id={`bubble:${e.id}`} anchor={() => bubbleAbove(e.id)}>
+            <div
+              data-testid="agent-bubble"
+              className="max-w-56 rounded-xl border border-accent/60 bg-paper/95 px-2 py-1 text-[10px] text-ink shadow-lg"
+            >
+              <span className="block truncate font-semibold">{e.agent?.activity?.summary}</span>
+              {details[e.id] && (
+                <span className="block truncate text-ink-soft">{details[e.id]}</span>
+              )}
+            </div>
+          </Label>
+        ))}
     </div>
   );
+}
+
+const bubbleTmp = new Map<string, Vector3>();
+function bubbleAbove(id: string): Vector3 | null {
+  const p = entityPositions.get(id);
+  if (!p) return null;
+  let v = bubbleTmp.get(id);
+  if (!v) {
+    v = new Vector3();
+    bubbleTmp.set(id, v);
+  }
+  return v.set(p.x, BUBBLE_HEIGHT, p.z);
 }
 
 const tmp = new Map<string, Vector3>();

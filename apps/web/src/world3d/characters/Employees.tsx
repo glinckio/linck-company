@@ -23,6 +23,7 @@ import {
   hairUrls,
   setHighlight,
 } from './character-kit.ts';
+import { advanceRoute, newRoute, REAL_WALK_M_PER_S, type Route } from './route.ts';
 import { applyTyping } from './typing.ts';
 import { isSeated, visualStateFor } from './visual-state.ts';
 
@@ -36,6 +37,8 @@ const slotKindOf = (id: string) => SLOT_KIND.get(id);
 /** Walk_Loop covers ~1.4 m/s at timeScale 1; the engine walks 1.5 m per minute (≈ s at 1×). */
 const WALK_CLIP_RATE = 1.5 / 1.4;
 const TURN_RATE = 10;
+/** Real time: seconds the stand-up clip gets before the walk starts. */
+const STAND_UP_S = 1.5;
 const SEAT_LIFT = 0.05;
 /** Visitors (interview candidates) wear a neutral shirt. */
 const CANDIDATE_SHIRT = '#9aa0a6';
@@ -117,6 +120,11 @@ const Avatar = memo(function Avatar({
     bubbleY: 2.1,
     lift: 0,
     typing: 0,
+    /** Real time only: the walk being replayed on the render clock, and which one it is. */
+    route: null as Route | null,
+    routeKey: null as string | null,
+    /** Real time: when this walker started standing up (render clock, seconds). */
+    standingSince: null as number | null,
   }));
 
   useEffect(() => {
@@ -144,19 +152,60 @@ const Avatar = memo(function Avatar({
       motion.from.set(e.position.x, e.position.z);
       motion.to.set(e.position.x, e.position.z);
       motion.rendered.set(e.position.x, e.position.z);
+      motion.route = null;
+      motion.routeKey = null;
       return;
     }
 
-    // 1) Position: interpolate between the last two simulation steps.
-    if (e.position.x !== motion.to.x || e.position.z !== motion.to.y) {
-      motion.from.copy(motion.to);
-      motion.to.set(e.position.x, e.position.z);
-    }
-    // Paused (or manual time skips) → no step in progress: show the latest state.
-    const alpha = state.clock.paused ? 1 : Math.min(1, Math.max(0, engine.stepAlpha));
+    // 1) Position. Real time (a step lasts a minute): replay the planned path at a real pace.
+    // Faster clocks: interpolate between the last two simulation steps.
+    const realTime = !state.clock.paused && state.clock.speed < 1;
+    const m = e.movement;
     const prevX = motion.rendered.x;
     const prevZ = motion.rendered.y;
-    motion.rendered.lerpVectors(motion.from, motion.to, alpha);
+    let realWalk: boolean | null = null;
+    if (realTime) {
+      const start = m?.path[0];
+      const key = m && start ? `${m.targetSlotId}|${m.path.length}|${start.x},${start.z}` : null;
+      // Standing up is a whole step (a minute) in the simulation; on screen it takes a moment.
+      if (m && m.delay > 0 && key !== motion.routeKey) {
+        motion.standingSince ??= clock.elapsedTime;
+      }
+      const stoodUp =
+        m !== null &&
+        (m.delay === 0 || clock.elapsedTime - (motion.standingSince ?? 0) >= STAND_UP_S);
+      if (m && stoodUp && key !== motion.routeKey) {
+        motion.standingSince = null;
+        motion.routeKey = key;
+        motion.route = newRoute(
+          { x: motion.rendered.x, z: motion.rendered.y },
+          m.path.slice(m.segment + 1),
+        );
+      }
+      if (motion.route && !motion.route.done) {
+        const p = advanceRoute(motion.route, REAL_WALK_M_PER_S * delta);
+        motion.rendered.set(p.x, p.z);
+      } else if (!m) {
+        motion.route = null;
+        motion.routeKey = null;
+        motion.standingSince = null;
+        motion.rendered.set(e.position.x, e.position.z);
+      }
+      motion.from.set(e.position.x, e.position.z);
+      motion.to.set(e.position.x, e.position.z);
+      // Arrived on screen before the simulation's next step: stand there until it catches up.
+      if (m && motion.route && motion.routeKey === key) realWalk = !motion.route.done;
+    } else {
+      motion.route = null;
+      motion.routeKey = null;
+      if (e.position.x !== motion.to.x || e.position.z !== motion.to.y) {
+        motion.from.copy(motion.to);
+        motion.to.set(e.position.x, e.position.z);
+      }
+      // Paused (or manual time skips) → no step in progress: show the latest state.
+      const alpha = state.clock.paused ? 1 : Math.min(1, Math.max(0, engine.stepAlpha));
+      motion.rendered.lerpVectors(motion.from, motion.to, alpha);
+    }
     const dx = motion.rendered.x - prevX;
     const dz = motion.rendered.y - prevZ;
     g.position.set(motion.rendered.x, FLOOR_Y, motion.rendered.y);
@@ -170,7 +219,8 @@ const Avatar = memo(function Avatar({
     g.rotation.y = motion.heading;
 
     // 3) Animation from the visual state.
-    const visual = visualStateFor(e, slotKindOf);
+    const visual =
+      realWalk === null ? visualStateFor(e, slotKindOf) : realWalk ? 'WALK' : 'STAND_IDLE';
     // The clips seat the pelvis ~5 cm into our chairs: lift the body while seated.
     const lift = isSeated(visual) || animator.transitioning ? SEAT_LIFT : 0;
     motion.lift += (lift - motion.lift) * (1 - Math.exp(-8 * delta));
@@ -179,7 +229,7 @@ const Avatar = memo(function Avatar({
     const { paused, speed } = state.clock;
     const simRate = paused ? 0 : speed;
     let rate = 1;
-    if (visual === 'WALK') rate = simRate * WALK_CLIP_RATE;
+    if (visual === 'WALK') rate = (realTime ? 1 : simRate) * WALK_CLIP_RATE;
     else if (animator.transitioning) rate = Math.max(simRate, 1);
     animator.update(delta * rate);
     const typing = visual === 'SIT_WORK' && !animator.transitioning ? 1 : 0;

@@ -2,6 +2,9 @@ import { ConfigError, loadConfig } from './config.ts';
 import { ClaudeCodeEngine } from './engine/claude-code.ts';
 import type { AgentEngine } from './engine/engine.ts';
 import { FakeEngine } from './engine/fake.ts';
+import { FlowManager } from './flow/manager.ts';
+import { FlowStore } from './flow/store.ts';
+import { GitHubPullRequests } from './github-api.ts';
 import { createRunnerServer } from './http.ts';
 import { RunManager } from './manager.ts';
 import { RunStore } from './store.ts';
@@ -19,7 +22,21 @@ async function main(): Promise<void> {
   await store.load();
   const manager = new RunManager(config, store, engine);
   const repaired = await manager.recover();
-  const server = createRunnerServer(config, store, manager, engine.name);
+  const flowStore = new FlowStore(config.dataDir);
+  await flowStore.load();
+  const flows = new FlowManager(
+    config,
+    flowStore,
+    manager,
+    new GitHubPullRequests(config.githubApiUrl),
+  );
+  const brokenFlows = await flows.recover();
+  if (brokenFlows)
+    console.log(`[runner] ${brokenFlows} fluxo(s) interrompido(s) marcado(s) como falha`);
+  const server = createRunnerServer(config, store, manager, engine.name, {
+    store: flowStore,
+    manager: flows,
+  });
   server.listen(config.port, config.host, () => {
     const floors = Object.entries(config.githubTokens)
       .map(([f, t]) => `${f}=${t ? 'ok' : 'sem token'}`)

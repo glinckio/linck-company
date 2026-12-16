@@ -90,8 +90,22 @@ export interface Movement {
 export const AGENT_ENGINES = ['CLAUDE_CODE'] as const;
 export type AgentEngine = (typeof AGENT_ENGINES)[number];
 
+/** What the real agent is doing right now, as reported by the runner (ADR-0014 stage 4). */
+export interface AgentActivity {
+  /** Short pt-BR line for the speech bubble, e.g. "Implementação · Página de contato". */
+  summary: string;
+  sinceMinute: number;
+}
+
 export interface AgentLink {
   engine: AgentEngine;
+  /** Null when idle. While set, the agent stays at its desk working. */
+  activity: AgentActivity | null;
+}
+
+/** Busy agents work at their desk no matter the hour (they don't take breaks). */
+export function isBusyAgent(e: { agent: AgentLink | null }): boolean {
+  return e.agent !== null && e.agent.activity !== null;
 }
 
 /** STAFF = works here. CANDIDATE = visitor coming for an interview (Phase 4). */

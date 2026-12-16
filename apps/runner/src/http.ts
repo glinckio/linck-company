@@ -1,6 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { buildActivity } from './activity.ts';
 import type { RunnerConfig } from './config.ts';
+import type { FlowManager } from './flow/manager.ts';
+import type { FlowStore } from './flow/store.ts';
+import { validateFlowRequest } from './flow/validate.ts';
 import { buildLedger } from './ledger.ts';
 import type { RunManager } from './manager.ts';
 import type { RunStore } from './store.ts';
@@ -48,6 +52,7 @@ export function createRunnerServer(
   store: RunStore,
   manager: RunManager,
   engineName: string,
+  flows?: { store: FlowStore; manager: FlowManager },
 ): Server {
   return createServer((req, res) => {
     void handle(req, res).catch(() => {
@@ -90,6 +95,13 @@ export function createRunnerServer(
       send(res, 200, { runs: store.list().slice(0, limit) });
       return;
     }
+    if (req.method === 'GET' && path === '/activity') {
+      const list = buildActivity(store.list(), flows?.store.list() ?? [], (id) =>
+        store.eventsOf(id),
+      );
+      send(res, 200, { agents: list });
+      return;
+    }
     if (req.method === 'GET' && path === '/ledger') {
       const days = clampInt(url.searchParams.get('days'), 1, 366, 30);
       const tzOffsetMinutes = clampInt(url.searchParams.get('tzOffset'), -720, 840, 0);
@@ -120,6 +132,11 @@ export function createRunnerServer(
       return;
     }
 
+    if (flows && (path === '/flows' || path.startsWith('/flows/'))) {
+      await handleFlows(req, res, path, url, flows);
+      return;
+    }
+
     const match = /^\/runs\/([A-Za-z0-9_-]{1,80})(\/events|\/cancel)?$/.exec(path);
     const run = match ? store.get(match[1] as string) : undefined;
     if (!match || !run) {
@@ -145,6 +162,93 @@ export function createRunnerServer(
       return;
     }
     send(res, 405, { error: 'método não permitido' });
+  }
+
+  async function handleFlows(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    url: URL,
+    flows: { store: FlowStore; manager: FlowManager },
+  ): Promise<void> {
+    if (path === '/flows' && req.method === 'GET') {
+      const projectId = url.searchParams.get('projectId');
+      const limit = clampInt(url.searchParams.get('limit'), 1, 200, 50);
+      const list = flows.store
+        .list()
+        .filter((f) => !projectId || f.request.projectId === projectId);
+      send(res, 200, { flows: list.slice(0, limit) });
+      return;
+    }
+    if (path === '/flows' && req.method === 'POST') {
+      let body: unknown;
+      try {
+        body = await readJson(req);
+      } catch {
+        send(res, 400, { error: 'JSON inválido' });
+        return;
+      }
+      const checked = validateFlowRequest(body);
+      if (!checked.ok) {
+        send(res, 400, { error: checked.error });
+        return;
+      }
+      if (!config.githubTokens[checked.value.floorId]) {
+        send(res, 409, { error: `sem token do GitHub para ${checked.value.floorId}` });
+        return;
+      }
+      send(res, 202, { flow: await flows.manager.start(checked.value) });
+      return;
+    }
+    const match = /^\/flows\/([A-Za-z0-9_-]{1,80})(\/approve|\/revise|\/cancel|\/retry)?$/.exec(
+      path,
+    );
+    const flow = match ? flows.store.get(match[1] as string) : undefined;
+    if (!match || !flow) {
+      send(res, 404, { error: 'não encontrado' });
+      return;
+    }
+    const action = match[2];
+    if (req.method === 'GET' && !action) {
+      send(res, 200, { flow });
+      return;
+    }
+    if (req.method !== 'POST' || !action) {
+      send(res, 405, { error: 'método não permitido' });
+      return;
+    }
+    let result: Awaited<ReturnType<FlowManager['approve']>>;
+    if (action === '/approve') result = await flows.manager.approve(flow.id);
+    else if (action === '/cancel') result = await flows.manager.cancel(flow.id);
+    else if (action === '/retry') result = await flows.manager.retry(flow.id);
+    else {
+      let body: unknown;
+      try {
+        body = await readJson(req);
+      } catch {
+        send(res, 400, { error: 'JSON inválido' });
+        return;
+      }
+      const comment = (body as { comment?: unknown } | null)?.comment;
+      if (typeof comment !== 'string' || !comment.trim() || comment.length > 5000) {
+        send(res, 400, { error: 'campo inválido: comment' });
+        return;
+      }
+      result = await flows.manager.revise(flow.id, comment.trim());
+    }
+    if (typeof result === 'string') {
+      const message =
+        result === 'NOT_AWAITING'
+          ? 'o fluxo não está esperando aprovação'
+          : result === 'FINISHED'
+            ? 'o fluxo já terminou'
+            : result === 'NOT_RETRYABLE'
+              ? 'só dá para tentar de novo um fluxo que parou ou foi cancelado'
+              : 'não encontrado';
+      send(res, result === 'NOT_FOUND' ? 404 : 409, { error: message });
+      return;
+    }
+    send(res, 200, { flow: result });
   }
 
   function streamEvents(req: IncomingMessage, res: ServerResponse, id: string, after: number) {

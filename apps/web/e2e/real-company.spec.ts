@@ -253,3 +253,283 @@ test('the accountant reads what the agents spent from the runner', async ({ page
   const rest = errors.filter((e) => !e.includes('status of 401'));
   errors.splice(0, errors.length, ...rest);
 });
+
+test('the director hands a task to the agent team and approves the architecture', async ({
+  page,
+}) => {
+  test.slow(); // Several rooms and a runner connection: longer than the default budget.
+  // Stand-in runner with an in-memory flow (the real one never runs in E2E).
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  const step = (kind: string, agentName: string, attempt = 1, document: string | null = 'ok') => ({
+    kind,
+    role: null,
+    agentName,
+    attempt,
+    status: 'DONE',
+    runId: `run_${kind}_${attempt}`,
+    startedAt: `2026-12-16T10:0${attempt}:00Z`,
+    document,
+    verdict: kind === 'QA' || kind === 'REVIEW' ? 'APPROVED' : null,
+    note: null,
+  });
+  let flow: Record<string, unknown> | null = null;
+  let posted: Record<string, unknown> | null = null;
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: zero,
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows' && req.method() === 'GET') {
+      return route.fulfill({ json: { flows: flow ? [flow] : [] } });
+    }
+    if (url.pathname === '/flows' && req.method() === 'POST') {
+      posted = req.postDataJSON();
+      flow = {
+        id: 'flow_e2e',
+        request: posted,
+        branch: 'agents/flow_e2e',
+        status: 'AWAITING_APPROVAL',
+        steps: [
+          step('REQUIREMENTS', 'Bruno Carvalho'),
+          step('ARCHITECTURE', 'Fernanda Rocha', 1, '# Arquitetura v1\nUsar React.'),
+        ],
+        feedback: [],
+        reworks: 0,
+        pullRequestUrl: null,
+        error: null,
+        createdAt: '2026-12-16T10:00:00Z',
+      };
+      return route.fulfill({ status: 202, json: { flow } });
+    }
+    if (url.pathname === '/flows/flow_e2e/revise' && flow) {
+      const steps = flow.steps as unknown[];
+      flow = {
+        ...flow,
+        steps: [...steps, step('ARCHITECTURE', 'Fernanda Rocha', 2, '# Arquitetura v2\nSem libs.')],
+        feedback: [{ at: 'x', text: req.postDataJSON().comment }],
+      };
+      return route.fulfill({ json: { flow } });
+    }
+    if (url.pathname === '/flows/flow_e2e/approve' && flow) {
+      // First go: the developer's push is refused (token without write access).
+      flow = {
+        ...flow,
+        status: 'FAILED',
+        steps: [
+          ...(flow.steps as unknown[]),
+          step('PLAN', 'Igor Batista'),
+          { ...step('IMPLEMENTATION', 'Natália Freitas'), status: 'FAILED' },
+        ],
+        error: 'Natália Freitas não terminou: git push falhou (403)',
+      };
+      return route.fulfill({ json: { flow } });
+    }
+    if (url.pathname === '/flows/flow_e2e/retry' && flow) {
+      const steps = flow.steps as unknown[];
+      flow = {
+        ...flow,
+        error: null,
+        status: 'SUCCEEDED',
+        steps: [
+          ...steps,
+          step('IMPLEMENTATION', 'Natália Freitas', 2),
+          step('QA', 'Caio Martins'),
+          step('REVIEW', 'Renata Dias'),
+          step('PULL_REQUEST', '', 1, null),
+        ],
+        pullRequestUrl: 'https://github.com/acme/loja/pull/7',
+      };
+      return route.fulfill({ json: { flow } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  // A project with a repository, before the runner is connected.
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-name').fill('Loja virtual');
+  await page.getByTestId('project-client').fill('Cliente X');
+  await page.getByTestId('project-repository').fill('acme/loja');
+  await page.getByTestId('project-submit').click();
+  const project = () => page.getByTestId('project-item').filter({ hasText: 'Loja virtual' });
+  await project()
+    .getByRole('button', { name: /Loja virtual/ })
+    .click();
+  await expect(page.getByTestId('team-flows-offline')).toBeVisible();
+
+  // Connect the runner where it lives: the accountant's books (floor-1 vault).
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-runs')).toHaveText('0');
+
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await project()
+    .getByRole('button', { name: /Loja virtual/ })
+    .click();
+  const flows = page.getByTestId('team-flows');
+  await expect(flows).toContainText('Nenhuma tarefa da equipe');
+  await flows.getByTestId('team-flow-new').click();
+  await flows.getByTestId('team-flow-submit').click();
+  await expect(flows.getByTestId('team-flow-form-error')).toContainText('título');
+  await flows.getByTestId('team-flow-title').fill('Página de contato');
+  await flows.getByTestId('team-flow-desc').fill('Formulário com nome, e-mail e mensagem.');
+  await flows.getByTestId('team-flow-test').fill('npm test');
+  await flows.getByTestId('team-flow-submit').click();
+
+  const item = flows.getByTestId('team-flow-item');
+  await expect(item.getByTestId('team-flow-status')).toHaveText('Aguardando sua aprovação');
+  await expect(item.getByTestId('team-flow-arch')).toContainText('Arquitetura v1');
+  // The floor-1 team went to the runner, with the project and the test command.
+  const sent = posted as unknown as Record<string, unknown>;
+  expect(sent.floorId).toBe('floor.1');
+  expect(sent.repository).toBe('acme/loja');
+  expect(sent.testCommand).toBe('npm test');
+  const team = sent.team as Record<string, { agentName: string }>;
+  expect(team.PRODUCT_OWNER?.agentName).toBe('Bruno Carvalho');
+  expect(team.FULLSTACK_DEVELOPER?.agentName).toBe('Natália Freitas');
+
+  await item.getByTestId('team-flow-revise').click();
+  await expect(item).toContainText('Escreva o ajuste');
+  await item.getByTestId('team-flow-revise-text').fill('Sem bibliotecas novas.');
+  await item.getByTestId('team-flow-revise').click();
+  await expect(item.getByTestId('team-flow-arch')).toContainText('Arquitetura v2');
+  await expect(item).toContainText('(2ª vez)');
+
+  await item.getByTestId('team-flow-approve').click();
+  await expect(item.getByTestId('team-flow-status')).toHaveText('Parou');
+  await expect(item.getByTestId('team-flow-failure')).toContainText('git push falhou');
+  await item.getByTestId('team-flow-retry').click();
+  await expect(item.getByTestId('team-flow-status')).toHaveText('PR aberto');
+  await expect(item.getByTestId('team-flow-retry')).toHaveCount(0);
+  await expect(item.getByTestId('team-flow-step')).toHaveCount(9);
+  await expect(item.getByTestId('team-flow-pr')).toHaveAttribute(
+    'href',
+    'https://github.com/acme/loja/pull/7',
+  );
+  await expect(item.getByTestId('team-flow-arch')).toHaveCount(0);
+  await expect(item.getByTestId('team-flow-cancel')).toHaveCount(0);
+});
+
+test('agents at work show a speech bubble and stay at their desk (stage 4)', async ({ page }) => {
+  test.slow();
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  let working = true;
+  let nataliaId = '';
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 1 } });
+    }
+    if (route.request().headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/activity') {
+      return route.fulfill({
+        json: {
+          agents: working
+            ? [
+                {
+                  employeeId: nataliaId,
+                  floorId: 'floor.1',
+                  agentName: 'Natália Freitas',
+                  role: 'FULLSTACK_DEVELOPER',
+                  runId: 'run_1',
+                  status: 'RUNNING',
+                  summary: 'Implementação · Calculadora de gorjeta',
+                  detail: 'Edit · src/tip.js',
+                  since: '2026-12-16T10:00:00Z',
+                },
+              ]
+            : [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        since: '2026-11-16T00:00:00Z',
+        until: '2026-12-16T00:00:00Z',
+        estimate: true,
+        currency: 'USD',
+        totals: zero,
+        byFloor: [],
+        byAgent: [],
+        byDay: [],
+        byModel: [],
+      },
+    });
+  });
+  nataliaId = await page.evaluate(() => {
+    const sim = (window as unknown as { __sim: { getState: () => { employees: object } } }).__sim;
+    const all = Object.values(sim.getState().employees) as { id: string; name: string }[];
+    return all.find((e) => e.name === 'Natália Freitas')?.id ?? '';
+  });
+  expect(nataliaId).not.toBe('');
+
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-runs')).toHaveText('0');
+
+  // The next poll (every 5 s) marks her busy: bubble with the step and the last tool.
+  const bubble = page.getByTestId('agent-bubble');
+  await expect(bubble).toContainText('Implementação · Calculadora de gorjeta', { timeout: 15_000 });
+  await expect(bubble).toContainText('Edit · src/tip.js');
+  await page.getByTestId('tab-team').click();
+  await page
+    .getByTestId('employee-list')
+    .getByRole('button', { name: /Natália Freitas/ })
+    .click();
+  await expect(page.getByTestId('inspector-agent-activity')).toContainText('Implementação');
+  const intent = await page.evaluate((id) => {
+    const sim = (window as unknown as { __sim: { getState: () => { employees: object } } }).__sim;
+    const e = (sim.getState().employees as Record<string, { routineIntent: string }>)[id];
+    return e?.routineIntent;
+  }, nataliaId);
+  expect(intent).toBe('DESK');
+
+  // Work done: the bubble goes away.
+  working = false;
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId('inspector-agent-activity')).toHaveCount(0);
+});

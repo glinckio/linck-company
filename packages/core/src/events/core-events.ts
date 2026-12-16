@@ -196,6 +196,11 @@ export type EmployeeAssignmentChanged = DomainEvent<
   { departmentId: string; managerId: string | null; workstationId: string | null }
 >;
 export type EmployeeDismissed = DomainEvent<'EmployeeDismissed', { name: string }>;
+/** A real agent started or finished working (ADR-0014 stage 4). Summary changes are silent. */
+export type AgentActivityChanged = DomainEvent<
+  'AgentActivityChanged',
+  { name: string; busy: boolean; summary: string | null }
+>;
 /** A visitor or dismissed employee left the building and is no longer in the state. */
 export type EmployeeRemoved = DomainEvent<'EmployeeRemoved', { name: string }>;
 
@@ -240,7 +245,8 @@ export type CoreEvent =
   | JobPositionClosed
   | EmployeeAssignmentChanged
   | EmployeeDismissed
-  | EmployeeRemoved;
+  | EmployeeRemoved
+  | AgentActivityChanged;
 
 export type CoreEventType = CoreEvent['type'];
 export type CoreEventOf<T extends CoreEventType> = Extract<CoreEvent, { type: T }>;
@@ -288,4 +294,5 @@ export const EVENT_SCHEMA_VERSIONS: { readonly [K in CoreEventType]: number } = 
   EmployeeAssignmentChanged: 1,
   EmployeeDismissed: 1,
   EmployeeRemoved: 1,
+  AgentActivityChanged: 1,
 };

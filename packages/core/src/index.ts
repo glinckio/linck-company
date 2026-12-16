@@ -76,4 +76,5 @@ export {
   SIT_FORWARD_OFFSET,
   type SlotPlacement,
   WALK_SPEED_M_PER_MIN,
+  walkBudgetPerStep,
 } from './simulation/movement/navigation.ts';

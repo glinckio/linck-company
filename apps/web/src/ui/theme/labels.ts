@@ -264,6 +264,10 @@ export function formatEvent(
       return `${event.payload.name} foi desligado(a)`;
     case 'EmployeeRemoved':
       return `${event.payload.name} saiu do prédio`;
+    case 'AgentActivityChanged':
+      return event.payload.busy
+        ? `${event.payload.name} começou: ${event.payload.summary ?? ''}`
+        : `${event.payload.name} terminou o trabalho`;
   }
 }
 

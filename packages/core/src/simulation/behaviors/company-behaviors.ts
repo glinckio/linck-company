@@ -1,6 +1,6 @@
 import { changeEmployeeStatus } from '../../application/commands/employee-status.service.ts';
 import { removeEmployee } from '../../application/services/presence.service.ts';
-import { applyRoutineIntent } from '../../application/services/routine.service.ts';
+import { applyRoutineIntent, currentIntent } from '../../application/services/routine.service.ts';
 import {
   assignTaskTo,
   compareTasks,
@@ -11,7 +11,7 @@ import {
 } from '../../application/services/work.service.ts';
 import { type Employee, type EmployeeStatus, isAgent } from '../../domain/employees/employee.ts';
 import { canTransition } from '../../domain/employees/employee-status.ts';
-import { isWorkday, routineIntentAt } from '../../domain/employees/routine.ts';
+import { isWorkday } from '../../domain/employees/routine.ts';
 import { isActiveMeeting } from '../../domain/meetings/meeting.ts';
 import {
   type Discipline,
@@ -44,11 +44,9 @@ export function routineBehavior(): Behavior {
   return {
     name: 'routine',
     tick(ctx) {
-      const cal = simCalendar(ctx.state.startDate, ctx.state.clock.minute);
-      const mod = cal.hour * 60 + cal.minute;
       for (const e of Object.values(ctx.state.employees)) {
         if (!e.routine || e.employment !== 'STAFF' || e.departing) continue;
-        const intent = routineIntentAt(e.routine, cal.weekday, mod);
+        const intent = currentIntent(ctx, e);
         if (intent === e.routineIntent) continue;
         e.routineIntent = intent;
         if (e.meetingId) continue;
@@ -101,8 +99,11 @@ function workOneMinute(ctx: EngineContext, e: Employee): void {
     task = undefined;
   }
   if (isAgent(e)) {
-    // Real AI agents: the simulation never starts or progresses their tasks (ADR-0014).
-    setStatus(ctx, e, 'AVAILABLE', 'agente aguardando tarefa');
+    // Real AI agents: the simulation never starts or progresses their tasks (ADR-0014); they
+    // work only while the runner reports real work (stage 4).
+    const activity = e.agent?.activity;
+    if (activity) setStatus(ctx, e, 'WORKING', activity.summary);
+    else setStatus(ctx, e, 'AVAILABLE', 'agente aguardando tarefa');
     return;
   }
   if (!task) {

@@ -32,8 +32,9 @@ RH (ADR-0013): recrutadora Luana Lima (1º andar, mesa `ws.people`) contrata soz
 abre a vaga no inspetor dela. Lateral = ícones Equipe e Meu dia; Projetos ficam no inspetor da sala Desenvolvimento.
 Agentes reais (ADR-0014, diretor mandou em 2026-12-16): duas equipes de 6 (PO, Arquiteto, TL, Dev, QA,
 Revisor), uma por andar, marcadas `Employee.agent`; projeto tem `repository`. Motor = `claude -p` pela
-assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapas 1 e 2 feitas (runner em `apps/runner`, ver
-`docs/RUNNER.md`); próximo: etapa 3 (fluxo PO→…→PR). Agente não recebe nem avança tarefa simulada.
+assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapas 1–3 feitas (runner em `apps/runner`, ver
+`docs/RUNNER.md`; etapa 3 = `/flows`: PO→Arquiteto→aprovação do diretor→TL→Dev→QA→Revisor→PR, UI mínima
+em `ui/panels/TeamFlows.tsx`); etapa 4 parte 1 = avatar trabalhando via `/activity` + `SetAgentActivity` (schema 9); "Tentar novamente" = `POST /flows/:id/retry`; próximo: painel ao vivo, deploy. Agente não recebe nem avança tarefa simulada.
 Contabilidade (ADR-0015): Marcos Oliveira (IA) na sala Financeiro (`ws.finance`, 1º andar, tirada da Copa)
 lê o `/ledger` do runner — tokens e US$ estimado dos dois andares; conexão do runner no cofre do 1º andar.
 Google: diretor ainda libera a conta de teste no OAuth.
@@ -64,7 +65,7 @@ pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver
 docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (contabilidade ADR-0015, 2026-12-16): `pnpm check` 244 testes OK (49 do runner); E2E 36/36 OK; build OK. Runner com Claude real ainda não testado. FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (etapa 4 avatar + tentar novamente, 2026-12-16): `pnpm check` 268 testes OK; E2E 38/38 OK (37 na suíte + real-company reexecutado após correção); build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
@@ -96,7 +97,7 @@ Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real
   não use cor fixa em componente 3D — use `PALETTE.*`. Novo tema = objeto em `theme/themes.ts`
   + decoração em `world3d/decor/themes/`. Peças paradas vão dentro de `<Baked>`; peça que mexe precisa
   estar dentro de `Bob`/`Orbit`/`Flicker`/`Flap` (marcados `userData.live`), senão é congelada no bake.
-- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 8) e escrever migração em `simulation/engine/migrations.ts`.
+- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 9) e escrever migração em `simulation/engine/migrations.ts`.
 - GLBs de personagem são gerados por `tools/assets/build-characters.mjs` com deps instaladas
   **fora** do repo; os zips originais não estão versionados (URLs em `docs/ASSETS.md`).
 - Em dev, `window.__scene` e `window.__gl` ficam expostos para inspeção/E2E.

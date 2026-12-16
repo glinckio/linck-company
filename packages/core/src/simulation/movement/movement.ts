@@ -14,7 +14,7 @@ import {
   pathLength,
   pushPoint,
   type SlotPlacement,
-  WALK_SPEED_M_PER_MIN,
+  walkBudgetPerStep,
 } from './navigation.ts';
 
 /** Where an employee is asked to go. The engine picks the concrete seat. */
@@ -305,7 +305,7 @@ export function stepMovement(ctx: EngineContext, employee: Employee): void {
     m.delay -= 1;
     return;
   }
-  let budget = WALK_SPEED_M_PER_MIN;
+  let budget = walkBudgetPerStep(ctx.state.clock.speed);
   while (m.segment < m.path.length - 1) {
     const a = m.path[m.segment] as PathPoint;
     const b = m.path[m.segment + 1] as PathPoint;

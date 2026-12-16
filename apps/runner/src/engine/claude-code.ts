@@ -35,6 +35,8 @@ export function buildClaudeArgs(job: EngineJob): string[] {
 }
 
 const MAX_TEXT = 4000;
+/** The final text is a role's deliverable (requirements, architecture…): keep it whole. */
+const MAX_SUMMARY = 30_000;
 const clip = (s: string, max = MAX_TEXT) => (s.length > max ? `${s.slice(0, max)}…` : s);
 
 /** A short, secret-free description of a tool call for the activity log. */
@@ -177,7 +179,10 @@ export function parseStreamLine(line: string): ParsedLine {
       type: 'result',
       result: {
         ok: msg.is_error !== true && msg.subtype === 'success',
-        summary: clip(text(msg.result) ?? (typeof msg.subtype === 'string' ? msg.subtype : '')),
+        summary: clip(
+          text(msg.result) ?? (typeof msg.subtype === 'string' ? msg.subtype : ''),
+          MAX_SUMMARY,
+        ),
         costUsd: num(msg.total_cost_usd),
         numTurns: num(msg.num_turns),
         sessionId: text(msg.session_id),

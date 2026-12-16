@@ -6,6 +6,7 @@ import { isInsideBounds, type ObjectKind, type Vec2 } from '../src/domain/world/
 import { validateLayout } from '../src/domain/world/validate-layout.ts';
 import type { CoreEvent } from '../src/events/core-events.ts';
 import { movementBehavior } from '../src/simulation/behaviors/movement-behavior.ts';
+import { REALTIME_SPEED } from '../src/simulation/clock/sim-time.ts';
 import { indexLayout } from '../src/simulation/engine/layout-index.ts';
 import {
   type EngineOptions,
@@ -17,6 +18,7 @@ import {
   pathLength,
   SIT_FORWARD_OFFSET,
   WALK_SPEED_M_PER_MIN,
+  walkBudgetPerStep,
 } from '../src/simulation/movement/navigation.ts';
 
 const index = indexLayout(INITIAL_LAYOUT);
@@ -192,6 +194,23 @@ describe('navigation data', () => {
 });
 
 describe('MoveEmployee', () => {
+  it('walks at a real pace in real time (ADR-0010): arrives in one step after standing up', () => {
+    const engine = engineWith();
+    engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
+    engine.dispatch({
+      type: 'MoveEmployee',
+      employeeId: 'emp_5',
+      destination: { kind: 'ROOM', roomId: 'room.meeting' },
+    });
+    const length = pathLength(emp(engine, 'emp_5').movement?.path ?? []);
+    expect(length).toBeGreaterThan(WALK_SPEED_M_PER_MIN * 3);
+    expect(walkBudgetPerStep(REALTIME_SPEED)).toBeCloseTo(90);
+    expect(walkBudgetPerStep(1)).toBe(WALK_SPEED_M_PER_MIN);
+    expect(walkBudgetPerStep(10)).toBe(WALK_SPEED_M_PER_MIN);
+    expect(settle(engine)).toBe(STAND_UP_STEPS + Math.ceil(length / 90));
+    expect(emp(engine, 'emp_5').status).toBe('IN_MEETING');
+  });
+
   it('walks from the desk to a meeting seat and sits there', () => {
     const engine = engineWith();
     const events: CoreEvent[] = [];

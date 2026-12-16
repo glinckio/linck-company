@@ -84,6 +84,20 @@ export class RunManager {
     return this.store.get(id);
   }
 
+  /** Resolves when the run reaches a final status, however long it waits in the queue. */
+  waitFinal(id: string): Promise<Run | undefined> {
+    const run = this.store.get(id);
+    if (!run || FINAL_STATUSES.includes(run.status)) return Promise.resolve(run);
+    return new Promise((resolve) => {
+      const off = this.store.subscribe(id, ({ event }) => {
+        if (event.kind === 'status' && FINAL_STATUSES.includes(event.status)) {
+          off();
+          resolve(this.store.get(id));
+        }
+      });
+    });
+  }
+
   async cancel(id: string): Promise<Run | null> {
     const run = this.store.get(id);
     if (!run) return null;
