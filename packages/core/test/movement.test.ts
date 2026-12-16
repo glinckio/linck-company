@@ -162,6 +162,7 @@ describe('navigation data', () => {
       'wp.engineering',
       'wp.door.engineering',
       'wp.hall.c',
+      'wp.hall.ce',
       'wp.door.cafe',
       'wp.cafe',
     ]);

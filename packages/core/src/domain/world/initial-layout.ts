@@ -22,11 +22,13 @@ import type {
  *         │ Recepção │   Desenvolvimento  │   Reuniões   │
  *   z=-1  ├──────────┴────────────────────┴──────────────┤
  *         │                 Corredor                   │
- *   z=1   ├─────────┬─────────┬────────────┬────────────┤
- *         │Diretoria│Entrevis.│ Copa/Desc. │ Produto &  │
- *         │         │         │            │  Design    │
- *   z=11  └─────────┴─────────┴────────────┴────────────┘
- *       x=-16     -9        -3            6           16
+ *   z=1   ├─────────┬─────────┬──────┬───────┬────────────┤
+ *         │Diretoria│Entrevis.│Finan-│ Copa/ │ Produto &  │
+ *         │         │         │ ceiro│ Desc. │  Design    │
+ *   z=11  └─────────┴─────────┴──────┴───────┴────────────┘
+ *       x=-16     -9        -3      1       6           16
+ *
+ * The finance room (ADR-0015) took the west part of the old cafe.
  */
 
 const HALF_PI = Math.PI / 2;
@@ -44,7 +46,8 @@ const rooms: RoomDef[] = [
   room('room.corridor', 'Corredor', 'CORRIDOR', [-16, -1], [16, 1], 20),
   room('room.board', 'Diretoria', 'BOARD', [-16, 1], [-9, 11], 4),
   room('room.interview', 'Sala de Entrevistas', 'INTERVIEW', [-9, 1], [-3, 11], 3),
-  room('room.cafe', 'Copa e Descanso', 'CAFE', [-3, 1], [6, 11], 10),
+  room('room.finance', 'Financeiro', 'FINANCE', [-3, 1], [1, 11], 2),
+  room('room.cafe', 'Copa e Descanso', 'CAFE', [1, 1], [6, 11], 8),
   room('room.product', 'Produto e Design', 'PRODUCT_DESIGN', [6, 1], [16, 11], 8),
   // Floor 2 — the company the director works for (work projects only).
   //
@@ -116,12 +119,18 @@ obj('bookshelf.board', 'BOOKSHELF', 'room.board', { x: -12.5, z: 10.7 }, PI);
 obj('coffee.cafe', 'COFFEE_MACHINE', 'room.cafe', { x: 4, z: 10.6 }, PI, [
   { id: 'coffee.cafe#use', kind: 'USE', offset: { x: 0, z: 0.7 } },
 ]);
-sofa('sofa.cafe', 'room.cafe', { x: -2.4, z: 7 }, HALF_PI);
-obj('table.cafe', 'SMALL_TABLE', 'room.cafe', { x: 1.5, z: 7 });
-seat('chair.cafe.1', 'room.cafe', { x: 1.5, z: 6.1 }, 0);
-seat('chair.cafe.2', 'room.cafe', { x: 1.5, z: 7.9 }, PI);
-obj('tv.cafe', 'TV', 'room.cafe', { x: 1.5, z: 10.8 }, 0);
+sofa('sofa.cafe', 'room.cafe', { x: 1.6, z: 6.5 }, HALF_PI);
+obj('table.cafe', 'SMALL_TABLE', 'room.cafe', { x: 4.3, z: 6.5 });
+seat('chair.cafe.1', 'room.cafe', { x: 4.3, z: 5.6 }, 0);
+seat('chair.cafe.2', 'room.cafe', { x: 4.3, z: 7.4 }, PI);
+obj('tv.cafe', 'TV', 'room.cafe', { x: 2.2, z: 10.8 }, 0);
 obj('plant.cafe', 'PLANT', 'room.cafe', { x: 5.4, z: 1.6 });
+
+// --- Finance (ADR-0015): the accountant's desk, a shelf of ledgers and a wall panel.
+addWorkstation('ws.finance', 'room.finance', { x: -1.6, z: 7.5 }, 'NORTH');
+obj('bookshelf.finance', 'BOOKSHELF', 'room.finance', { x: 0.6, z: 4.5 }, -HALF_PI);
+obj('tv.finance', 'TV', 'room.finance', { x: -2.85, z: 5 }, HALF_PI);
+obj('plant.finance', 'PLANT', 'room.finance', { x: -2.5, z: 10.4 });
 
 // --- Reception.
 addWorkstation('ws.reception', 'room.reception', { x: -12, z: -8 }, 'SOUTH', 'RECEPTION_COUNTER');
@@ -136,7 +145,8 @@ obj('door.engineering', 'DOOR', 'room.engineering', { x: -1, z: -1 });
 obj('door.meeting', 'DOOR', 'room.meeting', { x: 11, z: -1 });
 obj('door.board', 'DOOR', 'room.board', { x: -12, z: 1 });
 obj('door.interview', 'DOOR', 'room.interview', { x: -6, z: 1 });
-obj('door.cafe', 'DOOR', 'room.cafe', { x: -1, z: 1 });
+obj('door.finance', 'DOOR', 'room.finance', { x: -1, z: 1 });
+obj('door.cafe', 'DOOR', 'room.cafe', { x: 3.5, z: 1 });
 obj('door.product', 'DOOR', 'room.product', { x: 11, z: 1 });
 obj('elevator', 'ELEVATOR', 'room.corridor', { x: 15.6, z: 0 }, -HALF_PI);
 
@@ -210,9 +220,13 @@ const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = 
   ['wp.interview.desk', 'room.interview', -4.2, 4.2],
   ['wp.door.engineering', 'room.engineering', -1, -1],
   ['wp.engineering', 'room.engineering', -1, -6],
-  ['wp.door.cafe', 'room.cafe', -1, 1],
-  ['wp.cafe', 'room.cafe', 1.5, 3.5],
-  ['wp.cafe.e', 'room.cafe', 4, 7.5],
+  ['wp.hall.ce', 'room.corridor', 3.5, 0],
+  ['wp.door.finance', 'room.finance', -1, 1],
+  ['wp.finance', 'room.finance', -1, 3.5],
+  ['wp.finance.desk', 'room.finance', 0.3, 8.3],
+  ['wp.door.cafe', 'room.cafe', 3.5, 1],
+  ['wp.cafe', 'room.cafe', 3, 3.5],
+  ['wp.cafe.e', 'room.cafe', 3, 8.8],
   ['wp.door.meeting', 'room.meeting', 11, -1],
   ['wp.meeting', 'room.meeting', 11, -3],
   ['wp.meeting.sw', 'room.meeting', 8, -3.5],
@@ -260,10 +274,14 @@ const edges: Array<[string, string]> = [
   ['wp.hall.cw', 'wp.hall.c'],
   ['wp.hall.c', 'wp.door.engineering'],
   ['wp.door.engineering', 'wp.engineering'],
-  ['wp.hall.c', 'wp.door.cafe'],
+  ['wp.hall.c', 'wp.door.finance'],
+  ['wp.door.finance', 'wp.finance'],
+  ['wp.finance', 'wp.finance.desk'],
+  ['wp.hall.c', 'wp.hall.ce'],
+  ['wp.hall.ce', 'wp.door.cafe'],
   ['wp.door.cafe', 'wp.cafe'],
   ['wp.cafe', 'wp.cafe.e'],
-  ['wp.hall.c', 'wp.hall.e'],
+  ['wp.hall.ce', 'wp.hall.e'],
   ['wp.hall.e', 'wp.door.meeting'],
   ['wp.door.meeting', 'wp.meeting'],
   ['wp.meeting', 'wp.meeting.sw'],

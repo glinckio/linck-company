@@ -53,7 +53,7 @@ describe('SimulationEngine — commands', () => {
     const engine = seeded();
     const s = engine.getState();
     expect(s.company?.name).toBe('Forja Digital');
-    expect(Object.keys(s.departments)).toHaveLength(6);
+    expect(Object.keys(s.departments)).toHaveLength(7);
     expect(Object.keys(s.employees)).toHaveLength(14);
     expect(Object.values(s.employees).every((e) => e.status === 'AVAILABLE')).toBe(true);
   });

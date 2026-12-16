@@ -32,6 +32,7 @@ export const ROOM_KINDS = [
   'BOARD',
   'CAFE',
   'PRODUCT_DESIGN',
+  'FINANCE',
   'CORRIDOR',
 ] as const;
 export type RoomKind = (typeof ROOM_KINDS)[number];

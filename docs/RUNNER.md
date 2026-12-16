@@ -52,6 +52,7 @@ Todas as rotas, menos `/health`, pedem `Authorization: Bearer <RUNNER_API_TOKEN>
 | `GET /runs/:id` | uma execução, com status e resultado |
 | `POST /runs/:id/cancel` | cancela (o agente recebe SIGINT, depois SIGTERM/SIGKILL) |
 | `GET /runs/:id/events?after=N` | log em JSON; com `Accept: text/event-stream` vira SSE ao vivo |
+| `GET /ledger?days=30&tzOffset=-180` | gastos (tokens e US$ estimado) das execuções terminadas, por andar, agente, dia e modelo (ADR-0015) |
 
 Corpo de `POST /runs`:
 
@@ -71,6 +72,13 @@ Corpo de `POST /runs`:
 ```
 
 Opcionais: `systemPrompt`, `branch` (precisa começar com `agents/`), `model`.
+
+## Conectar no app (contabilidade)
+
+No app, abra o **Marcos Oliveira** (sala Financeiro) e, em **Gastos dos agentes**, informe o
+endereço do runner (`http://127.0.0.1:8787` no PC) e o `RUNNER_API_TOKEN`. O app precisa estar
+em `RUNNER_ALLOWED_ORIGINS` (padrão `http://localhost:5173`). O US$ mostrado é estimativa a
+preço de API; a assinatura não cobra por token.
 
 ## Travas de segurança
 

@@ -218,6 +218,8 @@ export class RunManager {
         commits,
         pushedBranch,
         deniedTools: outcome.deniedTools,
+        usage: outcome.usage,
+        models: outcome.models,
       };
       if (entry.reason === 'cancel') await this.finish(run, 'CANCELLED', null);
       else if (entry.reason === 'timeout') {

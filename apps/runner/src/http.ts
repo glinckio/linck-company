@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { RunnerConfig } from './config.ts';
+import { buildLedger } from './ledger.ts';
 import type { RunManager } from './manager.ts';
 import type { RunStore } from './store.ts';
 import { FINAL_STATUSES, type StoredEvent } from './types.ts';
@@ -12,6 +13,12 @@ function sameSecret(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function clampInt(raw: string | null, min: number, max: number, fallback: number): number {
+  const n = raw === null || raw.trim() === '' ? Number.NaN : Number(raw);
+  if (!Number.isInteger(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -81,6 +88,12 @@ export function createRunnerServer(
     if (req.method === 'GET' && path === '/runs') {
       const limit = Math.min(Number(url.searchParams.get('limit')) || 50, 200);
       send(res, 200, { runs: store.list().slice(0, limit) });
+      return;
+    }
+    if (req.method === 'GET' && path === '/ledger') {
+      const days = clampInt(url.searchParams.get('days'), 1, 366, 30);
+      const tzOffsetMinutes = clampInt(url.searchParams.get('tzOffset'), -720, 840, 0);
+      send(res, 200, buildLedger(store.list(), { now: new Date(), days, tzOffsetMinutes }));
       return;
     }
     if (req.method === 'POST' && path === '/runs') {

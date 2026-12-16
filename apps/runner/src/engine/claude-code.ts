@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { AgentEvent } from '../types.ts';
+import type { AgentEvent, ModelSpend, TokenUsage } from '../types.ts';
 import { ALWAYS_DISALLOWED } from '../validate.ts';
 import type { AgentEngine, EngineJob, EngineOutcome } from './engine.ts';
 
@@ -60,6 +60,8 @@ interface ResultLine {
   numTurns: number | null;
   sessionId: string | null;
   deniedTools: string[];
+  usage: TokenUsage | null;
+  models: Record<string, ModelSpend>;
 }
 
 export type ParsedLine =
@@ -69,6 +71,61 @@ export type ParsedLine =
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const text = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/**
+ * Token accounting from a `result` line. `modelUsage` (camelCase, per model) covers the whole
+ * tree, subagents included; `usage` (snake_case) only the main loop, so it is the fallback.
+ */
+export function readUsage(msg: Record<string, unknown>): {
+  usage: TokenUsage | null;
+  models: Record<string, ModelSpend>;
+} {
+  const models: Record<string, ModelSpend> = {};
+  const raw = msg.modelUsage;
+  if (typeof raw === 'object' && raw !== null) {
+    for (const [model, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value !== 'object' || value === null) continue;
+      const m = value as Record<string, unknown>;
+      models[model] = {
+        inputTokens: num(m.inputTokens) ?? 0,
+        outputTokens: num(m.outputTokens) ?? 0,
+        cacheReadTokens: num(m.cacheReadInputTokens) ?? 0,
+        cacheCreationTokens: num(m.cacheCreationInputTokens) ?? 0,
+        costUsd: num(m.costUSD) ?? 0,
+      };
+    }
+  }
+  const list = Object.values(models);
+  if (list.length > 0) return { usage: sumUsage(list), models };
+  const u = msg.usage;
+  if (typeof u !== 'object' || u === null) return { usage: null, models };
+  const x = u as Record<string, unknown>;
+  return {
+    usage: {
+      inputTokens: num(x.input_tokens) ?? 0,
+      outputTokens: num(x.output_tokens) ?? 0,
+      cacheReadTokens: num(x.cache_read_input_tokens) ?? 0,
+      cacheCreationTokens: num(x.cache_creation_input_tokens) ?? 0,
+    },
+    models,
+  };
+}
+
+export function sumUsage(items: readonly TokenUsage[]): TokenUsage {
+  const total: TokenUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+  };
+  for (const i of items) {
+    total.inputTokens += i.inputTokens;
+    total.outputTokens += i.outputTokens;
+    total.cacheReadTokens += i.cacheReadTokens;
+    total.cacheCreationTokens += i.cacheCreationTokens;
+  }
+  return total;
+}
 
 /** Maps one `stream-json` line to activity events. Unknown shapes are ignored, never thrown. */
 export function parseStreamLine(line: string): ParsedLine {
@@ -131,6 +188,7 @@ export function parseStreamLine(line: string): ParsedLine {
               : null,
           )
           .filter((n): n is string => n !== null),
+        ...readUsage(msg),
       },
     };
   }
@@ -227,6 +285,8 @@ export class ClaudeCodeEngine implements AgentEngine {
           numTurns: null,
           sessionId: null,
           deniedTools: [],
+          usage: null,
+          models: {},
           error: why,
         });
       });

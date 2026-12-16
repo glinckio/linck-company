@@ -25,6 +25,15 @@ interface SeedEmployee {
   look: EmployeeAppearance;
 }
 
+/** Finance (ADR-0015): the accountant keeps the books of what the AI agents spend. */
+const FINANCE_DEPARTMENT: SeedDepartment = {
+  key: 'finance',
+  name: 'Financeiro',
+  kind: 'FINANCE',
+  color: '#2f9e6e',
+  roomId: 'room.finance',
+};
+
 /** Departments exist from day one, even empty (hiring fills them). */
 const DEPARTMENTS: SeedDepartment[] = [
   { key: 'board', name: 'Diretoria', kind: 'BOARD', color: '#c8553d', roomId: 'room.board' },
@@ -39,6 +48,7 @@ const DEPARTMENTS: SeedDepartment[] = [
   { key: 'product', name: 'Produto', kind: 'PRODUCT', color: '#e9a23b', roomId: 'room.product' },
   { key: 'design', name: 'Design', kind: 'DESIGN', color: '#b45fbf', roomId: 'room.product' },
   { key: 'people', name: 'Pessoas', kind: 'PEOPLE', color: '#7a9e4f', roomId: 'room.reception' },
+  FINANCE_DEPARTMENT,
 ];
 
 /** Demo company staff. All names are invented. */
@@ -198,6 +208,64 @@ const RECRUITER: SeedEmployee = {
   workstationId: 'ws.people',
   look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#7b5434' },
 };
+
+/**
+ * Accountant (ADR-0015): an AI agent who keeps the books of what the agents of both floors
+ * spend. The numbers come from the runner; the simulation never invents work for him.
+ */
+export const ACCOUNTANT_NAME = 'Marcos Oliveira';
+const ACCOUNTANT: SeedEmployee = {
+  name: ACCOUNTANT_NAME,
+  role: 'ACCOUNTANT',
+  seniority: 'SENIOR',
+  dept: 'finance',
+  manager: null,
+  workstationId: 'ws.finance',
+  look: { body: 'BODY_A', skinTone: 1, hairStyle: 'SHORT', hairColor: '#4a3223' },
+};
+
+/**
+ * Seats the accountant (and creates the finance department) when the company has none and
+ * his desk is free. Used on fresh companies and once on older saves. Returns true when he
+ * was added. Idempotent.
+ */
+export function ensureAccountant(engine: SimulationEngine): boolean {
+  const state = engine.getState();
+  const employees = Object.values(state.employees);
+  if (employees.some((e) => e.role === 'ACCOUNTANT' && e.employment === 'STAFF')) return false;
+  if (employees.some((e) => e.workstationId === ACCOUNTANT.workstationId)) return false;
+  let finance = Object.values(state.departments).find((d) => d.kind === 'FINANCE');
+  if (!finance) {
+    const created = engine.dispatch(
+      {
+        type: 'CreateDepartment',
+        name: FINANCE_DEPARTMENT.name,
+        kind: FINANCE_DEPARTMENT.kind,
+        color: FINANCE_DEPARTMENT.color,
+        roomId: FINANCE_DEPARTMENT.roomId,
+      },
+      { correlationId: 'seed' },
+    );
+    if (!created.ok) return false;
+    finance = Object.values(engine.getState().departments).find((d) => d.kind === 'FINANCE');
+    if (!finance) return false;
+  }
+  const result = engine.dispatch(
+    {
+      type: 'CreateEmployee',
+      name: ACCOUNTANT.name,
+      role: ACCOUNTANT.role,
+      seniority: ACCOUNTANT.seniority,
+      departmentId: finance.id,
+      managerId: null,
+      workstationId: ACCOUNTANT.workstationId,
+      appearance: ACCOUNTANT.look,
+      agent: { engine: 'CLAUDE_CODE' },
+    },
+    { correlationId: 'seed' },
+  );
+  return result.ok;
+}
 
 /**
  * AI-agent teams (ADR-0014): one per floor, the full flow of the spec — product owner,
@@ -419,8 +487,8 @@ function hire(run: Run, deptIds: Map<string, string>, e: SeedEmployee, managerId
 }
 
 /**
- * The company the director starts with: departments, the receptionist, HR and the two
- * AI-agent teams — no fictional projects, meetings or agenda. Seeding goes through regular commands, so it
+ * The company the director starts with: departments, the receptionist, HR, the two
+ * AI-agent teams and the accountant — no fictional projects, meetings or agenda. Seeding goes through regular commands, so it
  * exercises exactly the same validation as user actions.
  */
 export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
@@ -429,6 +497,7 @@ export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): v
   hire(run, deptIds, RECEPTIONIST, null);
   hire(run, deptIds, RECRUITER, null);
   ensureAgentTeams(engine);
+  ensureAccountant(engine);
 }
 
 /**

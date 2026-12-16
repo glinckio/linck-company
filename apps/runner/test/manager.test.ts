@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FakeEngine } from '../src/engine/fake.ts';
+import { FAKE_COST_USD, FAKE_USAGE, FakeEngine } from '../src/engine/fake.ts';
 import { GitError, pushWorkBranch, redact } from '../src/git.ts';
 import { RunManager } from '../src/manager.ts';
 import { RunStore } from '../src/store.ts';
@@ -25,6 +25,9 @@ describe('RunManager', () => {
     const done = await manager.settled(run.id);
     expect(done?.status).toBe('SUCCEEDED');
     expect(done?.result).toMatchObject({ commits: 1, pushedBranch: run.branch, summary: 'Feito.' });
+    // What it spent is kept for the accountant.
+    expect(done?.result?.usage).toEqual(FAKE_USAGE);
+    expect(done?.result?.models?.['fake-model']?.costUsd).toBe(FAKE_COST_USD);
     // The remote has the agent's branch with the agent as author; main is untouched.
     expect(sh(['log', '-1', '--format=%an <%ae>', run.branch], gh.bare)).toBe(
       'Natália Freitas (IA) <agents+emp_7@empresa-virtual.local>',

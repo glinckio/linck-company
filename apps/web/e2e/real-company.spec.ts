@@ -43,8 +43,9 @@ test('starts with the receptionist, HR, the agent teams and real time', async ({
     'Danielly Laise',
     'Luana Lima',
   ]);
-  // Two AI-agent teams (ADR-0014): six per floor.
-  expect(people.filter((e) => e.agent?.engine === 'CLAUDE_CODE')).toHaveLength(12);
+  // Two AI-agent teams (ADR-0014), six per floor, plus the accountant (ADR-0015).
+  expect(people.filter((e) => e.agent?.engine === 'CLAUDE_CODE')).toHaveLength(13);
+  expect(people.find((e) => e.role === 'ACCOUNTANT')?.name).toBe('Marcos Oliveira');
   expect(state.clock.speed).toBeCloseTo(1 / 60);
   // Real time only: no speed buttons, no reset, no "new event" in the top bar.
   await expect(page.getByTestId('speed-real')).toHaveCount(0);
@@ -136,8 +137,8 @@ test('agent teams show as AI and projects take a GitHub repository', async ({ pa
   await page.getByTestId('tab-team').click();
   const list = page.getByTestId('employee-list');
   await expect(list).toBeVisible();
-  // Floor 1 shows its own team only: six agents marked "IA".
-  await expect(list.getByTestId('agent-badge')).toHaveCount(6);
+  // Floor 1 shows its own team (six agents) and the accountant, all marked "IA".
+  await expect(list.getByTestId('agent-badge')).toHaveCount(7);
   await list.getByRole('button', { name: /Natália Freitas/ }).click();
   await expect(page.getByTestId('inspector-agent')).toContainText('Claude Code');
 
@@ -151,4 +152,104 @@ test('agent teams show as AI and projects take a GitHub repository', async ({ pa
   await page.getByTestId('project-repository').fill('acme/loja');
   await page.getByTestId('project-submit').click();
   await expect(page.getByTestId('project-repo')).toHaveText('acme/loja');
+});
+
+test('the accountant reads what the agents spent from the runner', async ({ page }) => {
+  // A stand-in runner: the real one never runs in E2E.
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const seen: string[] = [];
+  const line = (runs: number, tokens: number, costUsd: number) => ({
+    runs,
+    runsWithoutUsage: 0,
+    inputTokens: tokens,
+    outputTokens: tokens / 2,
+    cacheReadTokens: tokens * 4,
+    cacheCreationTokens: 0,
+    costUsd,
+  });
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    seen.push(req.url());
+    if (req.url().endsWith('/health')) {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    const days = Number(new URL(req.url()).searchParams.get('days'));
+    return route.fulfill({
+      json: {
+        since: '2026-11-16T00:00:00Z',
+        until: '2026-12-16T00:00:00Z',
+        estimate: true,
+        currency: 'USD',
+        totals: line(3, 30000, days === 7 ? 1 : 2.5),
+        byFloor: [
+          { floorId: 'floor.1', ...line(2, 20000, 1.5) },
+          { floorId: 'floor.2', ...line(1, 10000, 1) },
+        ],
+        byAgent: [
+          {
+            employeeId: 'x',
+            agentName: 'Natália Freitas',
+            role: 'FULLSTACK_DEVELOPER',
+            floorId: 'floor.1',
+            ...line(2, 20000, 1.5),
+          },
+          {
+            employeeId: 'y',
+            agentName: 'Letícia Nunes',
+            role: 'FULLSTACK_DEVELOPER',
+            floorId: 'floor.2',
+            ...line(1, 10000, 1),
+          },
+        ],
+        byDay: [
+          { day: '2026-12-15', ...line(1, 10000, 1) },
+          { day: '2026-12-16', ...line(2, 20000, 1.5) },
+        ],
+        byModel: [{ model: 'claude-opus-5-5', ...line(3, 30000, 2.5) }],
+      },
+    });
+  });
+
+  await page.getByTestId('tab-team').click();
+  await page
+    .getByTestId('employee-list')
+    .getByRole('button', { name: /Marcos Oliveira/ })
+    .click();
+  await expect(page.getByTestId('inspector-agent')).toContainText('livros');
+  const books = page.getByTestId('books');
+  await expect(books.getByTestId('books-connect')).toBeVisible();
+
+  await books.getByTestId('books-token').fill('x'.repeat(40));
+  await books.getByTestId('books-connect-submit').click();
+  await expect(books.getByTestId('books-error')).toHaveText('Token do runner recusado.');
+
+  await books.getByTestId('books-token').fill(TOKEN);
+  await books.getByTestId('books-connect-submit').click();
+  await expect(books.getByTestId('books-runs')).toHaveText('3');
+  await expect(books.getByTestId('books-cost')).toContainText('2,50');
+  await expect(books.getByTestId('books-floor-floor.1')).toContainText('1,50');
+  await expect(books.getByTestId('books-floor-floor.2')).toContainText('1,00');
+  await expect(books.getByTestId('books-agents')).toContainText('Letícia Nunes');
+  await expect(books.getByTestId('books-days').locator('span')).toHaveCount(2);
+  // The token travels in a header only.
+  expect(seen.some((u) => u.includes(TOKEN))).toBe(false);
+
+  await books.getByTestId('books-period-7').click();
+  await expect(books.getByTestId('books-cost')).toContainText('1,00');
+  expect(seen.at(-1)).toContain('days=7');
+
+  // The connection is remembered (floor-1 vault) and the books reload after a reload.
+  await page.reload();
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await expect(page.getByTestId('books-runs')).toHaveText('3');
+  await page.getByTestId('books-disconnect').click();
+  await expect(page.getByTestId('books-connect')).toBeVisible();
+  // The browser logs the deliberate wrong-token 401; nothing else may fail.
+  const errors = consoleErrors.get(page) ?? [];
+  const rest = errors.filter((e) => !e.includes('status of 401'));
+  errors.splice(0, errors.length, ...rest);
 });

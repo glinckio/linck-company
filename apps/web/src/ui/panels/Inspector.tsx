@@ -4,6 +4,7 @@ import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
+import { AccountantBooks } from './AccountantBooks.tsx';
 import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
 import { MeetingActions } from './MeetingActions.tsx';
 import { ProjectsPanel } from './ProjectsPanel.tsx';
@@ -35,6 +36,7 @@ export function Inspector() {
     const following = followId === e.id;
     const visitor = e.employment === 'CANDIDATE';
     title = visitor ? 'Candidato(a) em visita' : 'Funcionário';
+    wide = e.role === 'ACCOUNTANT' && !visitor;
     const initials = e.name
       .split(' ')
       .map((w) => w[0])
@@ -94,13 +96,15 @@ export function Inspector() {
           >
             <span className="font-semibold text-accent-2">Agente de IA · Claude Code</span>
             <span className="block text-ink-soft">
-              Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora
-              disso, fica na mesa aguardando.
+              {e.role === 'ACCOUNTANT'
+                ? 'Cuida dos livros: lê no runner quanto os agentes dos dois andares gastaram.'
+                : 'Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora disso, fica na mesa aguardando.'}
             </span>
           </p>
         )}
         {!visitor && <EmployeeDetails employee={e} />}
         {!visitor && e.role === 'RECRUITER' && <RecruiterHiring recruiterId={e.id} />}
+        {!visitor && e.role === 'ACCOUNTANT' && <AccountantBooks />}
         <details data-testid="inspector-more" className="mt-3 text-xs">
           <summary className="cursor-pointer text-ink-soft">Mais detalhes</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -125,7 +129,7 @@ export function Inspector() {
       .filter((o) => o.roomId === room.id)
       .flatMap((o) => o.slots);
     title = 'Sala';
-    wide = room.kind === 'DEVELOPMENT';
+    wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE';
     body = (
       <>
         <h3 className="text-base font-bold">{room.name}</h3>
@@ -150,6 +154,7 @@ export function Inspector() {
         </div>
         <RoomSchedule roomId={room.id} />
         {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
+        {room.kind === 'FINANCE' && <AccountantBooks />}
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );

@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0014).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0015).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -33,7 +33,10 @@ abre a vaga no inspetor dela. Lateral = ícones Equipe e Meu dia; Projetos ficam
 Agentes reais (ADR-0014, diretor mandou em 2026-12-16): duas equipes de 6 (PO, Arquiteto, TL, Dev, QA,
 Revisor), uma por andar, marcadas `Employee.agent`; projeto tem `repository`. Motor = `claude -p` pela
 assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapas 1 e 2 feitas (runner em `apps/runner`, ver
-`docs/RUNNER.md`); próximo: etapa 3 (fluxo PO→…→PR). Agente não recebe nem avança tarefa simulada. Google: diretor ainda libera a conta de teste no OAuth.
+`docs/RUNNER.md`); próximo: etapa 3 (fluxo PO→…→PR). Agente não recebe nem avança tarefa simulada.
+Contabilidade (ADR-0015): Marcos Oliveira (IA) na sala Financeiro (`ws.finance`, 1º andar, tirada da Copa)
+lê o `/ledger` do runner — tokens e US$ estimado dos dois andares; conexão do runner no cofre do 1º andar.
+Google: diretor ainda libera a conta de teste no OAuth.
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
 
@@ -61,7 +64,7 @@ pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver
 docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (agentes etapa 2, 2026-12-16): `pnpm check` 233 testes OK (44 do runner); build OK; imagem Docker do runner buildada e testada com motor fake (execução SUCCEEDED, push em `agents/*`). E2E não re-rodado (web não mudou; etapa 1: 35/35). Claude real no runner ainda não testado. FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (contabilidade ADR-0015, 2026-12-16): `pnpm check` 244 testes OK (49 do runner); E2E 36/36 OK; build OK. Runner com Claude real ainda não testado. FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote

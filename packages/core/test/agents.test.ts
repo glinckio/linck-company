@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_TEAMS, ensureAgentTeams, seedCompany } from '../src/application/seed.ts';
+import {
+  ACCOUNTANT_NAME,
+  AGENT_TEAMS,
+  ensureAccountant,
+  ensureAgentTeams,
+  seedCompany,
+} from '../src/application/seed.ts';
 import { isValidRepository } from '../src/domain/work/work.ts';
 import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
 import { floorOfRoom } from '../src/domain/world/layout.ts';
@@ -15,8 +21,9 @@ function realCompany(seed = 'agents') {
   return engine;
 }
 
+/** Members of the two dev teams (the accountant is an agent too, but not on a team). */
 const agents = (engine: SimulationEngine) =>
-  Object.values(engine.getState().employees).filter((e) => e.agent);
+  Object.values(engine.getState().employees).filter((e) => e.agent && e.role !== 'ACCOUNTANT');
 
 function createProject(engine: SimulationEngine, floorId: 'floor.1' | 'floor.2' = 'floor.1') {
   const r = engine.dispatch({
@@ -191,5 +198,63 @@ describe('project repository', () => {
     expect(migrated.value.schemaVersion).toBe(8);
     expect(Object.values(migrated.value.employees).every((e) => e.agent === null)).toBe(true);
     expect(Object.values(migrated.value.projects).every((p) => p.repository === null)).toBe(true);
+  });
+});
+
+describe('accountant (ADR-0015)', () => {
+  const accountant = (engine: SimulationEngine) =>
+    Object.values(engine.getState().employees).find((e) => e.role === 'ACCOUNTANT');
+
+  it('sits in the finance room on floor 1, as an AI agent of the finance department', () => {
+    const engine = realCompany();
+    const marcos = accountant(engine);
+    expect(marcos?.name).toBe(ACCOUNTANT_NAME);
+    expect(marcos?.agent).toEqual({ engine: 'CLAUDE_CODE' });
+    expect(marcos?.workstationId).toBe('ws.finance');
+    const dept = engine.getState().departments[marcos?.departmentId ?? ''];
+    expect(dept).toMatchObject({ kind: 'FINANCE', name: 'Financeiro', roomId: 'room.finance' });
+    expect(floorOfRoom(INITIAL_LAYOUT, 'room.finance')).toBe('floor.1');
+  });
+
+  it('gets no simulated work', () => {
+    const engine = realCompany();
+    createProject(engine);
+    engine.step(3 * 24 * 60);
+    const marcos = accountant(engine);
+    expect(marcos?.currentTaskId).toBeNull();
+    const tasks = Object.values(engine.getState().tasks);
+    expect(tasks.some((t) => t.assigneeId === marcos?.id)).toBe(false);
+  });
+
+  it('ensureAccountant adds him (and the finance department) to an older company once', () => {
+    const engine = realCompany();
+    expect(ensureAccountant(engine)).toBe(false);
+    // An older save: no finance department, no accountant.
+    const old = new SimulationEngine({
+      layout: INITIAL_LAYOUT,
+      seed: 'old',
+      wallClock: FIXED_WALL,
+    });
+    seedCompany(old);
+    const marcos = accountant(old);
+    old.dispatch({ type: 'DismissEmployee', employeeId: marcos?.id ?? '' });
+    old.step(120);
+    const snap = old.snapshot();
+    for (const [id, d] of Object.entries(snap.state.departments)) {
+      if (d.kind === 'FINANCE') delete snap.state.departments[id];
+    }
+    const restored = SimulationEngine.fromSnapshot(snap, {
+      layout: INITIAL_LAYOUT,
+      wallClock: FIXED_WALL,
+    });
+    if (!restored.ok) throw new Error('restore failed');
+    const older = restored.value;
+    expect(accountant(older)).toBeUndefined();
+    expect(ensureAccountant(older)).toBe(true);
+    expect(accountant(older)?.workstationId).toBe('ws.finance');
+    expect(
+      Object.values(older.getState().departments).filter((d) => d.kind === 'FINANCE'),
+    ).toHaveLength(1);
+    expect(ensureAccountant(older)).toBe(false);
   });
 });

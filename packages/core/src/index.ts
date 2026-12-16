@@ -3,8 +3,10 @@
 export type { Command, CommandError, CommandType } from './application/commands/commands.ts';
 export * from './application/queries/queries.ts';
 export {
+  ACCOUNTANT_NAME,
   AGENT_TEAMS,
   type AgentSeat,
+  ensureAccountant,
   ensureAgentTeams,
   ensureRecruiter,
   RECRUITER_NAME,

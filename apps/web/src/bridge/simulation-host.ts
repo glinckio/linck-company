@@ -3,6 +3,7 @@ import {
   type CommandError,
   type CoreEvent,
   DEFAULT_START_DATE,
+  ensureAccountant,
   ensureAgentTeams,
   ensureRecruiter,
   INITIAL_LAYOUT,
@@ -50,6 +51,8 @@ const MAX_CATCH_UP = 7 * 24 * 60;
 const HR_FLAG_KEY = 'empresa-virtual/seeded/recruiter';
 /** Set once the real company has had its two AI-agent teams seated (ADR-0014). */
 const AGENTS_FLAG_KEY = 'empresa-virtual/seeded/agent-teams';
+/** Set once the real company has had its accountant added (ADR-0015). */
+const ACCOUNTANT_FLAG_KEY = 'empresa-virtual/seeded/accountant';
 
 export class SimulationHost {
   readonly engine: SimulationEngine;
@@ -92,6 +95,11 @@ export class SimulationHost {
         ensureAgentTeams(this.engine);
         storage.setItem(AGENTS_FLAG_KEY, '1');
       }
+      // Saves from before the finance room get the accountant once (ADR-0015).
+      if (this.mode === 'real' && storage && !storage.getItem(ACCOUNTANT_FLAG_KEY)) {
+        ensureAccountant(this.engine);
+        storage.setItem(ACCOUNTANT_FLAG_KEY, '1');
+      }
     } else {
       const startDate =
         this.mode === 'demo' ? (options.startDate ?? DEFAULT_START_DATE) : wallIso(new Date()); // the real company starts now
@@ -107,6 +115,7 @@ export class SimulationHost {
         seedCompany(this.engine);
         storage?.setItem(HR_FLAG_KEY, '1');
         storage?.setItem(AGENTS_FLAG_KEY, '1');
+        storage?.setItem(ACCOUNTANT_FLAG_KEY, '1');
         this.engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
       }
       this.restored = false;
