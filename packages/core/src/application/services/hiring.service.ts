@@ -281,6 +281,7 @@ function createVisitor(ctx: EngineContext, c: Candidate, departmentId: string): 
     currentTaskId: null,
     meetingId: null,
     departing: false,
+    agent: null,
   };
   ctx.state.employees[id] = visitor;
   return id;

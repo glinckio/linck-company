@@ -4,6 +4,7 @@ import {
   type Discipline,
   disciplineOf,
   isOpenTask,
+  isValidRepository,
   PRIORITY_WEIGHT,
   type Task,
   type TaskStatus,
@@ -65,6 +66,24 @@ export function assignTaskTo(
   if (task.status === 'IN_PROGRESS') transitionTask(ctx, task, 'TODO', 'responsável alterado');
 }
 
+/** Links (or unlinks) the GitHub repository the agents work on. */
+export function setProjectRepository(
+  ctx: EngineContext,
+  cmd: Extract<Command, { type: 'SetProjectRepository' }>,
+): Handled {
+  const project = ctx.state.projects[cmd.projectId];
+  if (!project) return err({ code: 'UNKNOWN_PROJECT', projectId: cmd.projectId });
+  const repository = cmd.repository?.trim() || null;
+  if (repository !== null && !isValidRepository(repository)) {
+    return err({ code: 'INVALID_FIELD', field: 'repository' });
+  }
+  if (project.repository === repository) return ok(undefined);
+  const from = project.repository;
+  project.repository = repository;
+  ctx.emit('ProjectRepositoryChanged', project.id, { from, to: repository });
+  return ok(undefined);
+}
+
 export function createProject(
   ctx: EngineContext,
   cmd: Extract<Command, { type: 'CreateProject' }>,
@@ -79,6 +98,10 @@ export function createProject(
   }
   if (cmd.budget != null && !(cmd.budget >= 0))
     return err({ code: 'INVALID_FIELD', field: 'budget' });
+  const repository = cmd.repository?.trim() || null;
+  if (repository !== null && !isValidRepository(repository)) {
+    return err({ code: 'INVALID_FIELD', field: 'repository' });
+  }
   const floorId = cmd.floorId ?? 'floor.1';
   if (!isFloorId(floorId) || !ctx.layout.layout.floors.some((f) => f.id === floorId)) {
     return err({ code: 'INVALID_FIELD', field: 'floorId' });
@@ -95,6 +118,7 @@ export function createProject(
     createdAtMinute: ctx.state.clock.minute,
     deadlineMinute: cmd.deadlineMinute ?? null,
     budget: cmd.budget ?? null,
+    repository,
   };
   ctx.emit('ProjectCreated', id, {
     name: cmd.name.trim(),

@@ -26,6 +26,14 @@ export interface Project {
   deadlineMinute: number | null;
   /** Budget in BRL, informative only. */
   budget: number | null;
+  /** GitHub repository the agents work on (`owner/name`), if any. */
+  repository: string | null;
+}
+
+const REPOSITORY = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+/** `owner/name` as GitHub accepts it (no URL, no `.git`). */
+export function isValidRepository(value: string): boolean {
+  return REPOSITORY.test(value) && !value.endsWith('.git') && !value.split('/')[1]?.startsWith('.');
 }
 
 export const TASK_STATUSES = [
@@ -119,6 +127,7 @@ const ROLE_DISCIPLINE: { readonly [R in Role]: Discipline | null } = {
   MOBILE_DEVELOPER: 'ENGINEERING',
   DEVOPS_ENGINEER: 'ENGINEERING',
   SECURITY_ENGINEER: 'ENGINEERING',
+  CODE_REVIEWER: 'ENGINEERING',
   QA_ENGINEER: 'QUALITY',
   TEST_AUTOMATION_ENGINEER: 'QUALITY',
   PRODUCT_MANAGER: 'PRODUCT',

@@ -17,6 +17,7 @@ export const ROLES = [
   'QA_ENGINEER',
   'TEST_AUTOMATION_ENGINEER',
   'SECURITY_ENGINEER',
+  'CODE_REVIEWER',
   'PRODUCT_DESIGNER',
   'UX_DESIGNER',
   'UI_DESIGNER',
@@ -81,6 +82,17 @@ export interface Movement {
   reason: string;
 }
 
+/**
+ * Engine behind an AI-agent employee. The avatar only shows the agent's state; the work
+ * itself runs outside the simulation (ADR-0014). Agents are started per task, never idle.
+ */
+export const AGENT_ENGINES = ['CLAUDE_CODE'] as const;
+export type AgentEngine = (typeof AGENT_ENGINES)[number];
+
+export interface AgentLink {
+  engine: AgentEngine;
+}
+
 /** STAFF = works here. CANDIDATE = visitor coming for an interview (Phase 4). */
 export const EMPLOYMENTS = ['STAFF', 'CANDIDATE'] as const;
 export type Employment = (typeof EMPLOYMENTS)[number];
@@ -114,6 +126,13 @@ export interface Employee {
   meetingId: string | null;
   /** Leaving the company/building for good; removed once outside. */
   departing: boolean;
+  /** Set when the employee is the face of a real AI agent (ADR-0014). */
+  agent: AgentLink | null;
+}
+
+/** AI agents do real work only; the simulation never hands them or progresses tasks. */
+export function isAgent(e: { agent: AgentLink | null }): boolean {
+  return e.agent !== null;
 }
 
 /** Outside the building (before arriving, after leaving, lunch out). Not rendered. */

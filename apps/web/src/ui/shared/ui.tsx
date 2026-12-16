@@ -11,6 +11,7 @@ const FIELD_LABEL: Record<string, string> = {
   durationMinutes: 'duração',
   location: 'local (até 80 letras)',
   roomId: 'sala (escolha uma sala para chamar participantes)',
+  repository: 'repositório (use dono/nome do GitHub)',
 };
 
 export function SectionTitle({ children, extra }: { children: ReactNode; extra?: ReactNode }) {

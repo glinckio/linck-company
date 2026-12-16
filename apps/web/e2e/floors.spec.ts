@@ -69,7 +69,9 @@ test('switches floors with the top bar and the F key, one floor at a time', asyn
 
   await page.getByTestId('floor-floor.2').click();
   await expect(page.getByTestId('floor-floor.2')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('team-empty')).toBeVisible();
+  // Floor 2 has only its own agent team (ADR-0014); floor 1 people never show here.
+  await expect(page.getByTestId('employee-list')).toContainText('Juliana Teixeira');
+  await expect(page.getByTestId('employee-list')).not.toContainText('Danielly Laise');
   await expect
     .poll(async () => {
       const ids = await sceneIds(page);

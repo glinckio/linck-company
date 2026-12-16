@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { AGENT_TEAMS, ensureAgentTeams, seedCompany } from '../src/application/seed.ts';
+import { isValidRepository } from '../src/domain/work/work.ts';
+import { INITIAL_LAYOUT } from '../src/domain/world/initial-layout.ts';
+import { floorOfRoom } from '../src/domain/world/layout.ts';
+import { migrateState } from '../src/simulation/engine/migrations.ts';
+import { SimulationEngine } from '../src/simulation/engine/simulation-engine.ts';
+
+// Tuesday 2026-12-15, noon.
+const FIXED_WALL = () => Date.UTC(2026, 11, 15, 12, 0, 0);
+
+function realCompany(seed = 'agents') {
+  const engine = new SimulationEngine({ layout: INITIAL_LAYOUT, seed, wallClock: FIXED_WALL });
+  seedCompany(engine);
+  return engine;
+}
+
+const agents = (engine: SimulationEngine) =>
+  Object.values(engine.getState().employees).filter((e) => e.agent);
+
+function createProject(engine: SimulationEngine, floorId: 'floor.1' | 'floor.2' = 'floor.1') {
+  const r = engine.dispatch({
+    type: 'CreateProject',
+    name: 'Loja virtual',
+    client: 'Cliente X',
+    kind: 'FREELANCE',
+    floorId,
+    repository: 'acme/loja',
+  });
+  expect(r.ok).toBe(true);
+  return Object.values(engine.getState().projects)[0]?.id ?? '';
+}
+
+describe('AI-agent teams (ADR-0014)', () => {
+  it('seats a full team on each floor, run by Claude Code', () => {
+    const engine = realCompany();
+    const all = agents(engine);
+    expect(all).toHaveLength(12);
+    expect(all.every((e) => e.agent?.engine === 'CLAUDE_CODE')).toBe(true);
+    const floorOf = (deskId: string | null) =>
+      floorOfRoom(
+        INITIAL_LAYOUT,
+        INITIAL_LAYOUT.workstations.find((w) => w.id === deskId)?.roomId ?? null,
+      );
+    for (const [floor, team] of Object.entries(AGENT_TEAMS)) {
+      const members = all.filter((e) => team.some((s) => s.name === e.name));
+      expect(members.map((e) => e.role).sort()).toEqual(
+        [
+          'CODE_REVIEWER',
+          'FULLSTACK_DEVELOPER',
+          'PRODUCT_OWNER',
+          'QA_ENGINEER',
+          'SOFTWARE_ARCHITECT',
+          'TECH_LEAD',
+        ].sort(),
+      );
+      for (const m of members) expect(floorOf(m.workstationId)).toBe(floor);
+    }
+    // Managers stay inside the floor's own team.
+    const igor = all.find((e) => e.name === 'Igor Batista');
+    const fernanda = all.find((e) => e.name === 'Fernanda Rocha');
+    expect(igor?.managerId).toBe(fernanda?.id);
+  });
+
+  it('never gets or progresses simulated work, even with a project open', () => {
+    const engine = realCompany();
+    createProject(engine);
+    createProject(engine, 'floor.2');
+    engine.step(2 * 24 * 60);
+    const s = engine.getState();
+    expect(Object.keys(s.tasks)).toHaveLength(0);
+    expect(agents(engine).every((e) => e.currentTaskId === null)).toBe(true);
+  });
+
+  it('does not progress a task the director assigns by hand', () => {
+    const engine = realCompany();
+    const projectId = createProject(engine);
+    const dev = agents(engine).find((e) => e.name === 'Natália Freitas');
+    const r = engine.dispatch({
+      type: 'CreateTask',
+      projectId,
+      title: 'Página de checkout',
+      priority: 'MEDIUM',
+      assigneeId: dev?.id ?? null,
+      discipline: 'ENGINEERING',
+      effortMinutes: 30,
+    });
+    expect(r.ok).toBe(true);
+    engine.step(24 * 60);
+    const task = Object.values(engine.getState().tasks)[0];
+    expect(task?.progressMinutes).toBe(0);
+    expect(task?.status).toBe('TODO');
+  });
+
+  it('ensureAgentTeams is idempotent and fills an older company', () => {
+    const engine = realCompany();
+    expect(ensureAgentTeams(engine)).toBe(0);
+    // An older save: dismiss two agents, then ensure brings them back.
+    for (const name of ['Renata Dias', 'Vinícius Ramos']) {
+      const e = agents(engine).find((a) => a.name === name);
+      const r = engine.dispatch({ type: 'DismissEmployee', employeeId: e?.id ?? '' });
+      expect(r.ok).toBe(true);
+    }
+    engine.step(120);
+    expect(ensureAgentTeams(engine)).toBe(2);
+    expect(agents(engine)).toHaveLength(12);
+    expect(ensureAgentTeams(engine)).toBe(0);
+  });
+
+  it('skips a seat whose desk someone else already uses', () => {
+    const engine = new SimulationEngine({
+      layout: INITIAL_LAYOUT,
+      seed: 'taken',
+      wallClock: FIXED_WALL,
+    });
+    engine.dispatch({ type: 'CreateCompany', name: 'X', directorName: 'D' });
+    engine.dispatch({
+      type: 'CreateDepartment',
+      name: 'Engenharia',
+      kind: 'ENGINEERING',
+      color: '#3d7dca',
+      roomId: 'room.engineering',
+    });
+    const dept = Object.keys(engine.getState().departments)[0] ?? '';
+    engine.dispatch({
+      type: 'CreateEmployee',
+      name: 'Humano',
+      role: 'BACKEND_DEVELOPER',
+      seniority: 'MID',
+      departmentId: dept,
+      managerId: null,
+      workstationId: 'ws.eng.1',
+    });
+    // No product/QA departments here: 4 engineering seats per floor, minus ws.eng.1.
+    expect(ensureAgentTeams(engine)).toBe(7);
+    expect(agents(engine).some((e) => e.workstationId === 'ws.eng.1')).toBe(false);
+  });
+});
+
+describe('project repository', () => {
+  it('validates owner/name', () => {
+    for (const ok of ['acme/loja', 'glinckio/linck-company', 'a-b/c.d_e']) {
+      expect(isValidRepository(ok)).toBe(true);
+    }
+    for (const bad of [
+      'loja',
+      'https://github.com/acme/loja',
+      'acme/loja.git',
+      '-acme/loja',
+      'acme/.env',
+      'acme/loja/x',
+    ]) {
+      expect(isValidRepository(bad)).toBe(false);
+    }
+  });
+
+  it('is set on creation and changed with SetProjectRepository', () => {
+    const engine = realCompany();
+    const id = createProject(engine);
+    expect(engine.getState().projects[id]?.repository).toBe('acme/loja');
+    const events: unknown[] = [];
+    engine.subscribe('ProjectRepositoryChanged', (e) => events.push(e.payload));
+    expect(
+      engine.dispatch({ type: 'SetProjectRepository', projectId: id, repository: 'acme/loja-v2' })
+        .ok,
+    ).toBe(true);
+    expect(events).toEqual([{ from: 'acme/loja', to: 'acme/loja-v2' }]);
+    const bad = engine.dispatch({
+      type: 'SetProjectRepository',
+      projectId: id,
+      repository: 'not a repo',
+    });
+    expect(bad).toMatchObject({ ok: false, error: { code: 'INVALID_FIELD', field: 'repository' } });
+    expect(engine.getState().projects[id]?.repository).toBe('acme/loja-v2');
+    expect(
+      engine.dispatch({ type: 'SetProjectRepository', projectId: id, repository: null }).ok,
+    ).toBe(true);
+    expect(engine.getState().projects[id]?.repository).toBeNull();
+  });
+
+  it('migrates v7: no agents and no repositories yet', () => {
+    const engine = realCompany();
+    createProject(engine);
+    const s = JSON.parse(JSON.stringify(engine.getState()));
+    s.schemaVersion = 7;
+    for (const e of Object.values(s.employees) as Record<string, unknown>[]) delete e.agent;
+    for (const p of Object.values(s.projects) as Record<string, unknown>[]) delete p.repository;
+    const migrated = migrateState(s);
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(8);
+    expect(Object.values(migrated.value.employees).every((e) => e.agent === null)).toBe(true);
+    expect(Object.values(migrated.value.projects).every((p) => p.repository === null)).toBe(true);
+  });
+});

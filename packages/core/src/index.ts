@@ -3,6 +3,9 @@
 export type { Command, CommandError, CommandType } from './application/commands/commands.ts';
 export * from './application/queries/queries.ts';
 export {
+  AGENT_TEAMS,
+  type AgentSeat,
+  ensureAgentTeams,
   ensureRecruiter,
   RECRUITER_NAME,
   type SeedOptions,

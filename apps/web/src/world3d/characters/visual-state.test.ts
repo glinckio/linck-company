@@ -28,6 +28,7 @@ function employee(patch: Partial<Employee>): DeepReadonly<Employee> {
     currentTaskId: null,
     meetingId: null,
     departing: false,
+    agent: null,
     ...patch,
   };
 }

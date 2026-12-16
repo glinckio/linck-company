@@ -115,7 +115,7 @@ describe('HR runs hiring on her own', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
-      expect(migrated.value.schemaVersion).toBe(7);
+      expect(migrated.value.schemaVersion).toBe(8);
       expect(Object.values(migrated.value.positions).every((p) => p.recruiterId === null)).toBe(
         true,
       );

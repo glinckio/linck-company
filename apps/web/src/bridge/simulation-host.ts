@@ -3,6 +3,7 @@ import {
   type CommandError,
   type CoreEvent,
   DEFAULT_START_DATE,
+  ensureAgentTeams,
   ensureRecruiter,
   INITIAL_LAYOUT,
   REALTIME_SPEED,
@@ -47,6 +48,8 @@ const MAX_CATCH_UP = 7 * 24 * 60;
  */
 /** Set once the real company has had its HR employee added (see ensureRecruiter). */
 const HR_FLAG_KEY = 'empresa-virtual/seeded/recruiter';
+/** Set once the real company has had its two AI-agent teams seated (ADR-0014). */
+const AGENTS_FLAG_KEY = 'empresa-virtual/seeded/agent-teams';
 
 export class SimulationHost {
   readonly engine: SimulationEngine;
@@ -84,6 +87,11 @@ export class SimulationHost {
         ensureRecruiter(this.engine);
         storage.setItem(HR_FLAG_KEY, '1');
       }
+      // Saves from before the agent teams get them once (later dismissals are respected).
+      if (this.mode === 'real' && storage && !storage.getItem(AGENTS_FLAG_KEY)) {
+        ensureAgentTeams(this.engine);
+        storage.setItem(AGENTS_FLAG_KEY, '1');
+      }
     } else {
       const startDate =
         this.mode === 'demo' ? (options.startDate ?? DEFAULT_START_DATE) : wallIso(new Date()); // the real company starts now
@@ -98,6 +106,7 @@ export class SimulationHost {
       } else {
         seedCompany(this.engine);
         storage?.setItem(HR_FLAG_KEY, '1');
+        storage?.setItem(AGENTS_FLAG_KEY, '1');
         this.engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
       }
       this.restored = false;

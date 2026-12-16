@@ -62,6 +62,15 @@ export function EmployeeList() {
                         title={STATUS_LABEL[e.status]}
                       />
                       <span className="truncate">{e.name}</span>
+                      {e.agent && (
+                        <span
+                          data-testid="agent-badge"
+                          title="Agente de IA (Claude Code)"
+                          className={`shrink-0 rounded px-1 text-[9px] font-bold ${active ? 'bg-night/20 text-night' : 'bg-accent-2/20 text-accent-2'}`}
+                        >
+                          IA
+                        </span>
+                      )}
                       <span
                         className={`ml-auto truncate text-[10px] ${active ? 'text-night/70' : 'text-ink-soft'}`}
                       >

@@ -72,6 +72,10 @@ export type ProjectCreated = DomainEvent<
   'ProjectCreated',
   { name: string; client: string | null; kind: ProjectKind }
 >;
+export type ProjectRepositoryChanged = DomainEvent<
+  'ProjectRepositoryChanged',
+  { from: string | null; to: string | null }
+>;
 export type TaskCreated = DomainEvent<
   'TaskCreated',
   { title: string; projectId: string; priority: TaskPriority; assigneeId: string | null }
@@ -208,6 +212,7 @@ export type CoreEvent =
   | SimulationSpeedChanged
   | SimulationHourChanged
   | ProjectCreated
+  | ProjectRepositoryChanged
   | TaskCreated
   | TaskAssigned
   | TaskStatusChanged
@@ -254,6 +259,7 @@ export const EVENT_SCHEMA_VERSIONS: { readonly [K in CoreEventType]: number } = 
   SimulationSpeedChanged: 1,
   SimulationHourChanged: 1,
   ProjectCreated: 1,
+  ProjectRepositoryChanged: 1,
   TaskCreated: 1,
   TaskAssigned: 1,
   TaskStatusChanged: 1,

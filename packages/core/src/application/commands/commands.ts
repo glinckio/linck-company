@@ -5,7 +5,12 @@ import type {
   ExternalAgendaSource,
 } from '../../domain/director/director.ts';
 import type { EmployeeAppearance } from '../../domain/employees/appearance.ts';
-import type { EmployeeStatus, Role, Seniority } from '../../domain/employees/employee.ts';
+import type {
+  AgentLink,
+  EmployeeStatus,
+  Role,
+  Seniority,
+} from '../../domain/employees/employee.ts';
 import type { MeetingKind } from '../../domain/meetings/meeting.ts';
 import type { Discipline, ProjectKind, TaskPriority, TaskStatus } from '../../domain/work/work.ts';
 import type { FloorId } from '../../domain/world/layout.ts';
@@ -32,6 +37,8 @@ export type Command =
       /** Omitted → deterministic random appearance. */
       appearance?: EmployeeAppearance;
       skills?: string[];
+      /** Makes the employee the face of a real AI agent (ADR-0014). */
+      agent?: AgentLink;
     }
   | { type: 'ChangeEmployeeStatus'; employeeId: string; to: EmployeeStatus; reason: string }
   | {
@@ -54,7 +61,10 @@ export type Command =
       description?: string;
       deadlineMinute?: number | null;
       budget?: number | null;
+      /** GitHub `owner/name` the agents work on. */
+      repository?: string | null;
     }
+  | { type: 'SetProjectRepository'; projectId: string; repository: string | null }
   | {
       type: 'CreateTask';
       projectId: string;

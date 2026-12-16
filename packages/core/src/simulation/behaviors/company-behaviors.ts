@@ -9,7 +9,7 @@ import {
   nextTaskFor,
   transitionTask,
 } from '../../application/services/work.service.ts';
-import type { Employee, EmployeeStatus } from '../../domain/employees/employee.ts';
+import { type Employee, type EmployeeStatus, isAgent } from '../../domain/employees/employee.ts';
 import { canTransition } from '../../domain/employees/employee-status.ts';
 import { isWorkday, routineIntentAt } from '../../domain/employees/routine.ts';
 import { isActiveMeeting } from '../../domain/meetings/meeting.ts';
@@ -100,6 +100,11 @@ function workOneMinute(ctx: EngineContext, e: Employee): void {
     e.currentTaskId = null;
     task = undefined;
   }
+  if (isAgent(e)) {
+    // Real AI agents: the simulation never starts or progresses their tasks (ADR-0014).
+    setStatus(ctx, e, 'AVAILABLE', 'agente aguardando tarefa');
+    return;
+  }
   if (!task) {
     const resumed = Object.values(state.tasks).find(
       (t) => t.assigneeId === e.id && t.status === 'IN_PROGRESS',
@@ -176,6 +181,7 @@ function distributeTasks(ctx: EngineContext, sorted: readonly Task[]): void {
         !e.departing &&
         e.location.roomId !== null &&
         e.status !== 'OFFLINE' &&
+        !isAgent(e) &&
         disciplineOf(e.role) !== null,
     )
     .sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -239,7 +245,7 @@ function refillBacklog(ctx: EngineContext): void {
   const { state } = ctx;
   const staffed = new Set<Discipline>();
   for (const e of Object.values(state.employees)) {
-    const d = e.employment === 'STAFF' && !e.departing ? disciplineOf(e.role) : null;
+    const d = e.employment === 'STAFF' && !e.departing && !isAgent(e) ? disciplineOf(e.role) : null;
     if (d) staffed.add(d);
   }
   const projects = Object.values(state.projects)
