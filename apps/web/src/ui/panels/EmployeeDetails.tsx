@@ -148,7 +148,7 @@ function Routine({
         <span
           className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${INTENT_STYLE[intent]}`}
         >
-          Agora: {ROUTINE_INTENT_LABEL[intent]}
+          Previsto: {ROUTINE_INTENT_LABEL[intent]}
         </span>
       </div>
       <div className="relative mt-3 h-3 rounded-full bg-line/60">

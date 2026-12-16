@@ -76,6 +76,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0010](adr/0010-empresa-real-agendas-e-interface.md) | Empresa real, tempo real, agendas Google/Teams, interface recolhível, tema neon (schema v4) |
 | [0011](adr/0011-andares-e-cofres-por-andar.md) | Prédio de 2 andares, isolamento entre andares, cofre por andar, GitHub (schema v5) |
 | [0012](adr/0012-temas-visuais.md) | Temas visuais trocáveis (cena + painéis) |
+| [0013](adr/0013-rh-autonomo-e-navegacao-por-icones.md) | RH que contrata sozinho (schema 6) e navegação por ícones |
 
 ## Limitações conhecidas (Fase 4)
 

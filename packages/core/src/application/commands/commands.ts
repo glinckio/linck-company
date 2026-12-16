@@ -139,6 +139,8 @@ export type Command =
       departmentId: string;
       seniority: Seniority;
       skills: string[];
+      /** HR employee who runs the whole process alone (interviews and hiring). */
+      recruiterId?: string;
     }
   | { type: 'ScheduleInterview'; candidateId: string; interviewerId: string; startMinute: number }
   | {

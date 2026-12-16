@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0012).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0013).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -27,7 +27,10 @@ agendas Google/Teams só leitura, painéis recolhíveis, tema escuro neon. Fase 
 prédio de 2 andares — 1º pessoal (recepcionista, agendas, freelas/pessoais, GitHub pessoal),
 2º trabalho (projetos e GitHub do trabalho); trabalho e pessoas não cruzam andares; cofre
 de credenciais por andar no navegador. Temas visuais (ADR-0012): 3 temas trocáveis (Neon, Halloween, Futurista) no botão
-Tema / tecla T. Próximo: diretor configura Client IDs (Google/Microsoft) e depois decide o
+Tema / tecla T.
+RH (ADR-0013): recrutadora Luana Lima (1º andar, mesa `ws.people`) contrata sozinha — o diretor só
+abre a vaga no inspetor dela. Lateral = ícones Equipe e Meu dia; Projetos ficam no inspetor da sala Desenvolvimento.
+Próximo: diretor configura Client IDs (Google/Microsoft) e depois decide o
 início dos agentes. **Agentes de desenvolvimento só quando o diretor mandar** (não é fase).
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
@@ -54,7 +57,7 @@ pnpm build
 pnpm demo [min] [seed]   # simulação sem navegador
 ```
 
-Último resultado conhecido (Fase 4.2, temas Neon/Halloween/Futurista com decoração 3D e ajustes de UI, 2026-12-16): `pnpm check` 176 testes OK; E2E 34/34 OK; build OK. FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (RH autônomo + navegação por ícones, 2026-12-16): `pnpm check` 180 testes OK; E2E 34/34 OK (32 na rodada completa + 2 corrigidos e re-rodados); build OK. FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
@@ -84,7 +87,7 @@ Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real
   não use cor fixa em componente 3D — use `PALETTE.*`. Novo tema = objeto em `theme/themes.ts`
   + decoração em `world3d/decor/themes/`. Peças paradas vão dentro de `<Baked>`; peça que mexe precisa
   estar dentro de `Bob`/`Orbit`/`Flicker`/`Flap` (marcados `userData.live`), senão é congelada no bake.
-- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 5) e escrever migração em `simulation/engine/migrations.ts`.
+- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 6) e escrever migração em `simulation/engine/migrations.ts`.
 - GLBs de personagem são gerados por `tools/assets/build-characters.mjs` com deps instaladas
   **fora** do repo; os zips originais não estão versionados (URLs em `docs/ASSETS.md`).
 - Em dev, `window.__scene` e `window.__gl` ficam expostos para inspeção/E2E.

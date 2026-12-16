@@ -73,7 +73,19 @@ function v4ToV5(s: Json): Json {
   };
 }
 
-const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3, 3: v3ToV4, 4: v4ToV5 };
+/** v5 → v6: job positions may be run by an HR employee (`recruiterId`). */
+function v5ToV6(s: Json): Json {
+  const positions = (s.positions ?? {}) as Record<string, Json>;
+  for (const p of Object.values(positions)) p.recruiterId = null;
+  return { ...s, schemaVersion: 6 };
+}
+
+const MIGRATIONS: Record<number, (s: Json) => Json> = {
+  2: v2ToV3,
+  3: v3ToV4,
+  4: v4ToV5,
+  5: v5ToV6,
+};
 
 /**
  * Upgrades a persisted state to the current schema, one version at a time. Never mutates

@@ -1,54 +1,71 @@
+import type { JSX } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { type SideTab, useUiStore } from '../../bridge/ui-store.ts';
+import { IconSun, IconUsers } from '../shared/icons.tsx';
 import { EmployeeList } from './EmployeeList.tsx';
-import { HiringPanel } from './HiringPanel.tsx';
 import { MyDayPanel } from './MyDayPanel.tsx';
-import { ProjectsPanel } from './ProjectsPanel.tsx';
 
-const TABS: { id: SideTab; label: string }[] = [
-  { id: 'team', label: 'Equipe' },
-  { id: 'day', label: 'Meu dia' },
-  { id: 'projects', label: 'Projetos' },
-  { id: 'hiring', label: 'Contratação' },
+const TABS: { id: SideTab; label: string; Icon: () => JSX.Element }[] = [
+  { id: 'team', label: 'Equipe', Icon: IconUsers },
+  { id: 'day', label: 'Meu dia', Icon: IconSun },
 ];
 
-/** Left column: the team, the director's day, projects and hiring. */
+/**
+ * Left column: a slim icon rail (labels on hover) and the open panel next to it. Clicking
+ * the open tab again hides the panel.
+ */
 export function SidePanel() {
   const tab = useUiStore((s) => s.sideTab);
-  const setTab = useUiStore((s) => s.setSideTab);
+  const open = useUiStore((s) => s.panels.side);
+  const { setSideTab, togglePanel } = useUiStore.getState();
   const approvals = useSimStore(
-    (s) =>
-      s.tasks.filter((t) => t.status === 'IN_REVIEW' && t.needsDirectorApproval).length +
-      s.candidates.filter((c) => c.status === 'INTERVIEWED').length,
+    (s) => s.tasks.filter((t) => t.status === 'IN_REVIEW' && t.needsDirectorApproval).length,
   );
   return (
-    <div className="pointer-events-auto flex max-h-full min-h-0 w-80 flex-col gap-2">
-      <nav className="flex gap-1 rounded-full glass p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            data-testid={`tab-${t.id}`}
-            aria-pressed={tab === t.id}
-            className={`relative flex-1 rounded-full px-2 py-1 text-xs font-semibold ${tab === t.id ? 'bg-accent text-night' : 'hover:bg-paper-2'}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-            {t.id === 'day' && approvals > 0 && (
-              <span
-                data-testid="approvals-badge"
-                className="absolute -top-1 -right-1 rounded-full bg-accent px-1.5 text-[10px] text-night"
-              >
-                {approvals}
-              </span>
-            )}
-          </button>
-        ))}
+    <div className="flex max-h-full min-h-0 items-start gap-2">
+      <nav
+        aria-label="Painéis"
+        className="glass pointer-events-auto flex flex-col gap-1 rounded-2xl p-1.5"
+      >
+        {TABS.map(({ id, label, Icon }) => {
+          const active = open && tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              data-testid={`tab-${id}`}
+              data-tip={label}
+              aria-label={label}
+              aria-pressed={active}
+              className={`tip tip-right relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${active ? 'bg-accent text-night shadow-[0_0_14px] shadow-accent/40' : 'text-ink-soft hover:bg-paper-2 hover:text-ink'}`}
+              onClick={() => {
+                if (active) togglePanel('side');
+                else {
+                  setSideTab(id);
+                  if (!open) togglePanel('side');
+                }
+              }}
+            >
+              <Icon />
+              {id === 'day' && approvals > 0 && (
+                <span
+                  data-testid="approvals-badge"
+                  className="absolute -top-1 -right-1 rounded-full bg-accent px-1.5 text-[10px] font-semibold text-night"
+                >
+                  {approvals}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
-      {tab === 'team' && <EmployeeList />}
-      {tab === 'day' && <MyDayPanel />}
-      {tab === 'projects' && <ProjectsPanel />}
-      {tab === 'hiring' && <HiringPanel />}
+      {open && (
+        <div
+          className={`pointer-events-auto flex max-h-full min-h-0 flex-col ${tab === 'day' ? 'w-[26rem]' : 'w-80'}`}
+        >
+          {tab === 'team' ? <EmployeeList /> : <MyDayPanel />}
+        </div>
+      )}
     </div>
   );
 }

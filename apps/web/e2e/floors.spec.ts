@@ -87,7 +87,8 @@ test('switches floors with the top bar and the F key, one floor at a time', asyn
 });
 
 test('projects stay on the floor they were created on', async ({ page }) => {
-  await openApp(page, { demo: false, tab: 'projects', floor: 'floor.2' });
+  await openApp(page, { demo: false, tab: 'day', floor: 'floor.2' });
+  await page.getByTestId('cam-room').selectOption('f2.room.engineering');
   await expect(page.getByTestId('projects-empty')).toBeVisible();
   await page.getByTestId('project-new').click();
   await page.getByTestId('project-name').fill('Portal do trabalho');
@@ -109,12 +110,13 @@ test('projects stay on the floor they were created on', async ({ page }) => {
   expect(floorId).toBe('floor.2');
 
   await page.getByTestId('floor-floor.1').click();
+  await page.getByTestId('cam-room').selectOption('room.engineering');
   await expect(page.getByTestId('project-item')).toHaveCount(0);
   await expect(page.getByTestId('projects-empty')).toBeVisible();
 });
 
 test("GitHub tokens live in each floor's own vault", async ({ page }) => {
-  await openApp(page, { demo: false, tab: 'projects', floor: 'floor.2' });
+  await openApp(page, { demo: false, tab: 'day', floor: 'floor.2' });
   await page.getByTestId('dock-connections').click();
   const modal = page.getByTestId('connections-modal');
   await expect(modal).toContainText('2º andar');
@@ -133,6 +135,8 @@ test("GitHub tokens live in each floor's own vault", async ({ page }) => {
   await expect(modal).toContainText('@gabriel-work');
   await page.keyboard.press('Escape');
 
+  // Repositories show in the development room of the floor.
+  await page.getByTestId('cam-room').selectOption('f2.room.engineering');
   await expect(page.getByTestId('repo-item')).toContainText('acme/portal');
   const vault = await page.evaluate(() => ({
     work: localStorage.getItem('empresa-virtual/vault/floor.2/github.token'),

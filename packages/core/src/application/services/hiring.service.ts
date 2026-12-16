@@ -105,6 +105,13 @@ export function openJobPosition(
     return err({ code: 'UNKNOWN_DEPARTMENT', departmentId: cmd.departmentId });
   }
   if (!validSkills(cmd.skills)) return err({ code: 'INVALID_FIELD', field: 'skills' });
+  if (cmd.recruiterId !== undefined) {
+    const recruiter = state.employees[cmd.recruiterId];
+    if (!recruiter) return err({ code: 'UNKNOWN_EMPLOYEE', employeeId: cmd.recruiterId });
+    if (recruiter.employment !== 'STAFF' || recruiter.departing) {
+      return err({ code: 'NOT_STAFF', employeeId: recruiter.id });
+    }
+  }
   const title = (cmd.title ?? cmd.role).trim();
   if (title.length === 0 || title.length > 80) return err({ code: 'INVALID_NAME', field: 'title' });
 
@@ -121,6 +128,7 @@ export function openJobPosition(
     openedAtMinute: state.clock.minute,
     candidateIds: [],
     hiredEmployeeId: null,
+    recruiterId: cmd.recruiterId ?? null,
   };
   ctx.emit('JobPositionOpened', id, {
     title,
@@ -128,14 +136,30 @@ export function openJobPosition(
     departmentId: cmd.departmentId,
     seniority: cmd.seniority,
   });
-  const position = state.positions[id];
-  for (let i = 0; i < CANDIDATES_PER_POSITION; i++) {
-    const c = generateCandidate(ctx, id, cmd.role, cmd.seniority, skills);
-    state.candidates[c.id] = c;
-    position?.candidateIds.push(c.id);
-    ctx.emit('CandidateApplied', c.id, { name: c.name, positionId: id, seniority: c.seniority });
-  }
+  addCandidates(ctx, id);
   return ok(undefined);
+}
+
+/** A new round of applicants for an open position. */
+export function addCandidates(ctx: EngineContext, positionId: string): void {
+  const position = ctx.state.positions[positionId];
+  if (!position) return;
+  for (let i = 0; i < CANDIDATES_PER_POSITION; i++) {
+    const c = generateCandidate(
+      ctx,
+      positionId,
+      position.role,
+      position.seniority,
+      position.skills,
+    );
+    ctx.state.candidates[c.id] = c;
+    position.candidateIds.push(c.id);
+    ctx.emit('CandidateApplied', c.id, {
+      name: c.name,
+      positionId,
+      seniority: c.seniority,
+    });
+  }
 }
 
 function generateCandidate(
@@ -289,11 +313,12 @@ export function onInterviewEnded(ctx: EngineContext, meeting: Meeting): void {
   });
   if (!visitor) return;
   visitor.meetingId = null;
+  const decider = ctx.state.positions[candidate.positionId]?.recruiterId ? 'do RH' : 'do diretor';
   const waited = startMovement(
     ctx,
     visitor.id,
     { kind: 'ROOM', roomId: WAITING_ROOM_ID },
-    'aguarda a decisão do diretor',
+    `aguarda a decisão ${decider}`,
     { arrivalStatus: 'WAITING' },
   );
   if (!waited.ok) {
@@ -362,7 +387,7 @@ export function hireCandidate(
   return ok(undefined);
 }
 
-function rejectQuietly(ctx: EngineContext, candidateId: string): boolean {
+export function rejectQuietly(ctx: EngineContext, candidateId: string): boolean {
   const c = ctx.state.candidates[candidateId];
   if (!c || c.status === 'HIRED' || c.status === 'REJECTED') return false;
   if (c.status === 'INTERVIEW_SCHEDULED' && c.interviewMeetingId) {

@@ -18,7 +18,10 @@ type Emp = {
 type State = {
   clock: { minute: number };
   employees: Record<string, Emp>;
-  meetings: Record<string, { id: string; title: string; status: string; roomId: string }>;
+  meetings: Record<
+    string,
+    { id: string; title: string; status: string; roomId: string; kind: string }
+  >;
   candidates: Record<string, { id: string; status: string; employeeId: string | null }>;
   positions: Record<string, { id: string; status: string }>;
   directorTasks: Record<string, { title: string; status: string }>;
@@ -99,7 +102,8 @@ test("the assistant prepares the director's day and the director manages it", as
 });
 
 test('the director creates a project and a task in it', async ({ page }) => {
-  await page.getByTestId('tab-projects').click();
+  // Projects live in the development room's inspector.
+  await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
   await page.getByTestId('project-name').fill('Loja virtual e2e');
   await page.getByTestId('project-client').fill('Cliente Teste');
@@ -158,44 +162,31 @@ test('the session survives a page reload', async ({ page }) => {
   expect(Object.values(after.directorTasks).some((t) => t.title === 'Persistida e2e')).toBe(true);
 });
 
-test('hiring: open a position, interview a candidate and hire them', async ({ page }) => {
-  await page.getByTestId('tab-hiring').click();
-  // With no positions yet the form opens by itself.
-  await expect(page.getByTestId('position-form')).toBeVisible();
-  await page.getByTestId('position-open').click();
-  const position = page.getByTestId('position-item').first();
+test('hiring: HR opens a position, interviews everyone and hires on her own', async ({ page }) => {
+  await page.getByText('Sofia Andrade', { exact: true }).first().click();
+  const hiring = page.getByTestId('hiring');
+  await hiring.getByTestId('position-new').click();
+  await hiring.getByTestId('position-open').click();
+  const position = hiring.getByTestId('position-item').first();
   await expect(position.locator('[data-testid^="candidate-"]')).toHaveCount(3);
-
-  const first = position.locator('[data-testid^="candidate-"]').first();
-  await first.getByTestId('interview-time').fill('14:00');
-  await first.getByTestId('schedule-interview').click();
-  await expect(first).toContainText('Entrevista');
-
-  // The visitor arrives, is interviewed in the interview room and waits at reception.
-  await stepToTime(page, 14, 50);
-  await expect(first.getByTestId('interview-result')).toBeVisible();
+  await expect(position.getByTestId('position-status')).toHaveText('Em andamento');
   const staffBefore = await sim(
     page,
     (s) => Object.values(s.getState().employees).filter((e) => e.employment === 'STAFF').length,
   );
-  await first.getByTestId('hire').click();
-  await expect
-    .poll(() =>
-      sim(
-        page,
-        (s) => Object.values(s.getState().employees).filter((e) => e.employment === 'STAFF').length,
-      ),
-    )
-    .toBe(staffBefore + 1);
-  // The new hire walks to their desk.
-  await stepToTime(page, 15, 30);
-  const hired = await sim(page, (s) => {
-    const st = s.getState();
-    const c = Object.values(st.candidates).find((x) => x.status === 'HIRED');
-    return c?.employeeId ? st.employees[c.employeeId] : null;
-  });
-  expect(hired?.workstationId).toBeTruthy();
-  expect(hired?.location.roomId).not.toBeNull();
+
+  // No director clicks: the recruiter schedules, interviews and decides.
+  await stepToTime(page, 16, 0);
+  await expect(position.getByTestId('position-status')).toHaveText('Preenchida');
+  const state = await sim(page, (s) => s.getState());
+  const interviews = Object.values(state.meetings).filter((m) => m.kind === 'INTERVIEW');
+  expect(interviews.length).toBeGreaterThanOrEqual(3);
+  expect(interviews.every((m) => m.roomId === 'room.interview')).toBe(true);
+  expect(Object.values(state.employees).filter((e) => e.employment === 'STAFF').length).toBe(
+    staffBefore + 1,
+  );
+  const hired = Object.values(state.candidates).find((c) => c.status === 'HIRED');
+  expect(hired?.employeeId && state.employees[hired.employeeId]?.workstationId).toBeTruthy();
 });
 
 test('dismissing an employee frees their desk', async ({ page }) => {

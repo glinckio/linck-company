@@ -20,6 +20,7 @@ import {
 } from '../behaviors/company-behaviors.ts';
 import { meetingBehavior, recurringMeetingsBehavior } from '../behaviors/meeting-behavior.ts';
 import { movementBehavior } from '../behaviors/movement-behavior.ts';
+import { recruitingBehavior } from '../behaviors/recruiting-behavior.ts';
 import { FixedStepClock, type FixedStepClockOptions } from '../clock/fixed-step-clock.ts';
 import { MINUTES_PER_HOUR, simCalendar, simMinuteToIso } from '../clock/sim-time.ts';
 import { createRandomSource, seedFromString } from '../rng/rng.ts';
@@ -58,6 +59,7 @@ export function defaultBehaviors(): Behavior[] {
     routineBehavior(),
     workBehavior(),
     assistantBehavior(),
+    recruitingBehavior(),
   ];
 }
 

@@ -186,6 +186,18 @@ const RECEPTIONIST: SeedEmployee = {
   look: { body: 'BODY_B', skinTone: 1, hairStyle: 'LONG', hairColor: '#2a211c' },
 };
 
+/** HR: runs hiring on her own (interviews in the interview room, picks and hires). */
+export const RECRUITER_NAME = 'Luana Lima';
+const RECRUITER: SeedEmployee = {
+  name: RECRUITER_NAME,
+  role: 'RECRUITER',
+  seniority: 'SENIOR',
+  dept: 'people',
+  manager: null,
+  workstationId: 'ws.people',
+  look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#7b5434' },
+};
+
 function seeder(engine: SimulationEngine): Run {
   return (command: Command) => {
     const result = engine.dispatch(command, { correlationId: 'seed' });
@@ -238,6 +250,31 @@ export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): v
   const run = seeder(engine);
   const deptIds = seedBase(run, opts);
   hire(run, deptIds, RECEPTIONIST, null);
+  hire(run, deptIds, RECRUITER, null);
+}
+
+/**
+ * Saves created before HR existed: hires Luana when the company has no recruiter yet and
+ * her desk is free. Returns true when she was added. Idempotent.
+ */
+export function ensureRecruiter(engine: SimulationEngine): boolean {
+  const state = engine.getState();
+  const employees = Object.values(state.employees);
+  if (employees.some((e) => e.role === 'RECRUITER' && e.employment === 'STAFF')) return false;
+  if (employees.some((e) => e.workstationId === RECRUITER.workstationId)) return false;
+  const people = Object.values(state.departments).find((d) => d.kind === 'PEOPLE');
+  if (!people) return false;
+  const result = engine.dispatch({
+    type: 'CreateEmployee',
+    name: RECRUITER.name,
+    role: RECRUITER.role,
+    seniority: RECRUITER.seniority,
+    departmentId: people.id,
+    managerId: null,
+    workstationId: RECRUITER.workstationId,
+    appearance: RECRUITER.look,
+  });
+  return result.ok;
 }
 
 /**

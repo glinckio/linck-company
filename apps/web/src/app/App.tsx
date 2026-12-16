@@ -88,7 +88,7 @@ export function App() {
           <TopBar />
           <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
             <div className="flex max-h-full min-h-0 flex-col gap-3">
-              {panels.side && <SidePanel />}
+              <SidePanel />
             </div>
             <div className="flex max-h-full min-h-0 flex-col items-end gap-3">
               <Inspector />

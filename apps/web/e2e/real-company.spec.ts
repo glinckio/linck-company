@@ -38,7 +38,10 @@ function sim<T>(page: Page, fn: (s: Sim) => T): Promise<T> {
 test('starts with only the receptionist, the director name and real time', async ({ page }) => {
   await expect(page.getByTestId('director-name')).toContainText('Gabriel Linck');
   const state = await sim(page, (s) => s.getState());
-  expect(Object.values(state.employees).map((e) => e.name)).toEqual(['Danielly Laise']);
+  expect(Object.values(state.employees).map((e) => e.name)).toEqual([
+    'Danielly Laise',
+    'Luana Lima',
+  ]);
   expect(state.clock.speed).toBeCloseTo(1 / 60);
   // Real time only: no speed buttons, no reset, no "new event" in the top bar.
   await expect(page.getByTestId('speed-real')).toHaveCount(0);
@@ -83,12 +86,23 @@ test('a manual event is created in the modal and survives a reload', async ({ pa
   expect(titles).toContain('Dentista e2e');
 });
 
-test('panels can be hidden and shown (dock, keyboard and focus mode)', async ({ page }) => {
+test('panels can be hidden and shown (icon rail, keyboard and focus mode)', async ({ page }) => {
   await expect(page.getByTestId('my-day')).toBeVisible();
-  await page.getByTestId('dock-side').click();
+  // Clicking the open tab's icon hides it; the other icon switches panels.
+  await page.getByTestId('tab-day').click();
+  await expect(page.getByTestId('my-day')).toHaveCount(0);
+  await page.getByTestId('tab-team').click();
+  await expect(page.getByTestId('employee-list')).toBeVisible();
+  await page.getByTestId('tab-day').click();
+  await expect(page.getByTestId('my-day')).toBeVisible();
+  await page.keyboard.press('p');
   await expect(page.getByTestId('my-day')).toHaveCount(0);
   await page.keyboard.press('p');
   await expect(page.getByTestId('my-day')).toBeVisible();
+  // Painel / Eventos / Câmera buttons are gone from the top bar.
+  await expect(page.getByTestId('dock-side')).toHaveCount(0);
+  await expect(page.getByTestId('dock-events')).toHaveCount(0);
+  await expect(page.getByTestId('dock-camera')).toHaveCount(0);
 
   await expect(page.getByTestId('event-log')).toBeVisible();
   await page.keyboard.press('e');

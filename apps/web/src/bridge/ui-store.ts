@@ -11,7 +11,7 @@ export type Selection =
 
 export type CameraProjection = 'perspective' | 'orthographic';
 
-export type SideTab = 'team' | 'day' | 'projects' | 'hiring';
+export type SideTab = 'team' | 'day';
 
 /** Floating panels the director can show or hide. */
 export type PanelKey = 'side' | 'events' | 'camera';
@@ -83,7 +83,8 @@ export const useUiStore = create<UiState>((set) => ({
   showNames: prefs.showNames ?? false,
   showRoomLabels: prefs.showRoomLabels ?? true,
   debug: false,
-  sideTab: prefs.sideTab ?? 'day',
+  // Older prefs may point at tabs that moved (projects → dev room, hiring → HR).
+  sideTab: prefs.sideTab === 'team' ? 'team' : 'day',
   panels: { ...DEFAULT_PANELS, ...prefs.panels },
   focusMode: false,
   modal: null,

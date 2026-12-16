@@ -6,6 +6,8 @@ import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
 import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
 import { MeetingActions } from './MeetingActions.tsx';
+import { ProjectsPanel } from './ProjectsPanel.tsx';
+import { RecruiterHiring } from './RecruiterHiring.tsx';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
 
@@ -23,6 +25,7 @@ export function Inspector() {
     employees.find((e) => e.location.slotId === slotId || e.movement?.targetSlotId === slotId);
   let title = '';
   let body: ReactNode = null;
+  let wide = false;
 
   if (selection.kind === 'employee') {
     const e = employees.find((x) => x.id === selection.id);
@@ -85,6 +88,7 @@ export function Inspector() {
           </span>
         </div>
         {!visitor && <EmployeeDetails employee={e} />}
+        {!visitor && e.role === 'RECRUITER' && <RecruiterHiring recruiterId={e.id} />}
         <details data-testid="inspector-more" className="mt-3 text-xs">
           <summary className="cursor-pointer text-ink-soft">Mais detalhes</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -109,6 +113,7 @@ export function Inspector() {
       .filter((o) => o.roomId === room.id)
       .flatMap((o) => o.slots);
     title = 'Sala';
+    wide = room.kind === 'DEVELOPMENT';
     body = (
       <>
         <h3 className="text-base font-bold">{room.name}</h3>
@@ -132,6 +137,7 @@ export function Inspector() {
           </button>
         </div>
         <RoomSchedule roomId={room.id} />
+        {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );
@@ -168,7 +174,7 @@ export function Inspector() {
   return (
     <aside
       data-testid="inspector"
-      className="glass panel-in pointer-events-auto max-h-full w-80 overflow-y-auto rounded-2xl p-4"
+      className={`glass panel-in pointer-events-auto max-h-full overflow-y-auto rounded-2xl p-4 ${wide ? 'w-96' : 'w-80'}`}
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[10px] font-semibold tracking-widest text-ink-soft uppercase">

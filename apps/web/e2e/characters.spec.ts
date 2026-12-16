@@ -213,8 +213,8 @@ test('a changed appearance rebuilds the character', async ({ page }) => {
 });
 
 test('a full room rejects one more person', async ({ page }) => {
-  // Interview room has 3 seats; send 4 people.
-  for (const id of ['emp_1', 'emp_2', 'emp_3']) {
+  // Interview room has 4 seats (table + the HR desk); send 5 people.
+  for (const id of ['emp_1', 'emp_2', 'emp_3', 'emp_4']) {
     await page.evaluate(
       (employeeId) =>
         (window as unknown as { __sim: Sim }).__sim.dispatch({

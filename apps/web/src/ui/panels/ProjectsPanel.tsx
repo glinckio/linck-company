@@ -20,7 +20,6 @@ import { floorShort } from '../../world3d/floors.ts';
 import { whenLabel } from '../shared/time.ts';
 import { btn, btnPrimary, Dot, describeError, input, SectionTitle } from '../shared/ui.tsx';
 import { PRIORITY_LABEL, TASK_STATUS_COLOR, TASK_STATUS_LABEL } from '../theme/labels.ts';
-import { panelBox } from './SidePanel.tsx';
 
 function run(command: Parameters<typeof simulationHost.dispatch>[0]): string | null {
   const r = simulationHost.dispatch(command);
@@ -37,6 +36,7 @@ const DISCIPLINE_LABEL: Record<Discipline, string> = {
 const SHOWN_STATUSES = TASK_STATUSES.filter((s) => s !== 'CANCELLED');
 
 /** Freelance and internal projects with their (fictional) tasks. */
+/** Projects and repositories of the active floor (inspector of a development room). */
 export function ProjectsPanel() {
   const floor = useUiStore((s) => s.floor);
   const projects = useSimStore((s) => s.projects).filter((p) => p.floorId === floor);
@@ -45,7 +45,7 @@ export function ProjectsPanel() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <section data-testid="projects" className={panelBox}>
+    <section data-testid="projects" className="mt-3 border-t border-line pt-3">
       <SectionTitle
         extra={
           <button

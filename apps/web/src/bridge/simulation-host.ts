@@ -3,6 +3,7 @@ import {
   type CommandError,
   type CoreEvent,
   DEFAULT_START_DATE,
+  ensureRecruiter,
   INITIAL_LAYOUT,
   REALTIME_SPEED,
   type Result,
@@ -44,6 +45,9 @@ const MAX_CATCH_UP = 7 * 24 * 60;
  * Owns the engine in the browser and drives it with its own timer — independent of the
  * render loop (R3F frame rate never affects simulation speed or results).
  */
+/** Set once the real company has had its HR employee added (see ensureRecruiter). */
+const HR_FLAG_KEY = 'empresa-virtual/seeded/recruiter';
+
 export class SimulationHost {
   readonly engine: SimulationEngine;
   /** True when the session continued from a saved snapshot. */
@@ -75,6 +79,11 @@ export class SimulationHost {
     if (restored?.ok) {
       this.engine = restored.value;
       this.restored = true;
+      // Saves from before HR existed get Luana once (a later dismissal is respected).
+      if (this.mode === 'real' && storage && !storage.getItem(HR_FLAG_KEY)) {
+        ensureRecruiter(this.engine);
+        storage.setItem(HR_FLAG_KEY, '1');
+      }
     } else {
       const startDate =
         this.mode === 'demo' ? (options.startDate ?? DEFAULT_START_DATE) : wallIso(new Date()); // the real company starts now
@@ -88,6 +97,7 @@ export class SimulationHost {
         seedDemoCompany(this.engine);
       } else {
         seedCompany(this.engine);
+        storage?.setItem(HR_FLAG_KEY, '1');
         this.engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
       }
       this.restored = false;

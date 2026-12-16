@@ -13,6 +13,7 @@
 | 4.1 | Empresa real (só Danielly), tempo real, agendas Google/Teams, modal de eventos, interface recolhível, tema neon | ✅ concluída — `c1a1aba`, ADR-0010 |
 | 4.2 | Prédio de 2 andares (1º pessoal, 2º trabalho), isolamento entre andares, cofre de credenciais por andar, GitHub por andar (token fine-grained) | ✅ implementada — ADR-0011 (aguarda checkpoint visual) |
 | 4.3 | Temas visuais (Neon padrão, Halloween, Futurista) com decoração 3D própria em cada tema, botão Tema e tecla T | ✅ implementada — ADR-0012 |
+| 4.4 | RH autônomo (Luana Lima contrata sozinha), barra de ícones, Meu dia novo, Projetos na sala Desenvolvimento | ✅ implementada — ADR-0013 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -48,6 +49,13 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
+
+### RH e navegação (2026-12-16, ADR-0013)
+- Recrutadora **Luana Lima** (1º andar, Sala de Entrevistas). O diretor abre a vaga no inspetor
+  dela; ela entrevista um candidato por vez e contrata o melhor sozinha (nota ≥ 50, até 2 rodadas).
+- Lateral vira barra de ícones (Equipe, Meu dia); Meu dia largo com Agora/Próximo e linha do tempo.
+- Projetos no inspetor da sala Desenvolvimento; Contratação no inspetor do RH.
+- Barra superior: Conexões com status, Tema com prévias; sem Painel/Eventos/Câmera.
 
 ### Fase 4.2 (ADR-0011)
 - 1º andar · Pessoal: recepcionista, agendas (Google pessoal + Teams do trabalho), freelas e projetos pessoais, GitHub pessoal.

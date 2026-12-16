@@ -101,6 +101,8 @@ seat('chair.interview.host', 'room.interview', { x: -6, z: 8 }, PI);
 seat('chair.interview.guest.1', 'room.interview', { x: -6.5, z: 6 }, 0);
 seat('chair.interview.guest.2', 'room.interview', { x: -5.5, z: 6 }, 0);
 obj('plant.interview', 'PLANT', 'room.interview', { x: -8.5, z: 10.4 });
+// HR (recruiter) desk: interviews happen at the table next to it.
+addWorkstation('ws.people', 'room.interview', { x: -4.2, z: 9.6 }, 'SOUTH');
 
 // --- Board (director's office). The director is the user (no avatar): the desk is reserved.
 addWorkstation('ws.board', 'room.board', { x: -12.5, z: 8 }, 'NORTH');
@@ -205,6 +207,7 @@ const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = 
   ['wp.door.interview', 'room.interview', -6, 1],
   ['wp.interview', 'room.interview', -6, 3.5],
   ['wp.interview.host', 'room.interview', -7.9, 8.8],
+  ['wp.interview.desk', 'room.interview', -4.2, 4.2],
   ['wp.door.engineering', 'room.engineering', -1, -1],
   ['wp.engineering', 'room.engineering', -1, -6],
   ['wp.door.cafe', 'room.cafe', -1, 1],
@@ -253,6 +256,7 @@ const edges: Array<[string, string]> = [
   ['wp.hall.cw', 'wp.door.interview'],
   ['wp.door.interview', 'wp.interview'],
   ['wp.interview', 'wp.interview.host'],
+  ['wp.interview', 'wp.interview.desk'],
   ['wp.hall.cw', 'wp.hall.c'],
   ['wp.hall.c', 'wp.door.engineering'],
   ['wp.door.engineering', 'wp.engineering'],

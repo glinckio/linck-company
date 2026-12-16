@@ -15,6 +15,11 @@ export interface JobPosition {
   openedAtMinute: number;
   candidateIds: string[];
   hiredEmployeeId: string | null;
+  /**
+   * HR employee who runs the process on their own: schedules the interviews, picks the best
+   * candidate and hires them (null = the director decides by hand).
+   */
+  recruiterId: string | null;
 }
 
 export const CANDIDATE_STATUSES = [
@@ -47,3 +52,8 @@ export interface Candidate {
 }
 
 export const CANDIDATES_PER_POSITION = 3;
+/** Recruiter-run processes: minimum interview score to hire, rounds of candidates. */
+export const HIRE_MIN_SCORE = 50;
+export const MAX_CANDIDATE_ROUNDS = 2;
+/** Minutes the recruiter takes to decide after the last interview. */
+export const HIRING_DECISION_MINUTES = 30;
