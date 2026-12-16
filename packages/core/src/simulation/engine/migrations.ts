@@ -62,7 +62,18 @@ function v3ToV4(s: Json): Json {
   };
 }
 
-const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3, 3: v3ToV4 };
+/** v4 → v5: two-floor building. office.v3 keeps every office.v2 id on floor 1. */
+function v4ToV5(s: Json): Json {
+  const projects = (s.projects ?? {}) as Record<string, Json>;
+  for (const p of Object.values(projects)) p.floorId = 'floor.1';
+  return {
+    ...s,
+    layoutId: s.layoutId === 'office.v2' ? 'office.v3' : s.layoutId,
+    schemaVersion: 5,
+  };
+}
+
+const MIGRATIONS: Record<number, (s: Json) => Json> = { 2: v2ToV3, 3: v3ToV4, 4: v4ToV5 };
 
 /**
  * Upgrades a persisted state to the current schema, one version at a time. Never mutates

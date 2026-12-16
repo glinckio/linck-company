@@ -5,7 +5,7 @@ import { startMovement } from '../../simulation/movement/movement.ts';
 import type { Command, CommandError } from '../commands/commands.ts';
 import { withdrawFromMeetings } from './meeting.service.ts';
 import { sendAway } from './presence.service.ts';
-import { releaseTasksOf } from './work.service.ts';
+import { floorOfEmployee, releaseTasksOf } from './work.service.ts';
 
 type Handled = Result<void, CommandError>;
 
@@ -80,10 +80,14 @@ export function updateAssignment(
   const seatedAtOldDesk = !e.movement && oldSeat != null && e.location.slotId === oldSeat;
   const walkingToOldDesk =
     e.movement != null && oldSeat != null && e.movement.targetSlotId === oldSeat;
+  const oldFloor = floorOfEmployee(ctx, e);
   e.departmentId = departmentId;
   e.managerId = managerId;
   e.workstationId = workstationId;
   ctx.emit('EmployeeAssignmentChanged', e.id, { departmentId, managerId, workstationId });
+  // Changing floors means leaving that floor's work behind (floors never share work).
+  const newFloor = floorOfEmployee(ctx, e);
+  if (oldFloor !== newFloor) releaseTasksOf(ctx, e.id, 'mudou de andar', newFloor);
   if (deskChanged && (seatedAtOldDesk || walkingToOldDesk) && !e.meetingId) {
     if (workstationId) {
       startMovement(ctx, e.id, { kind: 'WORKSTATION' }, 'mudança de mesa');

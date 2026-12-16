@@ -81,7 +81,7 @@ test('follow an employee from the inspector, Esc stops it', async ({ page }) => 
   await page.getByTestId('employee-emp_4').click();
   await page.getByTestId('inspector-follow').click();
   expect((await ui(page)).followId).toBe('emp_4');
-  await expect(page.getByTestId('inspector-follow')).toHaveText('Parar de seguir');
+  await expect(page.getByTestId('inspector-follow')).toHaveText('Parar');
   await page.keyboard.press('Escape');
   const state = await ui(page);
   expect(state.followId).toBeNull();

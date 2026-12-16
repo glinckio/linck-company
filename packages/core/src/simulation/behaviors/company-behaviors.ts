@@ -5,6 +5,7 @@ import {
   assignTaskTo,
   compareTasks,
   dependenciesDone,
+  floorOfEmployee,
   nextTaskFor,
   transitionTask,
 } from '../../application/services/work.service.ts';
@@ -181,8 +182,10 @@ function distributeTasks(ctx: EngineContext, sorted: readonly Task[]): void {
   for (const t of sorted) {
     if (t.status !== 'TODO' || t.assigneeId) continue;
     let best: Employee | null = null;
+    const floorId = state.projects[t.projectId]?.floorId ?? 'floor.1';
     for (const e of people) {
       if (disciplineOf(e.role) !== t.discipline) continue;
+      if (floorOfEmployee(ctx, e) !== floorId) continue;
       const l = load.get(e.id) ?? 0;
       if (l >= MAX_OPEN_PER_PERSON) continue;
       if (!best || l < (load.get(best.id) ?? 0)) best = e;

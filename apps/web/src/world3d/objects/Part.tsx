@@ -1,13 +1,19 @@
 import { createContext, useContext } from 'react';
-import { GEO, type GeoKey, material } from '../materials.ts';
+import { GEO, type GeoKey, material, PALETTE } from '../materials.ts';
 
 /** Highlight state of the enclosing selectable object (tints every part). */
 export const HighlightContext = createContext<'none' | 'hover' | 'selected'>('none');
 
+/** Selection glows in the active theme's accent. */
 const HIGHLIGHT = {
-  selected: { emissive: '#22d3ee', intensity: 0.75 },
+  selected: {
+    get emissive() {
+      return PALETTE.accent;
+    },
+    intensity: 0.75,
+  },
   hover: { emissive: '#ffffff', intensity: 0.25 },
-} as const;
+};
 
 interface PartProps {
   geo?: GeoKey;
@@ -60,7 +66,7 @@ export function SelectionRing({ radius = 0.6 }: { radius?: number }) {
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
       <ringGeometry args={[radius, radius + (highlight === 'selected' ? 0.12 : 0.06), 40]} />
       <meshBasicMaterial
-        color={highlight === 'selected' ? '#22d3ee' : '#ffffff'}
+        color={highlight === 'selected' ? PALETTE.accent : '#ffffff'}
         transparent
         opacity={0.9}
       />

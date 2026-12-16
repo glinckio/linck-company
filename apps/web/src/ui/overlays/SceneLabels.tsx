@@ -1,9 +1,10 @@
-import { boundsCenter, INITIAL_LAYOUT } from '@empresa/core';
+import { boundsCenter } from '@empresa/core';
 import { type ReactNode, useCallback, useRef } from 'react';
 import { Vector3 } from 'three';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { FLOOR_Y } from '../../world3d/constants.ts';
+import { FLOOR_LAYOUTS, floorOfRoomId } from '../../world3d/floors.ts';
 import { labelRegistry } from '../../world3d/labels/label-registry.ts';
 import { entityPositions } from '../../world3d/registry.ts';
 import { STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
@@ -17,11 +18,12 @@ export function SceneLabels() {
   const selection = useUiStore((s) => s.selection);
   const hoveredId = useUiStore((s) => s.hoveredId);
   const employees = useSimStore((s) => s.employees);
+  const floor = useUiStore((s) => s.floor);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {showRooms &&
-        INITIAL_LAYOUT.rooms
+        FLOOR_LAYOUTS[floor].rooms
           .filter((r) => r.kind !== 'CORRIDOR')
           .map((r) => {
             const c = boundsCenter(r.bounds);
@@ -35,6 +37,7 @@ export function SceneLabels() {
             );
           })}
       {employees
+        .filter((e) => floorOfRoomId(e.location.roomId) === floor)
         .filter(
           (e) =>
             showNames ||

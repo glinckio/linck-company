@@ -34,7 +34,7 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   overflow: hidden;
-  color-scheme: dark;
+  color-scheme: var(--scheme, dark);
 }
 
 /* Floating glass panel with a faint neon rim. */
@@ -71,7 +71,7 @@ body {
 select,
 input,
 textarea {
-  color-scheme: dark;
+  color-scheme: var(--scheme, dark);
 }
 
 ::-webkit-scrollbar {

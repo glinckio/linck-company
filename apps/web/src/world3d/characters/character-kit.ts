@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { PALETTE } from '../../theme/palette.ts';
 
 /**
  * Rigged characters built from the Quaternius CC0 kits (see docs/ASSETS.md). All bodies,
@@ -241,7 +242,7 @@ export function buildCharacter(
 /** Updates the per-instance colors without rebuilding (department change, etc.). */
 export function setHighlight(instance: CharacterInstance, mode: 'none' | 'hover' | 'selected') {
   for (const m of instance.materials) {
-    if (mode === 'selected') m.emissive.set('#22d3ee');
+    if (mode === 'selected') m.emissive.set(PALETTE.accent);
     else if (mode === 'hover') m.emissive.set('#ffffff');
     else m.emissive.set('#000000');
     m.emissiveIntensity = mode === 'selected' ? 0.35 : mode === 'hover' ? 0.12 : 0;

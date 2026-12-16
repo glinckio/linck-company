@@ -15,30 +15,8 @@ export const GEO = {
 } as const;
 export type GeoKey = keyof typeof GEO;
 
-/** Cool "tech office" palette (2026-12-15, director's choice: dark neon). */
-export const PALETTE = {
-  wood: '#c9d1dc',
-  woodDark: '#6f7d94',
-  ink: '#1b2234',
-  charcoal: '#2c3850',
-  metal: '#9aa6b8',
-  paper: '#eef2f7',
-  fabric: '#34446a',
-  violet: '#8b5cf6',
-  cyan: '#22d3ee',
-  plant: '#3f8f6e',
-  plantLight: '#5fb98d',
-  pot: '#c3ccd9',
-  screen: '#0e1628',
-  screenGlow: '#38bdf8',
-  wall: '#e6ebf2',
-  wallCap: '#4b5b78',
-  wallExterior: '#cdd6e3',
-  ground: '#141c30',
-  slab: '#26314b',
-  /** Selection / highlight glow. */
-  accent: '#22d3ee',
-} as const;
+/** Live scene colors of the active theme (see theme/palette.ts and theme/themes.ts). */
+export { PALETTE } from '../theme/palette.ts';
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 

@@ -1,14 +1,16 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { type PanelKey, useUiStore } from '../bridge/ui-store.ts';
 import { startCalendarAutoSync } from '../calendar/calendar-store.ts';
+import { THEME_IDS } from '../theme/themes.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
-import { CalendarsModal } from '../ui/modals/CalendarsModal.tsx';
+import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
 import { EventModal } from '../ui/modals/EventModal.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
 import { SidePanel } from '../ui/panels/SidePanel.tsx';
 import { TopBar } from '../ui/panels/TopBar.tsx';
 import { IconEye } from '../ui/shared/icons.tsx';
+import { FLOORS } from '../world3d/floors.ts';
 
 // three.js + R3F + drei live in their own chunk; panels render immediately.
 const OfficeScene = lazy(() => import('../world3d/scene/OfficeScene.tsx'));
@@ -45,7 +47,13 @@ export function App() {
       const panel = PANEL_KEYS[key];
       if (panel) ui.togglePanel(panel);
       else if (key === 'h') ui.setFocusMode(!ui.focusMode);
-      else if (key === 'n') ui.openModal({ kind: 'event', day: null });
+      else if (key === 't') {
+        const i = THEME_IDS.indexOf(ui.themeId);
+        ui.setTheme(THEME_IDS[(i + 1) % THEME_IDS.length] ?? 'neon');
+      } else if (key === 'f') {
+        const i = FLOORS.findIndex((f) => f.id === ui.floor);
+        ui.setFloor((FLOORS[(i + 1) % FLOORS.length] ?? FLOORS[0])?.id ?? 'floor.1');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -95,7 +103,7 @@ export function App() {
         </div>
       )}
       {modal?.kind === 'event' && <EventModal day={modal.day} />}
-      {modal?.kind === 'calendars' && <CalendarsModal />}
+      {modal?.kind === 'connections' && <ConnectionsModal floor={modal.floor} />}
     </div>
   );
 }

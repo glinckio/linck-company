@@ -13,6 +13,17 @@ export interface Bounds {
   max: Vec2;
 }
 
+/** Building floors. Each floor is a separate business context with its own credentials. */
+export const FLOOR_IDS = ['floor.1', 'floor.2'] as const;
+export type FloorId = (typeof FLOOR_IDS)[number];
+
+export interface FloorDef {
+  id: FloorId;
+  name: string;
+  /** 0 = ground floor. */
+  level: number;
+}
+
 export const ROOM_KINDS = [
   'RECEPTION',
   'DEVELOPMENT',
@@ -29,6 +40,7 @@ export interface RoomDef {
   id: string;
   name: string;
   kind: RoomKind;
+  floorId: FloorId;
   bounds: Bounds;
   /** Max simultaneous occupants for scheduling purposes. */
   capacity: number;
@@ -48,6 +60,7 @@ export const OBJECT_KINDS = [
   'RECEPTION_COUNTER',
   'DOOR',
   'BOOKSHELF',
+  'ELEVATOR',
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -96,12 +109,23 @@ export interface WorldLayout {
   id: string;
   version: number;
   size: { width: number; depth: number };
+  floors: FloorDef[];
   rooms: RoomDef[];
   objects: WorldObjectDef[];
   waypoints: WaypointDef[];
   workstations: WorkstationDef[];
   /** Where new arrivals enter the building. */
   entranceWaypointId: string;
+}
+
+export function isFloorId(value: unknown): value is FloorId {
+  return typeof value === 'string' && (FLOOR_IDS as readonly string[]).includes(value);
+}
+
+/** Floor of a room, or null for unknown rooms. */
+export function floorOfRoom(layout: WorldLayout, roomId: string | null): FloorId | null {
+  if (roomId === null) return null;
+  return layout.rooms.find((r) => r.id === roomId)?.floorId ?? null;
 }
 
 export function isInsideBounds(p: Vec2, b: Bounds): boolean {

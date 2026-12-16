@@ -16,8 +16,13 @@ describe('initial layout', () => {
     expect(validateLayout(INITIAL_LAYOUT)).toEqual([]);
   });
 
-  it('has the expected rooms and workstation count', () => {
-    expect(INITIAL_LAYOUT.rooms.map((r) => r.kind).sort()).toEqual(
+  it('has the expected rooms and workstation count on each floor', () => {
+    const kinds = (floor: string) =>
+      INITIAL_LAYOUT.rooms
+        .filter((r) => r.floorId === floor)
+        .map((r) => r.kind)
+        .sort();
+    expect(kinds('floor.1')).toEqual(
       [
         'BOARD',
         'CAFE',
@@ -29,7 +34,29 @@ describe('initial layout', () => {
         'RECEPTION',
       ].sort(),
     );
-    expect(INITIAL_LAYOUT.workstations).toHaveLength(16);
+    expect(kinds('floor.2')).toEqual(
+      ['BOARD', 'CAFE', 'CORRIDOR', 'DEVELOPMENT', 'MEETING', 'PRODUCT_DESIGN'].sort(),
+    );
+    const rooms = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.floorId]));
+    const desks = (floor: string) =>
+      INITIAL_LAYOUT.workstations.filter((w) => rooms.get(w.roomId) === floor);
+    expect(desks('floor.1')).toHaveLength(16);
+    expect(desks('floor.2')).toHaveLength(13);
+    // The reception and the director's personal desk stay on floor 1 (layout v2 ids).
+    expect(rooms.get('room.reception')).toBe('floor.1');
+  });
+
+  it('links the floors only through the elevator', () => {
+    const floorOf = new Map(
+      INITIAL_LAYOUT.waypoints.map((w) => [
+        w.id,
+        INITIAL_LAYOUT.rooms.find((r) => r.id === w.roomId)?.floorId,
+      ]),
+    );
+    const crossings = INITIAL_LAYOUT.waypoints.flatMap((w) =>
+      w.links.filter((l) => floorOf.get(l) !== floorOf.get(w.id)).map((l) => `${w.id}→${l}`),
+    );
+    expect(crossings.sort()).toEqual(['f2.wp.elevator→wp.elevator', 'wp.elevator→f2.wp.elevator']);
   });
 
   it('gives every chair exactly one seat slot', () => {

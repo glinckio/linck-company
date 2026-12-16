@@ -6,13 +6,11 @@ import {
   DEFAULT_START_DATE,
   type EmployeeStatus,
   formatSimClock,
-  type HairStyle,
   INITIAL_LAYOUT,
   type MeetingKind,
   type MeetingStatus,
   type ObjectKind,
   type Role,
-  type RoomKind,
   type RoutineIntent,
   type Seniority,
   type TaskPriority,
@@ -30,16 +28,6 @@ export const STATUS_LABEL: Record<EmployeeStatus, string> = {
   AT_LEISURE: 'Lazer',
   WAITING: 'Aguardando',
   OFFLINE: 'Fora',
-};
-
-export const HAIR_STYLE_LABEL: Record<HairStyle, string> = {
-  SHORT: 'Curto',
-  BUZZED: 'Raspado',
-  BUZZED_SOFT: 'Raspado suave',
-  LONG: 'Longo',
-  BUNS: 'Coques',
-  SHORT_BEARD: 'Curto + barba',
-  BUZZED_BEARD: 'Raspado + barba',
 };
 
 export const STATUS_COLOR: Record<EmployeeStatus, string> = {
@@ -163,20 +151,18 @@ export const ROUTINE_INTENT_LABEL: Record<RoutineIntent, string> = {
 };
 
 /** Floor tint per room kind ("architectural model" pastel palette). */
-export const ROOM_FLOOR_COLOR: Record<RoomKind, string> = {
-  RECEPTION: '#d5deeb',
-  DEVELOPMENT: '#c9d6e8',
-  MEETING: '#d4d0ec',
-  INTERVIEW: '#d9dde9',
-  BOARD: '#cdc8e6',
-  CAFE: '#cfe4e0',
-  PRODUCT_DESIGN: '#d8d2ec',
-  CORRIDOR: '#e2e7ef',
-};
+/** Floor color per room kind, from the active theme. */
+export { ROOM_FLOOR_COLOR } from '../../theme/palette.ts';
 
 export const INITIAL_START = DEFAULT_START_DATE;
 
-const ROOM_NAMES = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.name]));
+/** Floor-2 rooms repeat floor-1 names, so they carry the floor. */
+const ROOM_NAMES = new Map(
+  INITIAL_LAYOUT.rooms.map((r) => [
+    r.id,
+    r.floorId === 'floor.1' ? r.name : `${r.name} (2º andar)`,
+  ]),
+);
 
 export function roomName(roomId: string | null): string {
   return roomId ? (ROOM_NAMES.get(roomId) ?? roomId) : 'fora do prédio';
@@ -290,4 +276,5 @@ export const OBJECT_LABEL: Record<ObjectKind, string> = {
   RECEPTION_COUNTER: 'Balcão da recepção',
   DOOR: 'Porta',
   BOOKSHELF: 'Estante',
+  ELEVATOR: 'Elevador',
 };

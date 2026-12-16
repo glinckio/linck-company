@@ -8,6 +8,7 @@ import type { EmployeeAppearance } from '../../domain/employees/appearance.ts';
 import type { EmployeeStatus, Role, Seniority } from '../../domain/employees/employee.ts';
 import type { MeetingKind } from '../../domain/meetings/meeting.ts';
 import type { Discipline, ProjectKind, TaskPriority, TaskStatus } from '../../domain/work/work.ts';
+import type { FloorId } from '../../domain/world/layout.ts';
 import type { SimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { Destination } from '../../simulation/movement/movement.ts';
 
@@ -48,6 +49,8 @@ export type Command =
       name: string;
       client: string | null;
       kind: ProjectKind;
+      /** Defaults to floor 1 (personal). */
+      floorId?: FloorId;
       description?: string;
       deadlineMinute?: number | null;
       budget?: number | null;
@@ -192,6 +195,8 @@ export type CommandError =
     }
   | { readonly code: 'DEPENDENCY_CYCLE'; readonly taskId: string }
   | { readonly code: 'NOT_STAFF'; readonly employeeId: string }
+  /** Work and people of different floors never mix. */
+  | { readonly code: 'FLOOR_MISMATCH'; readonly entityId: string }
   | { readonly code: 'UNKNOWN_MEETING'; readonly meetingId: string }
   | { readonly code: 'ROOM_NOT_BOOKABLE'; readonly roomId: string }
   | { readonly code: 'IN_THE_PAST'; readonly startMinute: number }

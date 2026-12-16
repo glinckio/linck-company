@@ -470,7 +470,9 @@ describe('hiring and team management (Phase 4)', () => {
         managerId: interviewer,
       }),
     ).toMatchObject({ ok: false, error: { code: 'WORKSTATION_TAKEN' } });
-    expect(freeWorkstationIds(engine.getState(), INITIAL_LAYOUT)).toEqual(['ws.prd.5']);
+    const free = freeWorkstationIds(engine.getState(), INITIAL_LAYOUT);
+    expect(free.filter((id) => !id.startsWith('f2.'))).toEqual(['ws.prd.5']);
+    expect(free.filter((id) => id.startsWith('f2.'))).toHaveLength(12);
     expect(
       engine.dispatch({
         type: 'HireCandidate',
@@ -596,10 +598,11 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(4);
+    expect(migrated.value.schemaVersion).toBe(5);
     expect(migrated.value.company?.directorName).toBe('Diretor');
     expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
-    expect(migrated.value.layoutId).toBe('office.v2');
+    expect(migrated.value.layoutId).toBe('office.v3');
+    expect(Object.values(migrated.value.projects).every((p) => p.floorId === 'floor.1')).toBe(true);
     expect(
       Object.values(migrated.value.employees).every((e) => e.employment === 'STAFF' && e.routine),
     ).toBe(true);
@@ -706,5 +709,120 @@ describe("the director's real company", () => {
     expect(engine.dispatch({ type: 'RemoveAgendaSource', source: 'GOOGLE' }).ok).toBe(true);
     expect(google()).toHaveLength(0);
     expect(Object.values(engine.getState().agenda).some((a) => a.title === 'Manual')).toBe(true);
+  });
+});
+
+describe('two floors (Phase 4.2)', () => {
+  const dev = (engine: SimulationEngine) =>
+    Object.values(engine.getState().employees).find((e) => e.role === 'BACKEND_DEVELOPER') as {
+      id: string;
+    };
+  const createProject = (engine: SimulationEngine, floorId: 'floor.1' | 'floor.2') => {
+    const r = engine.dispatch({
+      type: 'CreateProject',
+      name: `Projeto ${floorId}`,
+      client: null,
+      kind: 'INTERNAL',
+      floorId,
+    });
+    expect(r.ok).toBe(true);
+    return Object.values(engine.getState().projects).find(
+      (p) => p.name === `Projeto ${floorId}`,
+    ) as { id: string; floorId: string };
+  };
+
+  it('projects default to floor 1 and reject unknown floors', () => {
+    const engine = seeded();
+    const r = engine.dispatch({ type: 'CreateProject', name: 'X', client: null, kind: 'INTERNAL' });
+    expect(r.ok).toBe(true);
+    expect(Object.values(engine.getState().projects).every((p) => p.floorId === 'floor.1')).toBe(
+      true,
+    );
+    const bad = engine.dispatch({
+      type: 'CreateProject',
+      name: 'Y',
+      client: null,
+      kind: 'INTERNAL',
+      floorId: 'floor.9' as 'floor.1',
+    });
+    expect(bad.ok).toBe(false);
+  });
+
+  it('never hands work to someone from another floor', () => {
+    const engine = seeded();
+    const work = createProject(engine, 'floor.2');
+    expect(work.floorId).toBe('floor.2');
+    const before = engine.getState();
+    const created = engine.dispatch({
+      type: 'CreateTask',
+      projectId: work.id,
+      title: 'Tarefa do trabalho',
+      priority: 'HIGH',
+      assigneeId: dev(engine).id,
+    });
+    expect(created).toEqual({
+      ok: false,
+      error: { code: 'FLOOR_MISMATCH', entityId: dev(engine).id },
+    });
+    expect(engine.getState()).toEqual(before);
+
+    // Unassigned work-floor tasks are not picked up by floor-1 people, however long we wait.
+    expect(
+      engine.dispatch({
+        type: 'CreateTask',
+        projectId: work.id,
+        title: 'Tarefa do trabalho',
+        priority: 'URGENT',
+        assigneeId: null,
+        discipline: 'ENGINEERING',
+      }).ok,
+    ).toBe(true);
+    const task = Object.values(engine.getState().tasks).find((t) => t.projectId === work.id);
+    if (!task) throw new Error('task');
+    if (task.status !== 'TODO')
+      engine.dispatch({ type: 'ChangeTaskStatus', taskId: task.id, to: 'TODO' });
+    expect(engine.getState().tasks[task.id]?.status).toBe('TODO');
+    engine.step(3 * 24 * 60);
+    expect(engine.getState().tasks[task.id]?.assigneeId).toBeNull();
+    expect(
+      engine.dispatch({ type: 'AssignTask', taskId: task.id, assigneeId: dev(engine).id }),
+    ).toEqual({ ok: false, error: { code: 'FLOOR_MISMATCH', entityId: dev(engine).id } });
+  });
+
+  it('moving someone upstairs drops their floor-1 work and walks them through the elevator', () => {
+    const engine = seeded();
+    engine.step(10 * 60); // everyone at their desks, with work
+    const id = dev(engine).id;
+    const open = () =>
+      Object.values(engine.getState().tasks).filter(
+        (t) => t.assigneeId === id && !['DONE', 'CANCELLED'].includes(t.status),
+      );
+    expect(open().length).toBeGreaterThan(0);
+    const r = engine.dispatch({
+      type: 'UpdateEmployeeAssignment',
+      employeeId: id,
+      workstationId: 'f2.ws.eng.1',
+    });
+    expect(r.ok).toBe(true);
+    expect(open()).toHaveLength(0);
+    const at = engine.getState().employees[id];
+    if (!at?.movement) {
+      engine.dispatch({
+        type: 'MoveEmployee',
+        employeeId: id,
+        destination: { kind: 'WORKSTATION' },
+      });
+    }
+    const rooms = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      engine.step(1);
+      const e = engine.getState().employees[id];
+      if (e?.location.roomId) rooms.add(e.location.roomId);
+      if (e?.location.slotId === 'f2.ws.eng.1.chair#seat' && !e.movement) break;
+    }
+    const e = engine.getState().employees[id];
+    expect(e?.location.slotId).toBe('f2.ws.eng.1.chair#seat');
+    expect(e?.location.roomId).toBe('f2.room.engineering');
+    expect(rooms.has('room.corridor') && rooms.has('f2.room.corridor')).toBe(true);
   });
 });

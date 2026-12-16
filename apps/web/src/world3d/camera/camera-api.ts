@@ -1,6 +1,7 @@
 import { boundsCenter, INITIAL_LAYOUT } from '@empresa/core';
 import type { CameraControls } from '@react-three/drei';
 import type { Camera, OrthographicCamera, PerspectiveCamera } from 'three';
+import { useUiStore } from '../../bridge/ui-store.ts';
 import { entityPositions } from '../registry.ts';
 import {
   type Framing,
@@ -53,7 +54,9 @@ export const cameraApi = {
   },
   focusRoom(roomId: string) {
     const room = INITIAL_LAYOUT.rooms.find((r) => r.id === roomId);
-    if (room) frame(framingForBounds(room.bounds));
+    if (!room) return;
+    useUiStore.getState().setFloor(room.floorId);
+    frame(framingForBounds(room.bounds));
   },
   focusEntity(id: string, radius = 3.2) {
     const p = entityPositions.get(id);

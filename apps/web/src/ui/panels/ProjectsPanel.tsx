@@ -15,6 +15,8 @@ import { useState } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { simulationHost } from '../../bridge/simulation-host.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
+import { useGitHubStore } from '../../github/github-store.ts';
+import { floorShort } from '../../world3d/floors.ts';
 import { whenLabel } from '../shared/time.ts';
 import { btn, btnPrimary, Dot, describeError, input, SectionTitle } from '../shared/ui.tsx';
 import { PRIORITY_LABEL, TASK_STATUS_COLOR, TASK_STATUS_LABEL } from '../theme/labels.ts';
@@ -36,7 +38,8 @@ const SHOWN_STATUSES = TASK_STATUSES.filter((s) => s !== 'CANCELLED');
 
 /** Freelance and internal projects with their (fictional) tasks. */
 export function ProjectsPanel() {
-  const projects = useSimStore((s) => s.projects);
+  const floor = useUiStore((s) => s.floor);
+  const projects = useSimStore((s) => s.projects).filter((p) => p.floorId === floor);
   const tasks = useSimStore((s) => s.tasks);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -55,9 +58,14 @@ export function ProjectsPanel() {
           </button>
         }
       >
-        Projetos
+        Projetos · {floorShort(floor)}
       </SectionTitle>
       {creating && <ProjectForm onDone={() => setCreating(false)} />}
+      {projects.length === 0 && !creating && (
+        <p data-testid="projects-empty" className="text-xs text-ink-soft">
+          Nenhum projeto neste andar.
+        </p>
+      )}
       <ul className="space-y-1.5">
         {projects.map((p) => {
           const own = tasks.filter((t) => t.projectId === p.id);
@@ -87,7 +95,74 @@ export function ProjectsPanel() {
           );
         })}
       </ul>
+      <Repositories />
     </section>
+  );
+}
+
+/** Repositories of this floor's GitHub account (read-only, ADR-0011). */
+function Repositories() {
+  const floor = useUiStore((s) => s.floor);
+  const github = useGitHubStore((s) => s[floor]);
+  const [all, setAll] = useState(false);
+  const shown = all ? github.repos : github.repos.slice(0, 8);
+  return (
+    <div data-testid="repos">
+      <SectionTitle
+        extra={
+          <button
+            type="button"
+            data-testid="repos-connections"
+            className={btn}
+            onClick={() => useUiStore.getState().openModal({ kind: 'connections' })}
+          >
+            {github.login ? `@${github.login}` : 'Conectar GitHub'}
+          </button>
+        }
+      >
+        Repositórios GitHub
+      </SectionTitle>
+      {!github.login ? (
+        <p className="text-xs text-ink-soft">
+          {floor === 'floor.1'
+            ? 'Conecte sua conta pessoal para ver os repositórios de freelas e projetos pessoais.'
+            : 'Conecte a conta do trabalho para ver os repositórios da empresa.'}
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {shown.map((r) => (
+            <li
+              key={r.id}
+              data-testid="repo-item"
+              className="rounded-lg bg-paper-2 px-2 py-1 text-xs"
+            >
+              <a
+                href={r.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-2 hover:text-accent"
+              >
+                <span className="truncate font-semibold">{r.fullName}</span>
+                <span className="shrink-0 text-[10px] text-ink-soft">
+                  {r.private ? 'privado' : 'público'}
+                  {r.language && ` · ${r.language}`}
+                </span>
+              </a>
+              {r.description && (
+                <span className="block truncate text-[10px] text-ink-soft">{r.description}</span>
+              )}
+            </li>
+          ))}
+          {github.repos.length > 8 && (
+            <li>
+              <button type="button" className={btn} onClick={() => setAll((a) => !a)}>
+                {all ? 'Mostrar menos' : `Mostrar todos (${github.repos.length})`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -96,12 +171,14 @@ function ProjectForm({ onDone }: { onDone: () => void }) {
   const [client, setClient] = useState('');
   const [kind, setKind] = useState<ProjectKind>('FREELANCE');
   const [error, setError] = useState<string | null>(null);
+  const floorId = useUiStore((s) => s.floor);
   const submit = () => {
     const message = run({
       type: 'CreateProject',
       name,
       client: kind === 'FREELANCE' ? client.trim() || null : null,
       kind,
+      floorId,
     });
     if (message) setError(kind === 'FREELANCE' && !client.trim() ? 'Informe o cliente.' : message);
     else onDone();

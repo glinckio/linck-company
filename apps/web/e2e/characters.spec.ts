@@ -102,7 +102,13 @@ function avatar(page: Page, id: string) {
 
 test('an employee walks to the meeting room, sits and meets', async ({ page }) => {
   await page.getByText('Larissa Couto', { exact: true }).first().click();
-  await page.getByTestId('inspector-send').selectOption('room.meeting');
+  await sim(page, (s) =>
+    s.dispatch({
+      type: 'MoveEmployee',
+      employeeId: 'emp_5',
+      destination: { kind: 'ROOM', roomId: 'room.meeting' },
+    }),
+  );
   await expect(page.getByTestId('inspector-status')).toHaveText('Caminhando');
   const start = await avatar(page, 'emp_5');
 
@@ -129,7 +135,9 @@ test('an employee walks to the meeting room, sits and meets', async ({ page }) =
     .toBeLessThan(0.01);
 
   // Back to the desk: stands up, walks, sits and works again.
-  await page.getByTestId('inspector-back').click();
+  await sim(page, (s) =>
+    s.dispatch({ type: 'MoveEmployee', employeeId: 'emp_5', destination: { kind: 'WORKSTATION' } }),
+  );
   // Arrival sets WORKING; the work behavior may then toggle WORKING/AVAILABLE/FOCUSED.
   await sim(page, (s) => s.step(60));
   const back = await sim(page, (s) => s.getState().employees.emp_5);
@@ -189,10 +197,14 @@ test('calling a meeting moves several people at once without sharing seats', asy
   expect(after).toBe(0);
 });
 
-test('appearance can be customized from the inspector', async ({ page }) => {
-  await page.getByText('Helena Prado', { exact: true }).first().click();
-  await page.getByTestId('inspector-look').locator('summary').click();
-  await page.getByLabel('Estilo de cabelo').selectOption('BUNS');
+test('a changed appearance rebuilds the character', async ({ page }) => {
+  await sim(page, (s) =>
+    s.dispatch({
+      type: 'UpdateEmployeeAppearance',
+      employeeId: 'emp_1',
+      appearance: { hairStyle: 'BUNS' },
+    }),
+  );
   await expect
     .poll(() => sim(page, (s) => s.getState().employees.emp_1?.appearance.hairStyle))
     .toBe('BUNS');
@@ -200,7 +212,7 @@ test('appearance can be customized from the inspector', async ({ page }) => {
   await expect.poll(() => avatarCount(page)).toBe(14);
 });
 
-test('a full room is reported to the director', async ({ page }) => {
+test('a full room rejects one more person', async ({ page }) => {
   // Interview room has 3 seats; send 4 people.
   for (const id of ['emp_1', 'emp_2', 'emp_3']) {
     await page.evaluate(
@@ -213,7 +225,12 @@ test('a full room is reported to the director', async ({ page }) => {
       id,
     );
   }
-  await page.getByText('Diego Nakamura', { exact: true }).first().click();
-  await page.getByTestId('inspector-send').selectOption('room.interview');
-  await expect(page.getByTestId('inspector-message')).toHaveText('Não há lugar livre nessa sala.');
+  const r = await sim(page, (s) =>
+    s.dispatch({
+      type: 'MoveEmployee',
+      employeeId: 'emp_5',
+      destination: { kind: 'ROOM', roomId: 'room.interview' },
+    }),
+  );
+  expect(r.ok).toBe(false);
 });

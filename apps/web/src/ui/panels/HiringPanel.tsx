@@ -200,7 +200,9 @@ function CandidateCard({ candidate: c }: { candidate: DeepReadonly<Candidate> })
   const [message, setMessage] = useState<string | null>(null);
   const meeting = meetings.find((m) => m.id === c.interviewMeetingId);
   const visitor = employees.find((e) => e.id === c.employeeId);
-  const available = freeDesks(employees);
+  // New hires join the floor being viewed (floors never share people's work).
+  const floor = useUiStore((s) => s.floor);
+  const available = freeDesks(employees, floor);
   const desk = deskId || available[0] || '';
 
   return (

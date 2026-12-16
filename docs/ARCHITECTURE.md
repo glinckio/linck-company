@@ -44,6 +44,10 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `core/src/application` | comandos, handlers, serviços (`services/`: trabalho, rotina, reuniões, presença, diretor, contratação, equipe), queries, seed da empresa inicial |
 | `web/src/bridge` | host do motor (empresa real em tempo real ou `?demo`), projeção para UI, stores Zustand, persistência em `localStorage` |
 | `web/src/calendar` | conexões só leitura com Google Agenda (GIS) e Microsoft 365/Teams (MSAL + Graph), conversão data real ↔ minuto da simulação, sincronização |
+| `web/src/vault` | cofre de credenciais por andar (`floorVault`, chaves `empresa-virtual/vault/<andar>/…`) — ADR-0011 |
+| `web/src/theme` | temas visuais (paleta da cena, pisos, luzes, decoração, tokens da UI) e `applyTheme` — ADR-0012 |
+| `web/src/world3d/decor` | decoração 3D por tema: pontos livres do layout (`anchors`), peças e animações (`kit`), malhas estáticas fundidas (`Baked`) — ADR-0012 |
+| `web/src/github` | GitHub só leitura por token fine-grained (conta e repositórios), um por andar |
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 
@@ -70,6 +74,8 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0008](adr/0008-empresa-simulada.md) | Fases 3–4: rotina por borda, reuniões, tarefas, diretor/secretária, contratação |
 | [0009](adr/0009-persistencia-e-schema-v3.md) | Persistência local e schema v3 com migração |
 | [0010](adr/0010-empresa-real-agendas-e-interface.md) | Empresa real, tempo real, agendas Google/Teams, interface recolhível, tema neon (schema v4) |
+| [0011](adr/0011-andares-e-cofres-por-andar.md) | Prédio de 2 andares, isolamento entre andares, cofre por andar, GitHub (schema v5) |
+| [0012](adr/0012-temas-visuais.md) | Temas visuais trocáveis (cena + painéis) |
 
 ## Limitações conhecidas (Fase 4)
 

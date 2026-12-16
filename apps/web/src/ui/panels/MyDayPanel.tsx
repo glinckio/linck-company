@@ -209,7 +209,7 @@ function Agenda() {
           type="button"
           data-testid="agenda-calendars"
           className={btn}
-          onClick={() => openModal({ kind: 'calendars' })}
+          onClick={() => openModal({ kind: 'connections', floor: 'floor.1' })}
         >
           Agendas Google / Teams
         </button>

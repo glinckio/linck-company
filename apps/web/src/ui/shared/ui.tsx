@@ -67,6 +67,8 @@ export function describeError(error: CommandError): string {
       return 'Essa mudança de estado não é permitida.';
     case 'NOT_STAFF':
       return 'Só funcionários ativos.';
+    case 'FLOOR_MISMATCH':
+      return 'Andares não se misturam: só quem trabalha neste andar pode pegar esse trabalho.';
     case 'INVALID_FIELD':
       return `Campo inválido: ${FIELD_LABEL[error.field] ?? error.field}.`;
     default:

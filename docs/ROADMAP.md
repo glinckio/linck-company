@@ -10,7 +10,9 @@
 | 2 | Avatares e movimentação | ✅ concluída — `055eadd`. Diretor pediu commit/merge e disse que "está ficando bom"; melhorias visuais futuras ficam abertas. |
 | 3 | Motor empresarial simulado + **agenda/tarefas do diretor e secretária (simulada)** | ✅ concluída — ver [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md), ADR-0008/0009 |
 | 4 | Gestão e contratação | ✅ concluída — **aguarda checkpoint do MVP com o diretor** |
-| 4.1 | Empresa real (só Danielly), tempo real, agendas Google/Teams, modal de eventos, interface recolhível, tema neon | ✅ implementada — ADR-0010 (aguarda checkpoint visual) |
+| 4.1 | Empresa real (só Danielly), tempo real, agendas Google/Teams, modal de eventos, interface recolhível, tema neon | ✅ concluída — `c1a1aba`, ADR-0010 |
+| 4.2 | Prédio de 2 andares (1º pessoal, 2º trabalho), isolamento entre andares, cofre de credenciais por andar, GitHub por andar (token fine-grained) | ✅ implementada — ADR-0011 (aguarda checkpoint visual) |
+| 4.3 | Temas visuais (Neon padrão, Halloween, Futurista) com decoração 3D própria em cada tema, botão Tema e tecla T | ✅ implementada — ADR-0012 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -36,7 +38,22 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
 - Empresa real: só a recepcionista Danielly Laise; diretor Gabriel Linck no topo.
 - Tempo real por padrão; a empresa de demonstração fica em `?demo` (dev/testes).
 - Modal "Novo evento" e agendas Google / Microsoft Teams (só leitura) — precisam de Client IDs em `apps/web/.env.local`.
-- Dock para esconder painéis (P/E/C), modo foco (H), novo evento (N); tema escuro neon.
+- Dock para esconder painéis (P/E/C), modo foco (H); tema escuro neon.
+
+### Ajustes de interface (2026-12-16)
+- Barra superior da empresa real: só dia, hora e pausar. Velocidades, avançar tempo e
+  recomeçar ficam só na demo (`?demo`). Sem botão "+ Evento" nem tecla N: novos eventos
+  serão pedidos à recepcionista. Até ela virar agente, o "+ Evento" fica no painel **Meu dia**.
+- Painel do funcionário mais resumido: cabeçalho com status e local, cartões **Trabalho**
+  (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
+  pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
+  "Voltar à mesa" e Aparência.
+
+### Fase 4.2 (ADR-0011)
+- 1º andar · Pessoal: recepcionista, agendas (Google pessoal + Teams do trabalho), freelas e projetos pessoais, GitHub pessoal.
+- 2º andar · Trabalho: projetos e GitHub da empresa onde o diretor trabalha. Andares ligados por elevador.
+- Tarefas e pessoas não cruzam andares (`FLOOR_MISMATCH`); cada andar tem o seu cofre no navegador.
+- Seletor de andar na barra superior e tecla F; modal **Conexões** por andar.
 
 **Agentes de desenvolvimento nos freelas:** fora do roadmap por fase — ficam para o fim,
 **só quando o diretor mandar**.
@@ -53,3 +70,5 @@ Checkpoint do MVP com o diretor (visual + funcional). Só depois: Fase 5 (agente
 - Warning `THREE.Clock deprecated` vem do R3F; inofensivo.
 - Caminhada lenta faz reuniões reunirem 40 min antes; log de eventos movimentado (sem filtro).
 - Câmera segue quem saiu do prédio (avatar some).
+- Cofres por andar são isolamento lógico no navegador (não criptografado); conexão real ao GitHub ainda não testada com token do diretor.
+- Elevador instantâneo; câmera não troca de andar sozinha ao seguir alguém no elevador.

@@ -7,6 +7,10 @@ import { clockOf, dateLabel } from '../shared/time.ts';
 const speedLabel = (s: number) => (s === REALTIME_SPEED ? 'Real' : `${s}×`);
 const speedId = (s: number) => (s === REALTIME_SPEED ? 'real' : String(s));
 
+/**
+ * Clock and pause. The real company runs in real time, so speeds, time skips and the reset
+ * button only exist in the demo company (development and E2E).
+ */
 export function TimeControls() {
   const paused = useSimStore((s) => s.paused);
   const speed = useSimStore((s) => s.speed);
@@ -42,21 +46,23 @@ export function TimeControls() {
       >
         {paused ? '▶ Retomar' : '❚❚ Pausar'}
       </button>
-      <div className="flex overflow-hidden rounded-full border border-line">
-        {SIM_SPEEDS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            data-testid={`speed-${speedId(s)}`}
-            aria-pressed={s === speed}
-            title={s === REALTIME_SPEED ? 'Tempo real (1 min = 1 min)' : `1 s = ${s} min`}
-            className={`px-2 py-1 font-mono text-xs ${s === speed ? 'bg-accent text-night' : 'text-ink-soft hover:bg-paper-2'}`}
-            onClick={() => simulationHost.dispatch({ type: 'SetSimulationSpeed', speed: s })}
-          >
-            {speedLabel(s)}
-          </button>
-        ))}
-      </div>
+      {demo && (
+        <div className="flex overflow-hidden rounded-full border border-line">
+          {SIM_SPEEDS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              data-testid={`speed-${speedId(s)}`}
+              aria-pressed={s === speed}
+              title={s === REALTIME_SPEED ? 'Tempo real (1 min = 1 min)' : `1 s = ${s} min`}
+              className={`px-2 py-1 font-mono text-xs ${s === speed ? 'bg-accent text-night' : 'text-ink-soft hover:bg-paper-2'}`}
+              onClick={() => simulationHost.dispatch({ type: 'SetSimulationSpeed', speed: s })}
+            >
+              {speedLabel(s)}
+            </button>
+          ))}
+        </div>
+      )}
       {demo && (
         <>
           <button
@@ -79,7 +85,7 @@ export function TimeControls() {
           </button>
         </>
       )}
-      {confirmReset ? (
+      {!demo ? null : confirmReset ? (
         <span className="flex items-center gap-1 text-xs">
           Recomeçar a empresa do zero?
           <button

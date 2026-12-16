@@ -9,6 +9,7 @@ import { simulationHost } from '../../bridge/simulation-host.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { STATUS_COLOR } from '../../ui/theme/labels.ts';
 import { FLOOR_Y } from '../constants.ts';
+import { floorOfRoomId } from '../floors.ts';
 import { GEO, material } from '../materials.ts';
 import { HighlightContext, SelectionRing } from '../objects/Part.tsx';
 import { entityPositions } from '../registry.ts';
@@ -131,8 +132,11 @@ const Avatar = memo(function Avatar({
     const e = state.employees[id];
     const g = group.current;
     if (!e || !g) return;
-    // Outside the building (not arrived yet, gone home, lunch out): not rendered.
-    const outside = e.location.roomId === null && e.movement === null;
+    // Outside the building (not arrived yet, gone home, lunch out) or on another floor than
+    // the one shown: not rendered.
+    const outside =
+      (e.location.roomId === null && e.movement === null) ||
+      floorOfRoomId(e.location.roomId) !== useUiStore.getState().floor;
     g.visible = !outside;
     if (outside) {
       g.position.y = HIDDEN_Y;

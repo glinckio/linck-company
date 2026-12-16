@@ -6,13 +6,20 @@ import type { Page } from '@playwright/test';
  */
 export async function openApp(
   page: Page,
-  { demo = true, tab = 'team' }: { demo?: boolean; tab?: string } = {},
+  {
+    demo = true,
+    tab = 'team',
+    floor = 'floor.1',
+  }: { demo?: boolean; tab?: string; floor?: string } = {},
 ) {
-  await page.addInitScript((sideTab) => {
-    localStorage.setItem(
-      'empresa-virtual/ui',
-      JSON.stringify({ panels: { side: true, events: true, camera: true }, sideTab }),
-    );
-  }, tab);
+  await page.addInitScript(
+    ({ sideTab, floor }) => {
+      localStorage.setItem(
+        'empresa-virtual/ui',
+        JSON.stringify({ panels: { side: true, events: true, camera: true }, sideTab, floor }),
+      );
+    },
+    { sideTab: tab, floor },
+  );
   await page.goto(demo ? '/?demo' : '/');
 }

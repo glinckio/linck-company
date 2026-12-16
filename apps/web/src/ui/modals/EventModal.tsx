@@ -7,7 +7,7 @@ import { dateFieldOf, simMinuteFromFields } from '../../calendar/wall-clock.ts';
 import { Field, Modal } from '../shared/Modal.tsx';
 import { suggestTime } from '../shared/time.ts';
 import { btn, btnPrimary, describeError, input } from '../shared/ui.tsx';
-import { AGENDA_KIND_LABEL } from '../theme/labels.ts';
+import { AGENDA_KIND_LABEL, roomName } from '../theme/labels.ts';
 
 const BOOKABLE_ROOMS = INITIAL_LAYOUT.rooms.filter((r) =>
   (MEETING_ROOM_KINDS as readonly string[]).includes(r.kind),
@@ -133,7 +133,7 @@ export function EventModal({ day }: { day: number | null }) {
             <option value="">Fora do escritório / online</option>
             {BOOKABLE_ROOMS.map((r) => (
               <option key={r.id} value={r.id}>
-                No escritório: {r.name}
+                No escritório: {roomName(r.id)}
               </option>
             ))}
           </select>

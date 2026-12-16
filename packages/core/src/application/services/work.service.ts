@@ -8,6 +8,7 @@ import {
   type Task,
   type TaskStatus,
 } from '../../domain/work/work.ts';
+import { type FloorId, isFloorId } from '../../domain/world/layout.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
 import type { Command, CommandError } from '../commands/commands.ts';
@@ -78,12 +79,17 @@ export function createProject(
   }
   if (cmd.budget != null && !(cmd.budget >= 0))
     return err({ code: 'INVALID_FIELD', field: 'budget' });
+  const floorId = cmd.floorId ?? 'floor.1';
+  if (!isFloorId(floorId) || !ctx.layout.layout.floors.some((f) => f.id === floorId)) {
+    return err({ code: 'INVALID_FIELD', field: 'floorId' });
+  }
   const id = ctx.nextId('prj');
   ctx.state.projects[id] = {
     id,
     name: cmd.name.trim(),
     client: cmd.client?.trim() ?? null,
     kind: cmd.kind,
+    floorId,
     status: 'ACTIVE',
     description: cmd.description?.trim() ?? '',
     createdAtMinute: ctx.state.clock.minute,
@@ -98,12 +104,21 @@ export function createProject(
   return ok(undefined);
 }
 
-function checkAssignee(ctx: EngineContext, assigneeId: string | null): Handled {
+/** Floor of an employee's desk (null without a desk). People work on their desk's floor. */
+export function floorOfEmployee(ctx: EngineContext, e: Employee): FloorId | null {
+  const ws = e.workstationId ? ctx.layout.workstations.get(e.workstationId) : undefined;
+  return ws ? (ctx.layout.rooms.get(ws.roomId)?.floorId ?? null) : null;
+}
+
+function checkAssignee(ctx: EngineContext, assigneeId: string | null, floorId: FloorId): Handled {
   if (assigneeId === null) return ok(undefined);
   const e = ctx.state.employees[assigneeId];
   if (!e) return err({ code: 'UNKNOWN_EMPLOYEE', employeeId: assigneeId });
   if (e.employment !== 'STAFF' || e.departing)
     return err({ code: 'NOT_STAFF', employeeId: assigneeId });
+  if (floorOfEmployee(ctx, e) !== floorId) {
+    return err({ code: 'FLOOR_MISMATCH', entityId: assigneeId });
+  }
   return ok(undefined);
 }
 
@@ -115,14 +130,18 @@ export function createTask(
   const project = state.projects[cmd.projectId];
   if (!project) return err({ code: 'UNKNOWN_PROJECT', projectId: cmd.projectId });
   if (!validText(cmd.title)) return err({ code: 'INVALID_NAME', field: 'title' });
-  const assignee = checkAssignee(ctx, cmd.assigneeId);
+  const assignee = checkAssignee(ctx, cmd.assigneeId, project.floorId);
   if (!assignee.ok) return assignee;
   const effort = cmd.effortMinutes ?? 120;
   if (!Number.isInteger(effort) || effort < 1 || effort > 60 * 40) {
     return err({ code: 'INVALID_FIELD', field: 'effortMinutes' });
   }
   for (const dep of cmd.dependsOn ?? []) {
-    if (!state.tasks[dep]) return err({ code: 'UNKNOWN_TASK', taskId: dep });
+    const other = state.tasks[dep];
+    if (!other) return err({ code: 'UNKNOWN_TASK', taskId: dep });
+    if (state.projects[other.projectId]?.floorId !== project.floorId) {
+      return err({ code: 'FLOOR_MISMATCH', entityId: dep });
+    }
   }
   const discipline: Discipline =
     cmd.discipline ??
@@ -167,7 +186,8 @@ export function assignTask(
   if (!task) return err({ code: 'UNKNOWN_TASK', taskId: cmd.taskId });
   if (!isOpenTask(task))
     return err({ code: 'INVALID_TASK_TRANSITION', from: task.status, to: task.status });
-  const assignee = checkAssignee(ctx, cmd.assigneeId);
+  const floorId = ctx.state.projects[task.projectId]?.floorId ?? 'floor.1';
+  const assignee = checkAssignee(ctx, cmd.assigneeId, floorId);
   if (!assignee.ok) return assignee;
   if (task.assigneeId === cmd.assigneeId) return err({ code: 'NO_CHANGE' });
   assignTaskTo(ctx, task, cmd.assigneeId, 'ordem do diretor');
@@ -244,9 +264,15 @@ export function dependenciesDone(ctx: EngineContext, task: Task): boolean {
 }
 
 /** Open tasks of someone leaving go back to the pool. */
-export function releaseTasksOf(ctx: EngineContext, employeeId: string): void {
+export function releaseTasksOf(
+  ctx: EngineContext,
+  employeeId: string,
+  reason = 'responsável saiu da empresa',
+  keepFloor: FloorId | null = null,
+): void {
   for (const t of Object.values(ctx.state.tasks)) {
     if (t.assigneeId !== employeeId || !isOpenTask(t)) continue;
-    assignTaskTo(ctx, t, null, 'responsável saiu da empresa');
+    if (keepFloor !== null && ctx.state.projects[t.projectId]?.floorId === keepFloor) continue;
+    assignTaskTo(ctx, t, null, reason);
   }
 }

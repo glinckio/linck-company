@@ -40,12 +40,15 @@ test('starts with only the receptionist, the director name and real time', async
   const state = await sim(page, (s) => s.getState());
   expect(Object.values(state.employees).map((e) => e.name)).toEqual(['Danielly Laise']);
   expect(state.clock.speed).toBeCloseTo(1 / 60);
-  await expect(page.getByTestId('speed-real')).toHaveAttribute('aria-pressed', 'true');
+  // Real time only: no speed buttons, no reset, no "new event" in the top bar.
+  await expect(page.getByTestId('speed-real')).toHaveCount(0);
+  await expect(page.getByTestId('reset-sim')).toHaveCount(0);
+  await expect(page.getByTestId('dock-new-event')).toHaveCount(0);
   await expect(page.getByTestId('briefing')).toContainText('Danielly Laise');
 });
 
 test('a manual event is created in the modal and survives a reload', async ({ page }) => {
-  await page.getByTestId('dock-new-event').click();
+  await page.getByTestId('agenda-new').click();
   const modal = page.getByTestId('event-modal');
   await expect(modal).toBeVisible();
   // Tomorrow, so it is never in the past whatever time the test runs.
@@ -99,8 +102,8 @@ test('panels can be hidden and shown (dock, keyboard and focus mode)', async ({ 
 });
 
 test('calendar connections explain what to configure', async ({ page }) => {
-  await page.getByTestId('dock-calendars').click();
-  const modal = page.getByTestId('calendars-modal');
+  await page.getByTestId('dock-connections').click();
+  const modal = page.getByTestId('connections-modal');
   await expect(modal).toBeVisible();
   await expect(page.getByTestId('calendar-GOOGLE')).toBeVisible();
   await expect(page.getByTestId('calendar-MICROSOFT')).toBeVisible();

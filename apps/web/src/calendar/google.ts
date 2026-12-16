@@ -111,7 +111,7 @@ export function createGoogleProvider(clientId: string | undefined): CalendarProv
 
   return {
     id: 'GOOGLE',
-    label: 'Google Agenda',
+    label: 'Google Agenda (pessoal)',
     configured: Boolean(clientId),
     async connect() {
       const accessToken = await requestToken('consent');

@@ -1,4 +1,7 @@
+import { type FloorId, isFloorId } from '@empresa/core';
 import { create } from 'zustand';
+import { applyTheme } from '../theme/apply.ts';
+import { isThemeId, THEMES, type ThemeId } from '../theme/themes.ts';
 
 export type Selection =
   | { kind: 'employee'; id: string }
@@ -13,7 +16,11 @@ export type SideTab = 'team' | 'day' | 'projects' | 'hiring';
 /** Floating panels the director can show or hide. */
 export type PanelKey = 'side' | 'events' | 'camera';
 
-export type Modal = { kind: 'event'; day: number | null } | { kind: 'calendars' } | null;
+export type Modal =
+  | { kind: 'event'; day: number | null }
+  /** Connections of one floor (defaults to the floor being viewed). */
+  | { kind: 'connections'; floor?: FloorId }
+  | null;
 
 interface UiState {
   selection: Selection;
@@ -29,6 +36,12 @@ interface UiState {
   /** Hides every panel (clean view of the office). */
   focusMode: boolean;
   modal: Modal;
+  /** Floor shown in the scene (one at a time). Panels follow it. */
+  floor: FloorId;
+  /** Visual theme of the whole company (scene + panels). */
+  themeId: ThemeId;
+  setTheme: (id: ThemeId) => void;
+  setFloor: (floor: FloorId) => void;
   setSideTab: (tab: SideTab) => void;
   select: (selection: Selection) => void;
   hover: (id: string | null) => void;
@@ -43,7 +56,10 @@ interface UiState {
 const PREFS_KEY = 'empresa-virtual/ui';
 const DEFAULT_PANELS: Record<PanelKey, boolean> = { side: true, events: false, camera: true };
 
-type Prefs = Pick<UiState, 'panels' | 'showNames' | 'showRoomLabels' | 'sideTab'>;
+type Prefs = Pick<
+  UiState,
+  'panels' | 'showNames' | 'showRoomLabels' | 'sideTab' | 'floor' | 'themeId'
+>;
 
 function loadPrefs(): Partial<Prefs> {
   try {
@@ -55,6 +71,8 @@ function loadPrefs(): Partial<Prefs> {
 }
 
 const prefs = loadPrefs();
+const initialTheme: ThemeId = isThemeId(prefs.themeId) ? prefs.themeId : 'neon';
+applyTheme(THEMES[initialTheme]);
 
 /** Interaction state. Never holds business state or per-frame render state (ADR-0004). */
 export const useUiStore = create<UiState>((set) => ({
@@ -69,6 +87,18 @@ export const useUiStore = create<UiState>((set) => ({
   panels: { ...DEFAULT_PANELS, ...prefs.panels },
   focusMode: false,
   modal: null,
+  floor: isFloorId(prefs.floor) ? prefs.floor : 'floor.1',
+  themeId: initialTheme,
+  // Colors are applied before the state changes, so the remounted scene reads them.
+  setTheme: (themeId) => {
+    applyTheme(THEMES[themeId]);
+    set({ themeId });
+  },
+  // Selection and camera follow belong to the floor being left.
+  setFloor: (floor) =>
+    set((s) =>
+      s.floor === floor ? {} : { floor, selection: null, followId: null, hoveredId: null },
+    ),
   setSideTab: (sideTab) => set({ sideTab }),
   select: (selection) => set({ selection }),
   hover: (hoveredId) => set({ hoveredId }),
@@ -88,6 +118,8 @@ useUiStore.subscribe((s) => {
       showNames: s.showNames,
       showRoomLabels: s.showRoomLabels,
       sideTab: s.sideTab,
+      floor: s.floor,
+      themeId: s.themeId,
     };
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
   } catch {

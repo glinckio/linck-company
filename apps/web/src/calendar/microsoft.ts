@@ -64,7 +64,7 @@ export function createMicrosoftProvider(
 
   return {
     id: 'MICROSOFT',
-    label: 'Microsoft (Teams/Outlook)',
+    label: 'Microsoft Teams (trabalho)',
     configured: Boolean(clientId),
     async connect() {
       const pca = await app();

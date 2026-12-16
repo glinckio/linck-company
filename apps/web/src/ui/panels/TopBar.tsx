@@ -1,14 +1,9 @@
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { type PanelKey, useUiStore } from '../../bridge/ui-store.ts';
+import { FLOORS } from '../../world3d/floors.ts';
+import { ThemePicker } from '../controls/ThemePicker.tsx';
 import { TimeControls } from '../controls/TimeControls.tsx';
-import {
-  IconCalendar,
-  IconCamera,
-  IconEyeOff,
-  IconList,
-  IconPanel,
-  IconPlus,
-} from '../shared/icons.tsx';
+import { IconCalendar, IconCamera, IconEyeOff, IconList, IconPanel } from '../shared/icons.tsx';
 
 const DOCK: { key: PanelKey; label: string; hint: string; Icon: () => React.JSX.Element }[] = [
   { key: 'side', label: 'Painel', hint: 'P', Icon: IconPanel },
@@ -23,10 +18,11 @@ export function TopBar() {
   const companyName = useSimStore((s) => s.companyName);
   const directorName = useSimStore((s) => s.directorName);
   const panels = useUiStore((s) => s.panels);
-  const { togglePanel, openModal, setFocusMode } = useUiStore.getState();
+  const floor = useUiStore((s) => s.floor);
+  const { togglePanel, openModal, setFocusMode, setFloor } = useUiStore.getState();
 
   return (
-    <header className="glass pointer-events-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl px-4 py-2">
+    <header className="glass pointer-events-auto relative z-30 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl px-4 py-2">
       <div className="flex items-center gap-3">
         <span className="h-2.5 w-2.5 rounded-full bg-accent shadow-[0_0_10px] shadow-accent" />
         <div className="leading-tight">
@@ -37,6 +33,28 @@ export function TopBar() {
             Diretor · {directorName}
           </p>
         </div>
+        <nav
+          aria-label="Andar"
+          title="Trocar de andar (F)"
+          className="ml-2 flex items-center rounded-full border border-line p-0.5"
+        >
+          {FLOORS.map((f) => {
+            const [num, name] = f.name.split(' · ');
+            const active = f.id === floor;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                data-testid={`floor-${f.id}`}
+                aria-pressed={active}
+                className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${active ? 'bg-accent font-semibold text-night' : 'text-ink-soft hover:text-ink'}`}
+                onClick={() => setFloor(f.id)}
+              >
+                {num?.replace(' andar', '')} {name}
+              </button>
+            );
+          })}
+        </nav>
       </div>
       <TimeControls />
       <nav aria-label="Interface" className="flex items-center gap-1">
@@ -55,25 +73,16 @@ export function TopBar() {
           </button>
         ))}
         <span className="mx-1 h-5 w-px bg-line" />
+        <ThemePicker />
         <button
           type="button"
-          data-testid="dock-calendars"
-          title="Agendas conectadas (Google, Teams)"
+          data-testid="dock-connections"
+          title="Conexões deste andar (agendas, GitHub)"
           className={`${dockBtn} text-ink-soft`}
-          onClick={() => openModal({ kind: 'calendars' })}
+          onClick={() => openModal({ kind: 'connections' })}
         >
           <IconCalendar />
-          <span className="hidden xl:inline">Agendas</span>
-        </button>
-        <button
-          type="button"
-          data-testid="dock-new-event"
-          title="Novo evento (N)"
-          className="flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-night hover:brightness-110"
-          onClick={() => openModal({ kind: 'event', day: null })}
-        >
-          <IconPlus />
-          Evento
+          <span className="hidden xl:inline">Conexões</span>
         </button>
         <button
           type="button"

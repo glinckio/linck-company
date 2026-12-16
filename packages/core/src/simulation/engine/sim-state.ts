@@ -12,8 +12,10 @@ import type { ClockState } from '../clock/sim-time.ts';
 /**
  * v2 (Phase 2): employees gained position, heading and movement.
  * v3 (Phases 3–4): routine, tasks, projects, meetings, director agenda, hiring, activity.
+ * v4 (Phase 4.1): director name, external agenda sources.
+ * v5 (Phase 4.2): two-floor building (office.v3); projects belong to a floor.
  */
-export const SIM_STATE_SCHEMA_VERSION = 4;
+export const SIM_STATE_SCHEMA_VERSION = 5;
 
 /** Compact copy of an event kept in an employee's activity history. */
 export type ActivityEntry = Pick<CoreEvent, 'id' | 'type' | 'simMinute' | 'entityId' | 'payload'>;

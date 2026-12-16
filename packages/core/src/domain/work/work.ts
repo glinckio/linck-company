@@ -1,5 +1,6 @@
 import type { DepartmentKind } from '../departments/department.ts';
 import type { Role } from '../employees/employee.ts';
+import type { FloorId } from '../world/layout.ts';
 
 /** A freelance job for an external client, or an internal initiative. */
 export const PROJECT_KINDS = ['FREELANCE', 'INTERNAL'] as const;
@@ -14,6 +15,11 @@ export interface Project {
   /** Client of a freelance project (null for internal ones). */
   client: string | null;
   kind: ProjectKind;
+  /**
+   * Floor that owns the project. Work is never handed across floors: floor 1 holds the
+   * director's freelance and personal projects, floor 2 the company he works for.
+   */
+  floorId: FloorId;
   status: ProjectStatus;
   description: string;
   createdAtMinute: number;
