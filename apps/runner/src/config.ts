@@ -20,6 +20,8 @@ export interface RunnerConfig {
   githubTokens: Readonly<Record<Floor, string | null>>;
   /** Where repositories are cloned from (tests point it at local bare repos). */
   gitBaseUrl: string;
+  /** GitHub REST API, used to open the team's pull requests. */
+  githubApiUrl: string;
   maxConcurrent: number;
   defaultTimeoutMinutes: number;
   maxTimeoutMinutes: number;
@@ -63,6 +65,10 @@ export function loadConfig(env: Env = process.env): RunnerConfig {
       'floor.2': nonEmpty(env.GITHUB_TOKEN_FLOOR_2),
     },
     gitBaseUrl: (nonEmpty(env.RUNNER_GIT_BASE_URL) ?? 'https://github.com').replace(/\/+$/, ''),
+    githubApiUrl: (nonEmpty(env.RUNNER_GITHUB_API_URL) ?? 'https://api.github.com').replace(
+      /\/+$/,
+      '',
+    ),
     maxConcurrent: int(env, 'RUNNER_MAX_CONCURRENT', 1, 1, 8),
     defaultTimeoutMinutes: Math.min(int(env, 'RUNNER_TIMEOUT_MINUTES', 45, 1, 24 * 60), maxTimeout),
     maxTimeoutMinutes: maxTimeout,

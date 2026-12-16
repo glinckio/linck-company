@@ -38,7 +38,7 @@ export type Command =
       appearance?: EmployeeAppearance;
       skills?: string[];
       /** Makes the employee the face of a real AI agent (ADR-0014). */
-      agent?: AgentLink;
+      agent?: Pick<AgentLink, 'engine'>;
     }
   | { type: 'ChangeEmployeeStatus'; employeeId: string; to: EmployeeStatus; reason: string }
   | {
@@ -65,6 +65,8 @@ export type Command =
       repository?: string | null;
     }
   | { type: 'SetProjectRepository'; projectId: string; repository: string | null }
+  /** Runner report (ADR-0014 stage 4): what an agent is doing; null = idle. */
+  | { type: 'SetAgentActivity'; employeeId: string; summary: string | null }
   | {
       type: 'CreateTask';
       projectId: string;

@@ -118,6 +118,7 @@ test('projects stay on the floor they were created on', async ({ page }) => {
 });
 
 test("GitHub tokens live in each floor's own vault", async ({ page }) => {
+  test.slow(); // Connects, creates a project from a repository and switches floors.
   await openApp(page, { demo: false, tab: 'day', floor: 'floor.2' });
   await page.getByTestId('dock-connections').click();
   const modal = page.getByTestId('connections-modal');
@@ -140,6 +141,15 @@ test("GitHub tokens live in each floor's own vault", async ({ page }) => {
   // Repositories show in the development room of the floor.
   await page.getByTestId('cam-room').selectOption('f2.room.engineering');
   await expect(page.getByTestId('repo-item')).toContainText('acme/portal');
+  // A repository becomes a floor-2 project in one click; a second click just opens it.
+  await expect(page.getByTestId('repo-use')).toHaveText('Criar projeto com este repositório');
+  await page.getByTestId('repo-use').click();
+  const created = page.getByTestId('project-item').filter({ hasText: 'portal' });
+  await expect(created.getByTestId('project-repo')).toHaveText('acme/portal');
+  await expect(created.getByTestId('project-repo-input')).toHaveValue('acme/portal');
+  await expect(page.getByTestId('repo-use')).toHaveText('Abrir projeto');
+  await page.getByTestId('repo-use').click();
+  await expect(page.getByTestId('project-item')).toHaveCount(1);
   const vault = await page.evaluate(() => ({
     work: localStorage.getItem('empresa-virtual/vault/floor.2/github.token'),
     personal: localStorage.getItem('empresa-virtual/vault/floor.1/github.token'),

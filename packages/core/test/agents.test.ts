@@ -195,7 +195,7 @@ describe('project repository', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(Object.values(migrated.value.employees).every((e) => e.agent === null)).toBe(true);
     expect(Object.values(migrated.value.projects).every((p) => p.repository === null)).toBe(true);
   });
@@ -209,7 +209,7 @@ describe('accountant (ADR-0015)', () => {
     const engine = realCompany();
     const marcos = accountant(engine);
     expect(marcos?.name).toBe(ACCOUNTANT_NAME);
-    expect(marcos?.agent).toEqual({ engine: 'CLAUDE_CODE' });
+    expect(marcos?.agent).toEqual({ engine: 'CLAUDE_CODE', activity: null });
     expect(marcos?.workstationId).toBe('ws.finance');
     const dept = engine.getState().departments[marcos?.departmentId ?? ''];
     expect(dept).toMatchObject({ kind: 'FINANCE', name: 'Financeiro', roomId: 'room.finance' });
@@ -256,5 +256,76 @@ describe('accountant (ADR-0015)', () => {
       Object.values(older.getState().departments).filter((d) => d.kind === 'FINANCE'),
     ).toHaveLength(1);
     expect(ensureAccountant(older)).toBe(false);
+  });
+});
+
+describe('agent at work (ADR-0014 stage 4)', () => {
+  const natalia = (engine: SimulationEngine) =>
+    Object.values(engine.getState().employees).find((e) => e.name === 'Natália Freitas');
+  const atDesk = (engine: SimulationEngine) => {
+    const e = natalia(engine);
+    const ws = INITIAL_LAYOUT.workstations.find((w) => w.id === e?.workstationId);
+    return !e?.movement && e?.location.slotId === ws?.seatSlotId;
+  };
+
+  it('goes to the desk and works while the runner reports work, then follows the routine', () => {
+    const engine = realCompany();
+    const events: string[] = [];
+    engine.subscribeAll((e) => events.push(e.type));
+    const id = natalia(engine)?.id ?? '';
+    // Wait until her routine takes her away from the desk (break, lunch or home).
+    for (let i = 0; i < 1440 && natalia(engine)?.routineIntent === 'DESK'; i++) engine.step(1);
+    expect(natalia(engine)?.routineIntent).not.toBe('DESK');
+
+    const r = engine.dispatch({
+      type: 'SetAgentActivity',
+      employeeId: id,
+      summary: '  Implementação ·   Página de contato ',
+    });
+    expect(r.ok).toBe(true);
+    expect(natalia(engine)?.agent?.activity?.summary).toBe('Implementação · Página de contato');
+    expect(natalia(engine)?.routineIntent).toBe('DESK');
+    for (let i = 0; i < 60 && !atDesk(engine); i++) engine.step(1);
+    engine.step(1);
+    expect(atDesk(engine)).toBe(true);
+    expect(natalia(engine)?.status).toBe('WORKING');
+
+    // A new summary changes the bubble only: no event, still working at the desk.
+    const before = events.filter((t) => t === 'AgentActivityChanged').length;
+    engine.dispatch({ type: 'SetAgentActivity', employeeId: id, summary: 'QA · testes' });
+    expect(events.filter((t) => t === 'AgentActivityChanged').length).toBe(before);
+    expect(natalia(engine)?.agent?.activity?.summary).toBe('QA · testes');
+
+    engine.dispatch({ type: 'SetAgentActivity', employeeId: id, summary: null });
+    expect(natalia(engine)?.agent?.activity).toBeNull();
+    expect(events.filter((t) => t === 'AgentActivityChanged')).toHaveLength(2);
+    engine.step(1);
+    expect(natalia(engine)?.status).not.toBe('WORKING');
+  });
+
+  it('only agents report activity', () => {
+    const engine = realCompany();
+    const human = Object.values(engine.getState().employees).find((e) => !e.agent);
+    expect(
+      engine.dispatch({ type: 'SetAgentActivity', employeeId: human?.id ?? '', summary: 'x' }),
+    ).toEqual({ ok: false, error: { code: 'INVALID_FIELD', field: 'employeeId' } });
+    expect(engine.dispatch({ type: 'SetAgentActivity', employeeId: 'nope', summary: 'x' }).ok).toBe(
+      false,
+    );
+  });
+
+  it('migrates v8: agents start idle', () => {
+    const engine = realCompany();
+    const s = JSON.parse(JSON.stringify(engine.getState()));
+    s.schemaVersion = 8;
+    for (const e of Object.values(s.employees) as { agent: Record<string, unknown> | null }[]) {
+      if (e.agent) delete e.agent.activity;
+    }
+    const migrated = migrateState(s);
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    const withAgent = Object.values(migrated.value.employees).filter((e) => e.agent);
+    expect(withAgent.length).toBe(13);
+    expect(withAgent.every((e) => e.agent?.activity === null)).toBe(true);
   });
 });

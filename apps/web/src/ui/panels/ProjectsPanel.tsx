@@ -3,8 +3,10 @@ import {
   DISCIPLINES,
   type Discipline,
   disciplineOf,
+  type FloorId,
   isOpenTask,
   PROJECT_KINDS,
+  type Project,
   type ProjectKind,
   TASK_PRIORITIES,
   TASK_STATUSES,
@@ -20,6 +22,7 @@ import { floorShort } from '../../world3d/floors.ts';
 import { whenLabel } from '../shared/time.ts';
 import { btn, btnPrimary, Dot, describeError, input, SectionTitle } from '../shared/ui.tsx';
 import { PRIORITY_LABEL, TASK_STATUS_COLOR, TASK_STATUS_LABEL } from '../theme/labels.ts';
+import { TeamFlows } from './TeamFlows.tsx';
 
 function run(command: Parameters<typeof simulationHost.dispatch>[0]): string | null {
   const r = simulationHost.dispatch(command);
@@ -94,19 +97,52 @@ export function ProjectsPanel() {
                 </span>
               </button>
               {expanded && <RepositoryEditor projectId={p.id} current={p.repository} />}
+              {expanded && p.repository && <TeamFlows project={p} />}
               {expanded && <ProjectTasks projectId={p.id} tasks={own} />}
             </li>
           );
         })}
       </ul>
-      <Repositories />
+      <Repositories projects={projects} onOpen={setOpenId} />
     </section>
   );
 }
 
-/** Repositories of this floor's GitHub account (read-only, ADR-0011). */
-function Repositories() {
+/** Creates a project on this floor for a GitHub repository; returns its id or an error. */
+function projectFromRepo(fullName: string, floorId: FloorId): { id: string } | { error: string } {
+  const r = simulationHost.dispatch({
+    type: 'CreateProject',
+    name: fullName.split('/')[1] ?? fullName,
+    client: null,
+    kind: 'INTERNAL',
+    floorId,
+    repository: fullName,
+  });
+  if (!r.ok) return { error: describeError(r.error) };
+  const created = r.value.find((e) => e.type === 'ProjectCreated');
+  return created ? { id: created.entityId } : { error: 'Projeto não criado.' };
+}
+
+/** Repositories of this floor's GitHub account (ADR-0011); each one can become a project. */
+function Repositories({
+  projects,
+  onOpen,
+}: {
+  projects: readonly DeepReadonly<Project>[];
+  onOpen: (projectId: string) => void;
+}) {
   const floor = useUiStore((s) => s.floor);
+  const [error, setError] = useState<string | null>(null);
+  const use = (fullName: string) => {
+    const existing = projects.find((p) => p.repository?.toLowerCase() === fullName.toLowerCase());
+    if (existing) return onOpen(existing.id);
+    const made = projectFromRepo(fullName, floor);
+    if ('error' in made) setError(made.error);
+    else {
+      setError(null);
+      onOpen(made.id);
+    }
+  };
   const github = useGitHubStore((s) => s[floor]);
   const [all, setAll] = useState(false);
   const shown = all ? github.repos : github.repos.slice(0, 8);
@@ -155,8 +191,19 @@ function Repositories() {
               {r.description && (
                 <span className="block truncate text-[10px] text-ink-soft">{r.description}</span>
               )}
+              <button
+                type="button"
+                data-testid="repo-use"
+                className="mt-0.5 text-[10px] text-accent-2 hover:underline"
+                onClick={() => use(r.fullName)}
+              >
+                {projects.some((p) => p.repository?.toLowerCase() === r.fullName.toLowerCase())
+                  ? 'Abrir projeto'
+                  : 'Criar projeto com este repositório'}
+              </button>
             </li>
           ))}
+          {error && <li className="text-xs text-accent">{error}</li>}
           {github.repos.length > 8 && (
             <li>
               <button type="button" className={btn} onClick={() => setAll((a) => !a)}>

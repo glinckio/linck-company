@@ -102,3 +102,8 @@ export function disconnectRunner(): void {
   vault().remove(KEY);
   useRunnerStore.setState({ ...initial(), days: useRunnerStore.getState().days });
 }
+
+/** Address and token for calls made elsewhere in the app (team flows). Null when not connected. */
+export function runnerAuth(): { url: string; token: string } | null {
+  return vault().get<Saved>(KEY);
+}

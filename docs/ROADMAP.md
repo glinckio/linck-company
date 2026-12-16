@@ -17,7 +17,9 @@
 | 5.1 | Agentes reais: equipes por andar (PO, Arquiteto, TL, Dev, QA, Revisor), repositório no projeto | ✅ etapa 1 — ADR-0014 |
 | 5.2 | Runner em Docker com `claude -p` (assinatura) — `apps/runner` | ✅ etapa 2 — ADR-0014, [RUNNER.md](RUNNER.md) |
 | 5.3 | Área contábil: Marcos Oliveira (IA), sala Financeiro, gasto de tokens dos agentes | ✅ ADR-0015 |
-| 5.4 | Fluxo até PR, painel de execução, deploy na VPS Hostinger | ⏳ etapas 3–5 — ADR-0014 |
+| 5.4 | Fluxo da equipe até o PR (PO → Arquiteto com aprovação → TL → Dev → QA → Revisor → PR) | ✅ etapa 3 — ADR-0014 (Claude real ainda não testado) |
+| 5.5 | Avatar do agente trabalhando (mesa, digitando, balão) + caminhada no tempo real | ✅ etapa 4 (parte 1) — ADR-0014, schema 9 |
+| 5.6 | Painel de execução ao vivo, retomar fluxo, deploy na VPS Hostinger | ⏳ etapas 4–5 — ADR-0014 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -53,6 +55,26 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
+
+### Agentes reais — etapa 4, avatar (2026-12-16, ADR-0014)
+- Runner `GET /activity`; app sincroniza a cada 5 s. Agente ocupado senta na mesa, digita e mostra
+  balão (etapa · título + última ferramenta). Schema 9.
+- Corrigido: no tempo real ninguém parecia andar (1,5 m por minuto real, pernas congeladas).
+- **Tentar novamente** no fluxo que parou: retoma da etapa que falhou, sem refazer as anteriores.
+- 1º teste real: PO e Arquiteta rodaram; push do Dev falhou com 403 (token do 1º andar sem escrita
+  no `test-repo`) — configuração do diretor, não do código.
+
+### Agentes reais — etapa 3 (2026-12-16, ADR-0014)
+- Runner encadeia a equipe do andar: PO (requisitos) → Arquiteto → **pausa para o diretor aprovar
+  ou pedir ajuste** → Tech Lead (plano) → Dev (commits na branch `agents/flow_*`) → QA → Revisor → PR
+  aberto pela API do GitHub. Documentos ficam no runner e vão na descrição do PR. Merge é do diretor.
+- QA/Revisor devolvem ao Dev até 2 vezes; na 3ª reprovação o fluxo para e espera o diretor.
+- Rotas `/flows` (criar, listar, aprovar, pedir ajuste, cancelar). Estado no servidor: sobrevive a
+  PC desligado; se o runner reinicia no meio, o fluxo vira "Parou".
+- App (mínimo): no projeto com repositório (sala Desenvolvimento) → **Nova tarefa para a equipe**,
+  lista de etapas, aprovar/pedir ajuste na arquitetura, link do PR. Usa a conexão do runner salva no
+  Marcos (cofre do 1º andar) para os dois andares.
+- Próximo: primeira execução real em `glinckio/test-repo`; depois etapa 4 (painel ao vivo, avatar).
 
 ### Área contábil (2026-12-16, ADR-0015)
 - Sala **Financeiro** no 1º andar (parte da Copa) com o contador **Marcos Oliveira**, agente de IA.

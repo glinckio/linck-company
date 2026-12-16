@@ -95,11 +95,17 @@ export function Inspector() {
             className="mt-3 rounded-xl border border-accent-2/40 bg-accent-2/10 px-3 py-2 text-xs"
           >
             <span className="font-semibold text-accent-2">Agente de IA · Claude Code</span>
-            <span className="block text-ink-soft">
-              {e.role === 'ACCOUNTANT'
-                ? 'Cuida dos livros: lê no runner quanto os agentes dos dois andares gastaram.'
-                : 'Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora disso, fica na mesa aguardando.'}
-            </span>
+            {e.agent.activity ? (
+              <span data-testid="inspector-agent-activity" className="block text-ink">
+                Trabalhando agora: {e.agent.activity.summary}
+              </span>
+            ) : (
+              <span className="block text-ink-soft">
+                {e.role === 'ACCOUNTANT'
+                  ? 'Cuida dos livros: lê no runner quanto os agentes dos dois andares gastaram.'
+                  : 'Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora disso, segue a rotina da empresa.'}
+              </span>
+            )}
           </p>
         )}
         {!visitor && <EmployeeDetails employee={e} />}

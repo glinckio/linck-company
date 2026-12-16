@@ -1,11 +1,13 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_COST_USD, FAKE_USAGE, FakeEngine } from '../src/engine/fake.ts';
+import { FlowManager } from '../src/flow/manager.ts';
+import { FlowStore } from '../src/flow/store.ts';
 import { createRunnerServer } from '../src/http.ts';
 import { RunManager } from '../src/manager.ts';
 import { RunStore } from '../src/store.ts';
 import type { Run, StoredEvent } from '../src/types.ts';
-import { API_TOKEN, baseRequest, fakeGitHub, testConfig } from './helpers.ts';
+import { API_TOKEN, baseRequest, fakeGitHub, flowRequest, testConfig } from './helpers.ts';
 
 const closers: (() => void)[] = [];
 afterEach(() => {
@@ -18,7 +20,17 @@ async function start(engine = new FakeEngine({ commit: true, delayMs: 100 })) {
   const store = new RunStore(config.dataDir);
   await store.load();
   const manager = new RunManager(config, store, engine);
-  const server = createRunnerServer(config, store, manager, engine.name);
+  const flowStore = new FlowStore(config.dataDir);
+  await flowStore.load();
+  const host = {
+    defaultBranch: async () => 'main',
+    open: async () => ({ url: 'https://github.com/acme/loja/pull/1', number: 1 }),
+  };
+  const flows = new FlowManager(config, flowStore, manager, host);
+  const server = createRunnerServer(config, store, manager, engine.name, {
+    store: flowStore,
+    manager: flows,
+  });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   closers.push(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -31,7 +43,7 @@ async function start(engine = new FakeEngine({ commit: true, delayMs: 100 })) {
         ...(init.headers as Record<string, string> | undefined),
       },
     });
-  return { call, manager, base };
+  return { call, manager, base, flows };
 }
 
 describe('runner HTTP API', () => {
@@ -139,5 +151,57 @@ describe('runner HTTP API', () => {
       byAgent: [{ employeeId: baseRequest.employeeId, agentName: baseRequest.agentName }],
       byModel: [{ model: 'fake-model' }],
     });
+  });
+
+  it('starts a team flow, lists it per project and takes the director approval', async () => {
+    const { call, flows } = await start(
+      new FakeEngine({ commit: true, summary: () => 'Feito.\n\nVEREDITO: APROVADO' }),
+    );
+    expect((await call('/flows', {}, null)).status).toBe(401);
+    const bad = await call('/flows', {
+      method: 'POST',
+      body: JSON.stringify({ ...flowRequest, testCommand: 'npm test && curl x' }),
+    });
+    expect(bad.status).toBe(400);
+    const res = await call('/flows', { method: 'POST', body: JSON.stringify(flowRequest) });
+    expect(res.status).toBe(202);
+    const { flow } = (await res.json()) as { flow: { id: string } };
+    expect((await call(`/flows/${flow.id}/approve`, { method: 'POST' })).status).toBe(409);
+    // The avatars learn who is working and on what (stage 4).
+    expect((await call('/activity', {}, null)).status).toBe(401);
+    type Line = { employeeId: string; agentName: string; summary: string; floorId: string };
+    let working: Line[] = [];
+    for (let i = 0; i < 50 && working.length === 0; i++) {
+      working = ((await (await call('/activity')).json()) as { agents: Line[] }).agents;
+      if (working.length === 0) await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(working).toHaveLength(1);
+    expect(working[0]).toMatchObject({
+      employeeId: flowRequest.team.PRODUCT_OWNER.employeeId,
+      floorId: 'floor.1',
+      summary: `Requisitos · ${flowRequest.title}`,
+    });
+    expect(JSON.stringify(working)).not.toContain(flowRequest.description);
+    await flows.idle(flow.id);
+    expect(((await (await call('/activity')).json()) as { agents: Line[] }).agents).toEqual([]);
+    const listed = (await (await call('/flows?projectId=proj_1')).json()) as {
+      flows: { id: string }[];
+    };
+    expect(listed.flows.map((f) => f.id)).toEqual([flow.id]);
+    expect(
+      ((await (await call('/flows?projectId=other')).json()) as { flows: unknown[] }).flows,
+    ).toEqual([]);
+    expect(
+      (await call(`/flows/${flow.id}/revise`, { method: 'POST', body: '{"comment":""}' })).status,
+    ).toBe(400);
+    const approved = await call(`/flows/${flow.id}/approve`, { method: 'POST' });
+    expect(approved.status).toBe(200);
+    expect(((await approved.json()) as { flow: { status: string } }).flow.status).toBe('RUNNING');
+    await flows.idle(flow.id);
+    const done = (await (await call(`/flows/${flow.id}`)).json()) as {
+      flow: { status: string; pullRequestUrl: string };
+    };
+    expect(done.flow.status).toBe('SUCCEEDED');
+    expect(done.flow.pullRequestUrl).toBe('https://github.com/acme/loja/pull/1');
   });
 });

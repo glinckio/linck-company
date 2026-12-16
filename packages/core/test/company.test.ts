@@ -602,7 +602,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.company?.directorName).toBe('Diretor');
     expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
     expect(migrated.value.layoutId).toBe('office.v3');
@@ -648,7 +648,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(Object.keys(migrated.value.agenda)).toEqual(['gg']);
   });
 

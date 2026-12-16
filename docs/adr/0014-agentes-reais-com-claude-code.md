@@ -1,6 +1,6 @@
 # ADR-0014 — Agentes reais com Claude Code, uma equipe por andar
 
-- Status: aceita (2026-12-16) — etapas 1 e 2 implementadas; etapas 3–5 planejadas
+- Status: aceita (2026-12-16) — etapas 1–3 e avatar da 4 implementados; painel ao vivo (4) e deploy (5) planejados
 - Decisores: diretor (Gabriel Linck) + Claude Code
 
 ## Contexto
@@ -99,9 +99,42 @@ Guia de uso em [docs/RUNNER.md](../RUNNER.md).
 - `RUNNER_ENGINE=fake` troca o Claude por um motor falso que faz um commit, para testar sem
   gastar a assinatura.
 
+### Etapa 3 — fluxo da equipe até o PR (feita)
+
+- O runner guarda cada fluxo (`<dados>/flows/*.json`) e roda um cargo por vez, cada um como uma
+  execução comum (`claude -p`) na mesma branch `agents/flow_<id>`.
+- Decisões do diretor (2026-12-16): documentos ficam no runner e vão na descrição do PR; pausa só
+  depois da arquitetura (aprovar ou pedir ajuste com comentário); QA/Revisor devolvem ao Dev até 2
+  vezes e, na 3ª reprovação, o fluxo para; app mínimo nesta etapa.
+- Ferramentas por cargo: só o Dev edita e faz `git add`/`git commit`; Dev e QA podem rodar os
+  comandos de instalar/testar do pedido (lista de programas permitidos, sem metacaracteres de shell);
+  os outros só leem. Push só na etapa do Dev, feito pelo runner.
+- QA e Revisor terminam com `VEREDITO: APROVADO` ou `VEREDITO: MUDANÇAS`; sem veredito conta como
+  mudanças.
+- O PR é aberto pela API REST com o token do andar (`Pull requests: write`); se já existe PR aberto
+  da branch, reaproveita. Sem commit do Dev, o fluxo falha em vez de abrir PR vazio.
+- Runner reiniciado no meio: fluxo em andamento vira "Parou"; o que espera aprovação continua.
+- **Tentar novamente** (pedido do diretor após o 1º teste real, push 403): `POST /flows/:id/retry`
+  retoma da etapa que parou e mantém os documentos. Trabalho reprovado 3 vezes ganha nova rodada
+  com o Dev; cancelado na aprovação volta a esperar o diretor. Botão no fluxo que parou.
+
+### Etapa 4 (parte 1) — avatar trabalhando (feita, schema 9)
+
+- Runner: `GET /activity` lista quem está trabalhando (nome, andar, etapa · título, última
+  ferramenta). Nunca expõe prompt, documento nem token.
+- App: a cada 5 s pergunta ao runner e manda `SetAgentActivity` para a simulação. Agente ocupado
+  vai para a mesa (mesmo fora do horário), fica "Trabalhando" e digita; balão acima da cabeça com
+  a etapa e a última ferramenta; inspetor mostra "Trabalhando agora". Sem trabalho, volta à rotina.
+  Runner fora do ar 3 vezes seguidas = ninguém trabalhando.
+- `AgentLink.activity` (schema 8 → 9, migração põe `null`). Evento `AgentActivityChanged` só quando
+  começa ou termina (troca de etapa não gera evento).
+- Correção junto: no tempo real (ADR-0010) as pessoas andavam 1,5 m por minuto de verdade e as
+  pernas ficavam paradas. Agora o passo anda o equivalente a 1,5 m/s (`walkBudgetPerStep`) e a
+  cena percorre o caminho no relógio da tela, sem atravessar paredes.
+
 ### Etapas seguintes (planejadas, não implementadas)
 
-3. **Fluxo da spec:**
+3. **Fluxo da spec (feito, ver acima):**
    1. o PO refina os critérios;
    2. o Arquiteto propõe e **o diretor aprova**;
    3. o Tech Lead quebra em passos;
@@ -121,7 +154,8 @@ Guia de uso em [docs/RUNNER.md](../RUNNER.md).
 - 14 pessoas na empresa real logo de início (2 humanas simuladas e 12 agentes). As equipes
   ocupam 5 das 8 mesas de engenharia e 1 de produto em cada andar. A Luana ainda tem mesas
   livres para contratar.
-- Até a etapa 3, os agentes ficam na mesa "aguardando tarefa": não produzem nada.
+- Os agentes só produzem quando o diretor entrega uma tarefa à equipe (etapa 3); o avatar ainda
+  não mostra isso (etapa 4).
 - A assinatura não dá cota por tarefa, só o limite do plano. O runner vai registrar o tempo
   e o volume de cada execução.
 - 2º andar: o diretor precisa confirmar que a empresa onde trabalha permite IA no código.

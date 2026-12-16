@@ -1,4 +1,4 @@
-import type { Employee } from '../../domain/employees/employee.ts';
+import { type Employee, isBusyAgent } from '../../domain/employees/employee.ts';
 import { canTransition } from '../../domain/employees/employee-status.ts';
 import type { RoutineIntent } from '../../domain/employees/routine.ts';
 import { routineIntentAt } from '../../domain/employees/routine.ts';
@@ -9,9 +9,10 @@ import { changeEmployeeStatus } from '../commands/employee-status.service.ts';
 
 export const CAFE_ROOM_ID = 'room.cafe';
 
-/** Routine intent for an employee right now (OUT for visitors). */
+/** Routine intent for an employee right now (OUT for visitors, DESK for busy agents). */
 export function currentIntent(ctx: EngineContext, e: Employee): RoutineIntent {
   if (!e.routine) return 'OUT';
+  if (isBusyAgent(e)) return 'DESK';
   const cal = simCalendar(ctx.state.startDate, ctx.state.clock.minute);
   return routineIntentAt(e.routine, cal.weekday, cal.hour * 60 + cal.minute);
 }

@@ -98,6 +98,16 @@ function v7ToV8(s: Json): Json {
   return { ...s, schemaVersion: 8 };
 }
 
+/** v8 → v9: agents report what they are doing (ADR-0014 stage 4). */
+function v8ToV9(s: Json): Json {
+  const employees = (s.employees ?? {}) as Record<string, Json>;
+  for (const e of Object.values(employees)) {
+    const agent = e.agent as Json | null;
+    if (agent) agent.activity = null;
+  }
+  return { ...s, schemaVersion: 9 };
+}
+
 const MIGRATIONS: Record<number, (s: Json) => Json> = {
   2: v2ToV3,
   3: v3ToV4,
@@ -105,6 +115,7 @@ const MIGRATIONS: Record<number, (s: Json) => Json> = {
   5: v5ToV6,
   6: v6ToV7,
   7: v7ToV8,
+  8: v8ToV9,
 };
 
 /**

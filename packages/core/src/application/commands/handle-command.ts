@@ -8,6 +8,7 @@ import { isSimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
 import { checkSlotAvailable, occupySlot } from '../../simulation/engine/occupancy.ts';
 import { startMovement } from '../../simulation/movement/movement.ts';
+import { setAgentActivity } from '../services/agent.service.ts';
 import {
   addAgendaItem,
   addDirectorTask,
@@ -69,6 +70,8 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return createProject(ctx, command);
     case 'SetProjectRepository':
       return setProjectRepository(ctx, command);
+    case 'SetAgentActivity':
+      return setAgentActivity(ctx, command);
     case 'CreateTask':
       return createTask(ctx, command);
     case 'AssignTask':
@@ -239,7 +242,7 @@ function createEmployee(
     currentTaskId: null,
     meetingId: null,
     departing: false,
-    agent: cmd.agent ? { engine: cmd.agent.engine } : null,
+    agent: cmd.agent ? { engine: cmd.agent.engine, activity: null } : null,
   };
   const employee = state.employees[id] as Employee;
   employee.routineIntent = currentIntent(ctx, employee);

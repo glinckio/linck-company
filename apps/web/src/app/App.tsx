@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { type PanelKey, useUiStore } from '../bridge/ui-store.ts';
 import { startCalendarAutoSync } from '../calendar/calendar-store.ts';
+import { startAgentActivitySync } from '../runner/agent-activity.ts';
 import { THEME_IDS } from '../theme/themes.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
 import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
@@ -33,6 +34,7 @@ export function App() {
 
   useEffect(() => {
     startCalendarAutoSync();
+    startAgentActivitySync();
     const onKey = (e: KeyboardEvent) => {
       const ui = useUiStore.getState();
       if (e.key === 'Escape') {

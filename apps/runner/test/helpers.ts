@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type RunnerConfig } from '../src/config.ts';
+import type { FlowRequest } from '../src/flow/types.ts';
 
 export const API_TOKEN = 'test-token-0123456789-abcdefghijklmnop';
 
@@ -65,4 +66,22 @@ export const baseRequest = {
   role: 'FULLSTACK_DEVELOPER',
   prompt: 'Escreva notas sobre o projeto.',
   allowedTools: ['Read', 'Edit', 'Bash(git commit *)'],
+};
+
+export const flowRequest: FlowRequest = {
+  floorId: 'floor.1',
+  repository: 'acme/loja',
+  projectId: 'proj_1',
+  projectName: 'Loja',
+  title: 'Página de contato',
+  description: 'Criar uma página de contato com formulário.',
+  testCommand: 'npm test',
+  team: {
+    PRODUCT_OWNER: { employeeId: 'emp_1', agentName: 'Bruno Carvalho' },
+    SOFTWARE_ARCHITECT: { employeeId: 'emp_2', agentName: 'Fernanda Rocha' },
+    TECH_LEAD: { employeeId: 'emp_3', agentName: 'Igor Batista' },
+    FULLSTACK_DEVELOPER: { employeeId: 'emp_4', agentName: 'Natália Freitas' },
+    QA_ENGINEER: { employeeId: 'emp_5', agentName: 'Caio Martins' },
+    CODE_REVIEWER: { employeeId: 'emp_6', agentName: 'Renata Dias' },
+  },
 };

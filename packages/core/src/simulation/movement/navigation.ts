@@ -15,6 +15,15 @@ import { toWorld } from '../../domain/world/layout.ts';
 export const WALK_SPEED_M_PER_MIN = 1.5;
 
 /**
+ * Meters walked in one step at a given clock speed (simulated minutes per real second).
+ * Below 1× (real time, ADR-0010) a step lasts longer than a second, so people walk more per
+ * step to keep a real 1.5 m/s pace; otherwise a 20 m walk would take 13 real minutes.
+ */
+export function walkBudgetPerStep(speed: number): number {
+  return speed > 0 && speed < 1 ? WALK_SPEED_M_PER_MIN / speed : WALK_SPEED_M_PER_MIN;
+}
+
+/**
  * Seated people keep their feet this far in front of the seat center. Matches the
  * "Sitting_*" clips, whose pelvis ends ~0.33 m behind the standing root.
  */
