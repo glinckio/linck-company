@@ -50,6 +50,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `web/src/github` | GitHub só leitura por token fine-grained (conta e repositórios), um por andar |
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
+| `apps/runner` | servidor dos agentes reais (ADR-0014): API HTTP com token, fila de execuções, clone e branch `agents/*` por execução, motor `claude -p` em stream-json, push só da branch de trabalho; roda em Docker, sem dependências. Ver [RUNNER.md](RUNNER.md) |
 
 ## Regras invioláveis
 
@@ -59,6 +60,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 4. Estado do motor é JSON-serializável. Snapshot = round-trip JSON.
 5. Simulação só conhece passos discretos. Tempo real entra apenas pelo `FixedStepClock`.
 6. Nada de `setState` por frame. Painéis atualizam por `revision` do motor.
+7. Segredos dos agentes (token do Claude, tokens do GitHub com escrita) ficam só no `apps/runner`, nunca no navegador nem no processo do agente.
 
 ## Decisões
 

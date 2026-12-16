@@ -1,0 +1,95 @@
+/**
+ * Shapes shared by the runner's HTTP API, its store and the engines. Plain JSON: a run is
+ * persisted as-is and sent to the web app as-is.
+ */
+
+export const FLOORS = ['floor.1', 'floor.2'] as const;
+export type Floor = (typeof FLOORS)[number];
+
+/** What the web app asks for: one agent (one role) working once on one repository. */
+export interface RunRequest {
+  floorId: Floor;
+  /** GitHub `owner/name`. Must belong to the floor's GitHub account (its token). */
+  repository: string;
+  /** Employee id in the simulation (the avatar that shows this run). */
+  employeeId: string;
+  /** Display name used as the git author, e.g. "Natália Freitas". */
+  agentName: string;
+  /** Role label, e.g. "FULLSTACK_DEVELOPER". */
+  role: string;
+  /** Task for the agent. */
+  prompt: string;
+  /** Role instructions appended to Claude Code's own system prompt. */
+  systemPrompt?: string;
+  /** Tools the agent may use without asking (permission rule syntax). */
+  allowedTools: string[];
+  /** Work branch; must start with `agents/`. Default: `agents/<runId>`. */
+  branch?: string;
+  /** Branch to start from when `branch` does not exist yet. Default: the repo's default. */
+  baseBranch?: string;
+  /** Push the work branch when the agent made commits. Never pushes anything else. */
+  push?: boolean;
+  model?: string;
+  timeoutMinutes?: number;
+}
+
+export const RUN_STATUSES = [
+  'QUEUED',
+  'PREPARING',
+  'RUNNING',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'TIMED_OUT',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export const FINAL_STATUSES: readonly RunStatus[] = [
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'TIMED_OUT',
+];
+
+export interface RunResult {
+  /** Final text of the agent. */
+  summary: string;
+  /** Client-side estimate reported by Claude Code (subscription runs are not billed by it). */
+  costUsd: number | null;
+  numTurns: number | null;
+  sessionId: string | null;
+  /** Commits the agent added on the work branch. */
+  commits: number;
+  /** Branch pushed to GitHub, when it was. */
+  pushedBranch: string | null;
+  /** Tool calls the agent was not allowed to make. */
+  deniedTools: string[];
+}
+
+export interface Run {
+  id: string;
+  request: RunRequest;
+  branch: string;
+  status: RunStatus;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  result: RunResult | null;
+  error: string | null;
+}
+
+/** What the agent is doing, in a form the avatar and the panel can show. */
+export type AgentEvent =
+  | { kind: 'status'; status: RunStatus; note?: string }
+  | { kind: 'started'; model: string | null; sessionId: string | null }
+  | { kind: 'text'; text: string }
+  | { kind: 'tool'; name: string; detail: string }
+  | { kind: 'tool_result'; isError: boolean }
+  | { kind: 'retry'; attempt: number; error: string }
+  | { kind: 'log'; text: string };
+
+export interface StoredEvent {
+  seq: number;
+  at: string;
+  event: AgentEvent;
+}

@@ -1,0 +1,237 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { RunnerConfig } from './config.ts';
+import type { AgentEngine } from './engine/engine.ts';
+import { countCommitsSince, prepareWorkspace, pushWorkBranch, redact } from './git.ts';
+import type { RunStore } from './store.ts';
+import {
+  type AgentEvent,
+  FINAL_STATUSES,
+  type Run,
+  type RunRequest,
+  type RunStatus,
+} from './types.ts';
+
+type StopReason = 'cancel' | 'timeout';
+
+interface Active {
+  controller: AbortController;
+  reason: StopReason | null;
+}
+
+/**
+ * Queue and lifecycle of agent runs. A run is: fresh clone on its `agents/*` branch →
+ * one engine turn → count commits → push the branch (only it) when asked. At most
+ * `maxConcurrent` at once; agents exist only while a run is active (ADR-0014).
+ */
+export class RunManager {
+  private readonly config: RunnerConfig;
+  private readonly store: RunStore;
+  private readonly engine: AgentEngine;
+  private readonly queue: string[] = [];
+  private readonly active = new Map<string, Active>();
+  private readonly done = new Map<string, Promise<void>>();
+  /** Length of a "minute" for timeouts (tests shrink it). */
+  private readonly minuteMs: number;
+
+  constructor(
+    config: RunnerConfig,
+    store: RunStore,
+    engine: AgentEngine,
+    opts: { minuteMs?: number } = {},
+  ) {
+    this.config = config;
+    this.store = store;
+    this.engine = engine;
+    this.minuteMs = opts.minuteMs ?? 60_000;
+  }
+
+  /** After a restart nothing is running: unfinished runs are closed as failed. */
+  async recover(): Promise<number> {
+    let repaired = 0;
+    for (const run of this.store.list()) {
+      if (FINAL_STATUSES.includes(run.status)) continue;
+      await this.finish(run, 'FAILED', 'o runner reiniciou antes de terminar');
+      repaired += 1;
+    }
+    return repaired;
+  }
+
+  async submit(request: RunRequest): Promise<Run> {
+    const id = `run_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
+    const run: Run = {
+      id,
+      request,
+      branch: request.branch ?? `agents/${id}`,
+      status: 'QUEUED',
+      createdAt: new Date().toISOString(),
+      startedAt: null,
+      finishedAt: null,
+      result: null,
+      error: null,
+    };
+    await this.store.save(run);
+    await this.store.append(id, { kind: 'status', status: 'QUEUED' });
+    this.queue.push(id);
+    this.pump();
+    return run;
+  }
+
+  /** Resolves when the run has reached a final status (tests, graceful shutdown). */
+  async settled(id: string): Promise<Run | undefined> {
+    await this.done.get(id);
+    return this.store.get(id);
+  }
+
+  async cancel(id: string): Promise<Run | null> {
+    const run = this.store.get(id);
+    if (!run) return null;
+    if (FINAL_STATUSES.includes(run.status)) return run;
+    const queued = this.queue.indexOf(id);
+    if (queued >= 0) {
+      this.queue.splice(queued, 1);
+      await this.finish(run, 'CANCELLED', null);
+      return run;
+    }
+    const active = this.active.get(id);
+    if (active && !active.reason) {
+      active.reason = 'cancel';
+      active.controller.abort();
+      await this.store.append(id, { kind: 'log', text: 'Cancelamento pedido pelo diretor.' });
+    }
+    return run;
+  }
+
+  get running(): number {
+    return this.active.size;
+  }
+
+  private pump(): void {
+    while (this.active.size < this.config.maxConcurrent && this.queue.length > 0) {
+      const id = this.queue.shift() as string;
+      const run = this.store.get(id);
+      if (!run) continue;
+      const entry: Active = { controller: new AbortController(), reason: null };
+      this.active.set(id, entry);
+      const work = this.execute(run, entry)
+        .catch(async (e: unknown) => {
+          const token = this.config.githubTokens[run.request.floorId];
+          const message = redact(e instanceof Error ? e.message : String(e), token);
+          await this.finish(run, 'FAILED', message);
+        })
+        .finally(() => {
+          this.active.delete(id);
+          this.pump();
+        });
+      this.done.set(id, work);
+    }
+  }
+
+  private async setStatus(run: Run, status: RunStatus, note?: string): Promise<void> {
+    run.status = status;
+    await this.store.save(run);
+    const event: AgentEvent = note ? { kind: 'status', status, note } : { kind: 'status', status };
+    await this.store.append(run.id, event);
+  }
+
+  private async finish(run: Run, status: RunStatus, error: string | null): Promise<void> {
+    run.status = status;
+    run.error = error;
+    run.finishedAt = new Date().toISOString();
+    await this.store.save(run);
+    await this.store.append(
+      run.id,
+      error ? { kind: 'status', status, note: error } : { kind: 'status', status },
+    );
+  }
+
+  private async execute(run: Run, entry: Active): Promise<void> {
+    const { request } = run;
+    const auth = { token: this.config.githubTokens[request.floorId] };
+    const workDir = join(this.config.dataDir, 'workspaces', run.id);
+    run.startedAt = new Date().toISOString();
+    await this.setStatus(run, 'PREPARING', `clonando ${request.repository}`);
+
+    const timeoutMs = (request.timeoutMinutes ?? this.config.defaultTimeoutMinutes) * this.minuteMs;
+    const timer = setTimeout(() => {
+      if (!entry.reason) {
+        entry.reason = 'timeout';
+        entry.controller.abort();
+      }
+    }, timeoutMs);
+
+    try {
+      const ws = await prepareWorkspace({
+        remoteUrl: `${this.config.gitBaseUrl}/${request.repository}.git`,
+        dir: workDir,
+        branch: run.branch,
+        baseBranch: request.baseBranch,
+        auth,
+      });
+      if (entry.reason) {
+        await this.finish(run, entry.reason === 'cancel' ? 'CANCELLED' : 'TIMED_OUT', null);
+        return;
+      }
+      await this.setStatus(run, 'RUNNING', `${request.agentName} começou`);
+
+      // Each floor has its own HOME: Claude Code sessions never mix across floors.
+      const home = join(this.config.dataDir, 'home', request.floorId);
+      await mkdir(home, { recursive: true });
+      const author = `${request.agentName} (IA)`;
+      const email = `agents+${request.employeeId.replace(/[^A-Za-z0-9_.-]/g, '')}@empresa-virtual.local`;
+      const job = {
+        cwd: ws.dir,
+        prompt: request.prompt,
+        allowedTools: request.allowedTools,
+        env: {
+          HOME: home,
+          USERPROFILE: home,
+          GIT_AUTHOR_NAME: author,
+          GIT_AUTHOR_EMAIL: email,
+          GIT_COMMITTER_NAME: author,
+          GIT_COMMITTER_EMAIL: email,
+        },
+        ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
+        ...(request.model ? { model: request.model } : {}),
+      };
+      const outcome = await this.engine.run(
+        job,
+        (event) => {
+          void this.store.append(run.id, event);
+        },
+        entry.controller.signal,
+      );
+
+      const commits = await countCommitsSince(ws.dir, ws.baseSha);
+      let pushedBranch: string | null = null;
+      if (outcome.ok && !entry.reason && request.push && commits > 0) {
+        await this.store.append(run.id, { kind: 'log', text: `Enviando ${run.branch}…` });
+        await pushWorkBranch(ws.dir, run.branch, auth);
+        pushedBranch = run.branch;
+      }
+      run.result = {
+        summary: outcome.summary,
+        costUsd: outcome.costUsd,
+        numTurns: outcome.numTurns,
+        sessionId: outcome.sessionId,
+        commits,
+        pushedBranch,
+        deniedTools: outcome.deniedTools,
+      };
+      if (entry.reason === 'cancel') await this.finish(run, 'CANCELLED', null);
+      else if (entry.reason === 'timeout') {
+        await this.finish(
+          run,
+          'TIMED_OUT',
+          `passou de ${request.timeoutMinutes ?? this.config.defaultTimeoutMinutes} min`,
+        );
+      } else if (outcome.ok) await this.finish(run, 'SUCCEEDED', null);
+      else await this.finish(run, 'FAILED', outcome.error ?? 'falha do agente');
+    } finally {
+      clearTimeout(timer);
+      // The pushed branch is the deliverable; the clone is disposable.
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+}

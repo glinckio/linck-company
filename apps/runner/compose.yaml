@@ -1,0 +1,16 @@
+# Local or VPS: docker compose up -d --build   (reads ./.env — copy .env.example)
+services:
+  runner:
+    build: .
+    image: empresa-runner
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only on localhost. On the VPS a reverse proxy with HTTPS sits in front (stage 5).
+      - "127.0.0.1:${RUNNER_PUBLISH_PORT:-8787}:8787"
+    volumes:
+      - runner-data:/data
+    stop_grace_period: 30s
+
+volumes:
+  runner-data:

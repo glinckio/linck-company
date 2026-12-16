@@ -1,0 +1,11 @@
+{
+  "name": "@empresa/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs the AI-agent employees (headless Claude Code) on GitHub repositories. Server-side only (ADR-0014).",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
