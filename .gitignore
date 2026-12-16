@@ -11,3 +11,6 @@ playwright-report/
 .claude/settings.local.json
 *.pem
 *.key
+
+# agent runner local data
+apps/runner/data/

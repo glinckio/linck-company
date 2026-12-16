@@ -32,8 +32,8 @@ RH (ADR-0013): recrutadora Luana Lima (1º andar, mesa `ws.people`) contrata soz
 abre a vaga no inspetor dela. Lateral = ícones Equipe e Meu dia; Projetos ficam no inspetor da sala Desenvolvimento.
 Agentes reais (ADR-0014, diretor mandou em 2026-12-16): duas equipes de 6 (PO, Arquiteto, TL, Dev, QA,
 Revisor), uma por andar, marcadas `Employee.agent`; projeto tem `repository`. Motor = `claude -p` pela
-assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapa 1 feita; próximo: etapa 2
-(runner). Agente não recebe nem avança tarefa simulada. Google: diretor ainda libera a conta de teste no OAuth.
+assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapas 1 e 2 feitas (runner em `apps/runner`, ver
+`docs/RUNNER.md`); próximo: etapa 3 (fluxo PO→…→PR). Agente não recebe nem avança tarefa simulada. Google: diretor ainda libera a conta de teste no OAuth.
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
 
@@ -57,9 +57,11 @@ pnpm check        # Biome + typecheck + Vitest (deve ficar verde)
 pnpm e2e          # Playwright (serial; ~5 min). Porta ocupada? E2E_PORT=5180 + servidor em 5180. 1ª vez: pnpm --filter @empresa/web exec playwright install chromium
 pnpm build
 pnpm demo [min] [seed]   # simulação sem navegador
+pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver docs/RUNNER.md)
+docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (agentes etapa 1, 2026-12-16): `pnpm check` 189 testes OK; E2E 35/35 OK (34 na rodada completa + floors corrigido e re-rodado 3/3); build OK. FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (agentes etapa 2, 2026-12-16): `pnpm check` 233 testes OK (44 do runner); build OK; imagem Docker do runner buildada e testada com motor fake (execução SUCCEEDED, push em `agents/*`). E2E não re-rodado (web não mudou; etapa 1: 35/35). Claude real no runner ainda não testado. FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
@@ -69,6 +71,8 @@ Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real
   não importa React/three/DOM** (Biome + teste `boundary.test.ts` garantem).
 - `apps/web` — React 19 + R3F 9 + drei + three + Zustand + Tailwind 4 + Vite 8. Só importa
   `@empresa/core` pela API pública (`core/src/index.ts`).
+- `apps/runner` — servidor dos agentes (Node 22, zero deps, TS direto no Node). Segredos só aqui;
+  agente nunca recebe token do GitHub, nunca faz push fora de `agents/*` nem merge.
 - Comandos validam tudo antes de mutar; erro não muda estado nem emite evento.
 - Painéis atualizam por `revision` do motor; cena lê `engine.getState()` em `useFrame`.
   Nada de `setState` por frame.

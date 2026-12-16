@@ -1,6 +1,6 @@
 # ADR-0014 — Agentes reais com Claude Code, uma equipe por andar
 
-- Status: aceita (2026-12-16) — etapa 1 implementada; etapas 2–5 planejadas
+- Status: aceita (2026-12-16) — etapas 1 e 2 implementadas; etapas 3–5 planejadas
 - Decisores: diretor (Gabriel Linck) + Claude Code
 
 ## Contexto
@@ -68,17 +68,39 @@ interface, para trocar por API key se for preciso.
   Claude Code" no inspetor.
 - Migração v7→v8: `agent = null` em todos e `repository = null` em todos os projetos.
 
+### Etapa 2 — runner em Docker (feita)
+
+`apps/runner`: servidor HTTP em Node 22, **sem dependências** (Node roda o TypeScript direto).
+Guia de uso em [docs/RUNNER.md](../RUNNER.md).
+
+- **API** (JSON, `Authorization: Bearer RUNNER_API_TOKEN`, CORS só para as origens liberadas):
+  `GET /health` (público), `POST /runs`, `GET /runs`, `GET /runs/:id`,
+  `POST /runs/:id/cancel`, `GET /runs/:id/events` (JSON ou SSE ao vivo).
+- **Execução:** fila com limite de concorrência. Estados QUEUED → PREPARING → RUNNING →
+  SUCCEEDED / FAILED / CANCELLED / TIMED_OUT. Cada execução clona o repo numa pasta própria,
+  trabalha numa branch `agents/...`, roda o motor, conta os commits e faz push só da branch de
+  trabalho. A pasta é apagada no fim. Estado e log ficam em disco (`/data`); se o runner
+  reiniciar no meio, a execução vira FAILED.
+- **Motor `claude -p`:** `--output-format stream-json --verbose`, `--permission-mode dontAsk`
+  com `--allowedTools` do pedido, e sempre bloqueia `git push`, `git remote`, `git config` e
+  `gh`. Pedidos com Bash livre, `curl`, `ssh`, `sudo` etc. são recusados. Não usa `--bare`
+  (ignora o token da assinatura). Para o repo não ligar hooks nem MCP próprios:
+  `--setting-sources user --strict-mcp-config --mcp-config '{"mcpServers":{}}'`. O processo do
+  agente recebe um ambiente mínimo: o token do Claude sim, o token do GitHub **nunca**.
+  Cancelar manda SIGINT, depois SIGTERM e SIGKILL.
+- **Git:** o token do andar vai por variável de ambiente (`http.extraHeader`), nunca na URL
+  nem em disco; erros saem com o token apagado. Push recusa branch fora de `agents/`. Autor
+  do commit = nome do agente.
+- **Segredos:** `RUNNER_API_TOKEN` (≥ 32 caracteres), `CLAUDE_CODE_OAUTH_TOKEN`,
+  `GITHUB_TOKEN_FLOOR_1` e `GITHUB_TOKEN_FLOOR_2`, só no `.env` do servidor.
+- **Docker:** `node:22-slim` + git + Claude Code (npm), usuário sem root, volume `/data`,
+  healthcheck, auto-update do Claude desligado. O compose publica só em `127.0.0.1`; HTTPS
+  fica para o proxy da etapa 5. `gh` ficou fora: o PR será aberto pela API REST (etapa 3).
+- `RUNNER_ENGINE=fake` troca o Claude por um motor falso que faz um commit, para testar sem
+  gastar a assinatura.
+
 ### Etapas seguintes (planejadas, não implementadas)
 
-2. **Runner (`apps/runner`) em Docker**, pronto para a VPS:
-   - imagem com Node, git, gh e Claude Code, e um disco permanente para os clones e o
-     histórico;
-   - login só do diretor, com HTTPS;
-   - segredos ficam no servidor, nunca no navegador: o token do Claude e um token do GitHub
-     por andar, com escrita em *Contents* e *Pull requests* só nos repos daquele andar;
-   - cada tarefa usa uma pasta isolada e uma branch própria;
-   - nunca faz push na branch principal nem merge;
-   - tem tempo limite e cancelamento, e registra tempo e volume de cada execução.
 3. **Fluxo da spec:**
    1. o PO refina os critérios;
    2. o Arquiteto propõe e **o diretor aprova**;
