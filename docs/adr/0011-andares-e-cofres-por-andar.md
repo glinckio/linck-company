@@ -7,8 +7,8 @@
 
 O diretor quer separar a vida dele em dois contextos que **não se misturam**:
 
-- **1º andar · Pessoal**: a recepcionista Danielly Laise, as agendas (Google pessoal e
-  Teams do trabalho), eventos manuais, almoço e o dia do diretor; projetos de **freela** e
+- **1º andar · Pessoal**: a recepcionista Danielly Laise, a agenda Google pessoal
+  (o Teams saiu em 2026-12-16, ver ADR-0010), eventos manuais, almoço e o dia do diretor; projetos de **freela** e
   **pessoais**, com o GitHub pessoal.
 - **2º andar · Trabalho**: a empresa onde o diretor trabalha. Projetos e GitHub do trabalho
   ficam **só** aqui. As reuniões do trabalho continuam com a recepcionista (1º andar).
@@ -17,8 +17,8 @@ O diretor quer separar a vida dele em dois contextos que **não se misturam**:
 nunca devem ler código nem usar credenciais do outro.
 
 Decisões do diretor (2026-12-15):
-- A recepcionista fica só no 1º andar e lê o Teams do trabalho, o Google pessoal e os eventos
-  manuais.
+- A recepcionista fica só no 1º andar e lê o Google pessoal e os eventos manuais
+  (o Teams do trabalho saiu em 2026-12-16).
 - **Sem servidor**: tudo fica no navegador, em chaves separadas por andar (isolamento lógico).
 - GitHub por **token fine-grained** (só leitura), um por andar.
 - Cena com **um andar por vez**.
@@ -65,8 +65,7 @@ Decisões do diretor (2026-12-15):
 ## Consequências
 
 - O isolamento é **lógico, não criptográfico**: quem tem acesso a este navegador lê o
-  localStorage. Por isso os tokens são só de leitura. O MSAL (Teams) mantém o cache dele no
-  localStorage com as chaves próprias da biblioteca.
+  localStorage. Por isso os tokens são só de leitura.
 - Quando houver agentes reais (só com pedido do diretor), cada um recebe o `floorVault` e os
   projetos do seu andar. Isolamento forte (processos separados, segredos fora do navegador)
   pede um servidor e fica para essa hora.

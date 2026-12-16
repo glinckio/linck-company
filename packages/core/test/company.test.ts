@@ -598,7 +598,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.company?.directorName).toBe('Diretor');
     expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
     expect(migrated.value.layoutId).toBe('office.v3');
@@ -612,6 +612,40 @@ describe('persistence', () => {
     );
     expect(restored.ok).toBe(true);
     if (restored.ok) restored.value.step(120);
+  });
+
+  it('migrates v6 by dropping Microsoft (Teams) agenda copies', () => {
+    const engine = seeded('mig6');
+    const s = JSON.parse(JSON.stringify(engine.getState()));
+    s.schemaVersion = 6;
+    const base = { kind: 'MEETING', startMinute: 600, durationMinutes: 30, roomId: null };
+    const rest = { location: null, meetingId: null, notes: '', link: null, status: 'PLANNED' };
+    const extra = { createdAtMinute: 0, remindedAtMinute: null };
+    s.agenda = {
+      ms: {
+        id: 'ms',
+        title: 'Teams',
+        ...base,
+        ...rest,
+        source: 'MICROSOFT',
+        externalId: 'x',
+        ...extra,
+      },
+      gg: {
+        id: 'gg',
+        title: 'Google',
+        ...base,
+        ...rest,
+        source: 'GOOGLE',
+        externalId: 'y',
+        ...extra,
+      },
+    };
+    const migrated = migrateState(s);
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(7);
+    expect(Object.keys(migrated.value.agenda)).toEqual(['gg']);
   });
 
   it('rejects snapshots from the future or garbage', () => {

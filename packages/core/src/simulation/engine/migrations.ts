@@ -80,11 +80,21 @@ function v5ToV6(s: Json): Json {
   return { ...s, schemaVersion: 6 };
 }
 
+/** v6 → v7: the Microsoft/Teams calendar was dropped; its read-only copies go away. */
+function v6ToV7(s: Json): Json {
+  const agenda = (s.agenda ?? {}) as Record<string, Json>;
+  const kept = Object.fromEntries(
+    Object.entries(agenda).filter(([, item]) => item.source !== 'MICROSOFT'),
+  );
+  return { ...s, agenda: kept, schemaVersion: 7 };
+}
+
 const MIGRATIONS: Record<number, (s: Json) => Json> = {
   2: v2ToV3,
   3: v3ToV4,
   4: v4ToV5,
   5: v5ToV6,
+  6: v6ToV7,
 };
 
 /**

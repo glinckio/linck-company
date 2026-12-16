@@ -4,7 +4,6 @@ import { simulationHost } from '../bridge/simulation-host.ts';
 import { floorVault } from '../vault/vault.ts';
 import { syncWindow, toAgendaEntries } from './convert.ts';
 import { createGoogleProvider } from './google.ts';
-import { createMicrosoftProvider } from './microsoft.ts';
 import { type CalendarProvider, NeedsReconnect } from './types.ts';
 import { simMinuteOf } from './wall-clock.ts';
 
@@ -21,22 +20,19 @@ export interface Connection {
 type Connections = Record<ExternalAgendaSource, Connection>;
 
 /**
- * The agendas belong to the receptionist, who works on floor 1: personal Google and the
- * work Teams calendar both live in floor 1's vault (ADR-0011).
+ * The agenda belongs to the receptionist, who works on floor 1: the Google connection
+ * lives in floor 1's vault (ADR-0011).
  */
 const vault = floorVault('floor.1');
 const VAULT_KEY = 'calendars';
 /** Phase 4.1 kept the connections outside any vault. */
 const LEGACY_KEY = 'empresa-virtual/calendars';
 const AUTO_SYNC_MS = 15 * 60_000;
+const SOURCES = ['GOOGLE'] as const satisfies readonly ExternalAgendaSource[];
 
 const env = import.meta.env;
 export const PROVIDERS: Record<ExternalAgendaSource, CalendarProvider> = {
   GOOGLE: createGoogleProvider(env.VITE_GOOGLE_CLIENT_ID || undefined),
-  MICROSOFT: createMicrosoftProvider(
-    env.VITE_MS_CLIENT_ID || undefined,
-    env.VITE_MS_TENANT || 'common',
-  ),
 };
 
 const empty = (): Connection => ({
@@ -47,7 +43,7 @@ const empty = (): Connection => ({
 });
 
 function load(): Connections {
-  const base: Connections = { GOOGLE: empty(), MICROSOFT: empty() };
+  const base: Connections = { GOOGLE: empty() };
   try {
     type Saved = Partial<
       Record<ExternalAgendaSource, { account: string; lastSync: number | null }>
@@ -59,7 +55,7 @@ function load(): Connections {
       localStorage.removeItem(LEGACY_KEY);
     }
     raw ??= {};
-    for (const source of ['GOOGLE', 'MICROSOFT'] as const) {
+    for (const source of SOURCES) {
       const saved = raw[source];
       if (saved?.account) {
         base[source] = { ...empty(), status: 'connected', ...saved };
@@ -78,7 +74,7 @@ function patch(source: ExternalAgendaSource, change: Partial<Connection>) {
   useCalendarStore.setState((s) => ({ [source]: { ...s[source], ...change } }) as Connections);
   const s = useCalendarStore.getState();
   const persisted: Partial<Record<ExternalAgendaSource, unknown>> = {};
-  for (const k of ['GOOGLE', 'MICROSOFT'] as const) {
+  for (const k of SOURCES) {
     if (s[k].account) persisted[k] = { account: s[k].account, lastSync: s[k].lastSync };
   }
   vault.set(VAULT_KEY, persisted);
@@ -137,7 +133,7 @@ let autoSync: ReturnType<typeof setInterval> | null = null;
 export function startCalendarAutoSync(): void {
   if (autoSync) return;
   const run = () => {
-    for (const source of ['GOOGLE', 'MICROSOFT'] as const) {
+    for (const source of SOURCES) {
       const c = useCalendarStore.getState()[source];
       if (c.account && c.status !== 'syncing' && c.status !== 'connecting') {
         void syncCalendar(source, false);

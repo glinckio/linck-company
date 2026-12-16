@@ -13,10 +13,7 @@ export function ConnectionsButton() {
   const calendars = useCalendarStore();
   const github = useGitHubStore((s) => s[floor]);
   // Calendars belong to the receptionist (floor 1); each floor has its own GitHub.
-  const states = [
-    github.status,
-    ...(floor === 'floor.1' ? [calendars.GOOGLE.status, calendars.MICROSOFT.status] : []),
-  ];
+  const states = [github.status, ...(floor === 'floor.1' ? [calendars.GOOGLE.status] : [])];
   const linked = states.filter((s) => s !== 'disconnected' && s !== 'error').length;
   const failed = states.includes('error');
   const dot = failed

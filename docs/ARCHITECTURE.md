@@ -43,7 +43,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `core/src/simulation/behaviors` | regras por tick (`defaultBehaviors`): movement → presence → recurringMeetings → meetings → routine → work → assistant (ADR-0008) |
 | `core/src/application` | comandos, handlers, serviços (`services/`: trabalho, rotina, reuniões, presença, diretor, contratação, equipe), queries, seed da empresa inicial |
 | `web/src/bridge` | host do motor (empresa real em tempo real ou `?demo`), projeção para UI, stores Zustand, persistência em `localStorage` |
-| `web/src/calendar` | conexões só leitura com Google Agenda (GIS) e Microsoft 365/Teams (MSAL + Graph), conversão data real ↔ minuto da simulação, sincronização |
+| `web/src/calendar` | conexão só leitura com Google Agenda (GIS), conversão data real ↔ minuto da simulação, sincronização |
 | `web/src/vault` | cofre de credenciais por andar (`floorVault`, chaves `empresa-virtual/vault/<andar>/…`) — ADR-0011 |
 | `web/src/theme` | temas visuais (paleta da cena, pisos, luzes, decoração, tokens da UI) e `applyTheme` — ADR-0012 |
 | `web/src/world3d/decor` | decoração 3D por tema: pontos livres do layout (`anchors`), peças e animações (`kit`), malhas estáticas fundidas (`Baked`) — ADR-0012 |

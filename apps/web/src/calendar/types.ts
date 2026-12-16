@@ -8,7 +8,7 @@ export interface RawCalendarEvent {
   end: Date;
   allDay: boolean;
   location: string | null;
-  /** Video call (Meet/Teams) or the event's web page. */
+  /** Video call (Meet) or the event's web page. */
   link: string | null;
   notes: string;
 }

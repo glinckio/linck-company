@@ -38,7 +38,7 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
 ### Depois do MVP (Fase 4.1, ADR-0010)
 - Empresa real: só a recepcionista Danielly Laise; diretor Gabriel Linck no topo.
 - Tempo real por padrão; a empresa de demonstração fica em `?demo` (dev/testes).
-- Modal "Novo evento" e agendas Google / Microsoft Teams (só leitura) — precisam de Client IDs em `apps/web/.env.local`.
+- Modal "Novo evento" e agenda Google (só leitura) — precisa do Client ID em `apps/web/.env.local`. O Teams saiu em 2026-12-16 (schema v7).
 - Dock para esconder painéis (P/E/C), modo foco (H); tema escuro neon.
 
 ### Ajustes de interface (2026-12-16)
@@ -58,7 +58,7 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
 - Barra superior: Conexões com status, Tema com prévias; sem Painel/Eventos/Câmera.
 
 ### Fase 4.2 (ADR-0011)
-- 1º andar · Pessoal: recepcionista, agendas (Google pessoal + Teams do trabalho), freelas e projetos pessoais, GitHub pessoal.
+- 1º andar · Pessoal: recepcionista, agenda Google pessoal, freelas e projetos pessoais, GitHub pessoal.
 - 2º andar · Trabalho: projetos e GitHub da empresa onde o diretor trabalha. Andares ligados por elevador.
 - Tarefas e pessoas não cruzam andares (`FLOOR_MISMATCH`); cada andar tem o seu cofre no navegador.
 - Seletor de andar na barra superior e tecla F; modal **Conexões** por andar.

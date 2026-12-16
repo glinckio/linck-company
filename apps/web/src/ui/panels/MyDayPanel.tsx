@@ -29,7 +29,7 @@ type Entry = {
   duration: number;
   title: string;
   meta: string;
-  source: 'MANUAL' | 'GOOGLE' | 'MICROSOFT' | 'TEAM';
+  source: 'MANUAL' | 'GOOGLE' | 'TEAM';
   link: string | null;
   cancelId: string | null;
   cancelled: boolean;
@@ -39,7 +39,6 @@ type Entry = {
 const SOURCE_BAR: Record<Entry['source'], string> = {
   MANUAL: 'bg-accent',
   GOOGLE: 'bg-accent-2',
-  MICROSOFT: 'bg-[#8b8cff]',
   TEAM: 'bg-ink-soft',
 };
 
@@ -348,7 +347,7 @@ function AgendaActions({ day }: { day: number }) {
         className={btn}
         onClick={() => openModal({ kind: 'connections', floor: 'floor.1' })}
       >
-        Google / Teams
+        Google Agenda
       </button>
     </div>
   );

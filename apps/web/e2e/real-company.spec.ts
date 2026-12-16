@@ -120,7 +120,7 @@ test('calendar connections explain what to configure', async ({ page }) => {
   const modal = page.getByTestId('connections-modal');
   await expect(modal).toBeVisible();
   await expect(page.getByTestId('calendar-GOOGLE')).toBeVisible();
-  await expect(page.getByTestId('calendar-MICROSOFT')).toBeVisible();
+  await expect(page.getByTestId('calendar-MICROSOFT')).toHaveCount(0);
   // Without client ids in .env.local the providers say so instead of failing.
   await expect(page.getByTestId('calendar-GOOGLE-status')).toHaveText(
     /Não configurado|Desconectado/,
