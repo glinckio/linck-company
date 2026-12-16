@@ -2,14 +2,14 @@ import { expect, type Page, test } from '@playwright/test';
 import { openApp } from './setup.ts';
 
 /**
- * The director's real company (no `?demo`): only the receptionist, real time, manual
- * events through the modal, hideable panels and the calendar connections screen.
+ * The director's real company (no `?demo`): receptionist, HR and the AI-agent teams, real
+ * time, manual events through the modal, hideable panels and the connections screen.
  */
 type Sim = {
   getState: () => {
     clock: { speed: number };
     company: { directorName: string } | null;
-    employees: Record<string, { name: string; role: string }>;
+    employees: Record<string, { name: string; role: string; agent: { engine: string } | null }>;
     agenda: Record<string, { title: string; link: string | null; source: string }>;
   };
   restored: boolean;
@@ -35,13 +35,16 @@ function sim<T>(page: Page, fn: (s: Sim) => T): Promise<T> {
   return page.evaluate(`(${fn.toString()})(window.__sim)`) as Promise<T>;
 }
 
-test('starts with only the receptionist, the director name and real time', async ({ page }) => {
+test('starts with the receptionist, HR, the agent teams and real time', async ({ page }) => {
   await expect(page.getByTestId('director-name')).toContainText('Gabriel Linck');
   const state = await sim(page, (s) => s.getState());
-  expect(Object.values(state.employees).map((e) => e.name)).toEqual([
+  const people = Object.values(state.employees);
+  expect(people.filter((e) => !e.agent).map((e) => e.name)).toEqual([
     'Danielly Laise',
     'Luana Lima',
   ]);
+  // Two AI-agent teams (ADR-0014): six per floor.
+  expect(people.filter((e) => e.agent?.engine === 'CLAUDE_CODE')).toHaveLength(12);
   expect(state.clock.speed).toBeCloseTo(1 / 60);
   // Real time only: no speed buttons, no reset, no "new event" in the top bar.
   await expect(page.getByTestId('speed-real')).toHaveCount(0);
@@ -127,4 +130,25 @@ test('calendar connections explain what to configure', async ({ page }) => {
   );
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);
+});
+
+test('agent teams show as AI and projects take a GitHub repository', async ({ page }) => {
+  await page.getByTestId('tab-team').click();
+  const list = page.getByTestId('employee-list');
+  await expect(list).toBeVisible();
+  // Floor 1 shows its own team only: six agents marked "IA".
+  await expect(list.getByTestId('agent-badge')).toHaveCount(6);
+  await list.getByRole('button', { name: /Natália Freitas/ }).click();
+  await expect(page.getByTestId('inspector-agent')).toContainText('Claude Code');
+
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-name').fill('Loja virtual');
+  await page.getByTestId('project-client').fill('Cliente X');
+  await page.getByTestId('project-repository').fill('not a repo');
+  await page.getByTestId('project-submit').click();
+  await expect(page.getByText(/repositório \(use dono\/nome do GitHub\)/)).toBeVisible();
+  await page.getByTestId('project-repository').fill('acme/loja');
+  await page.getByTestId('project-submit').click();
+  await expect(page.getByTestId('project-repo')).toHaveText('acme/loja');
 });

@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0013).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0014).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -30,8 +30,10 @@ de credenciais por andar no navegador. Temas visuais (ADR-0012): 3 temas trocáv
 Tema / tecla T.
 RH (ADR-0013): recrutadora Luana Lima (1º andar, mesa `ws.people`) contrata sozinha — o diretor só
 abre a vaga no inspetor dela. Lateral = ícones Equipe e Meu dia; Projetos ficam no inspetor da sala Desenvolvimento.
-Próximo: diretor libera a própria conta como usuário de teste no OAuth do Google e depois decide o
-início dos agentes. **Agentes de desenvolvimento só quando o diretor mandar** (não é fase).
+Agentes reais (ADR-0014, diretor mandou em 2026-12-16): duas equipes de 6 (PO, Arquiteto, TL, Dev, QA,
+Revisor), uma por andar, marcadas `Employee.agent`; projeto tem `repository`. Motor = `claude -p` pela
+assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapa 1 feita; próximo: etapa 2
+(runner). Agente não recebe nem avança tarefa simulada. Google: diretor ainda libera a conta de teste no OAuth.
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
 
@@ -57,7 +59,7 @@ pnpm build
 pnpm demo [min] [seed]   # simulação sem navegador
 ```
 
-Último resultado conhecido (remoção do Teams, 2026-12-16): `pnpm check` 181 testes OK; E2E 34/34 OK; build OK. FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (agentes etapa 1, 2026-12-16): `pnpm check` 189 testes OK; E2E 35/35 OK (34 na rodada completa + floors corrigido e re-rodado 3/3); build OK. FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
@@ -87,7 +89,7 @@ Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real
   não use cor fixa em componente 3D — use `PALETTE.*`. Novo tema = objeto em `theme/themes.ts`
   + decoração em `world3d/decor/themes/`. Peças paradas vão dentro de `<Baked>`; peça que mexe precisa
   estar dentro de `Bob`/`Orbit`/`Flicker`/`Flap` (marcados `userData.live`), senão é congelada no bake.
-- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 7) e escrever migração em `simulation/engine/migrations.ts`.
+- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 8) e escrever migração em `simulation/engine/migrations.ts`.
 - GLBs de personagem são gerados por `tools/assets/build-characters.mjs` com deps instaladas
   **fora** do repo; os zips originais não estão versionados (URLs em `docs/ASSETS.md`).
 - Em dev, `window.__scene` e `window.__gl` ficam expostos para inspeção/E2E.

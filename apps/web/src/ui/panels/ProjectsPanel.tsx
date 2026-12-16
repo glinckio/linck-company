@@ -85,11 +85,15 @@ export function ProjectsPanel() {
                     {p.kind === 'FREELANCE' ? `Freela · ${p.client}` : 'Interno'}
                     {p.budget !== null && ` · R$ ${p.budget.toLocaleString('pt-BR')}`}
                   </span>
+                  <span data-testid="project-repo" className="block text-[10px] text-accent-2">
+                    {p.repository ?? 'Sem repositório'}
+                  </span>
                 </span>
                 <span className="shrink-0 text-[10px] text-ink-soft">
                   {open} aberta(s) · {done} feita(s)
                 </span>
               </button>
+              {expanded && <RepositoryEditor projectId={p.id} current={p.repository} />}
               {expanded && <ProjectTasks projectId={p.id} tasks={own} />}
             </li>
           );
@@ -166,9 +170,59 @@ function Repositories() {
   );
 }
 
+/** `owner/name` suggestions from the floor's GitHub account (when connected). */
+function RepoSuggestions({ id }: { id: string }) {
+  const floor = useUiStore((s) => s.floor);
+  const repos = useGitHubStore((s) => s[floor].repos);
+  return (
+    <datalist id={id}>
+      {repos.map((r) => (
+        <option key={r.fullName} value={r.fullName} />
+      ))}
+    </datalist>
+  );
+}
+
+/** The repository the floor's agent team works on for this project (ADR-0014). */
+function RepositoryEditor({ projectId, current }: { projectId: string; current: string | null }) {
+  const [value, setValue] = useState(current ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const listId = `repos-${projectId}`;
+  const save = () => {
+    const message = run({ type: 'SetProjectRepository', projectId, repository: value });
+    setError(message ? 'Use o formato dono/repositório.' : null);
+  };
+  return (
+    <div className="mt-2 border-t border-line pt-2">
+      <div className="flex gap-1">
+        <input
+          data-testid="project-repo-input"
+          list={listId}
+          className={input}
+          placeholder="dono/repositório no GitHub"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button
+          type="button"
+          data-testid="project-repo-save"
+          className={btn}
+          disabled={value.trim() === (current ?? '')}
+          onClick={save}
+        >
+          Salvar
+        </button>
+      </div>
+      <RepoSuggestions id={listId} />
+      {error && <p className="mt-1 text-xs text-accent">{error}</p>}
+    </div>
+  );
+}
+
 function ProjectForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [client, setClient] = useState('');
+  const [repository, setRepository] = useState('');
   const [kind, setKind] = useState<ProjectKind>('FREELANCE');
   const [error, setError] = useState<string | null>(null);
   const floorId = useUiStore((s) => s.floor);
@@ -179,9 +233,12 @@ function ProjectForm({ onDone }: { onDone: () => void }) {
       client: kind === 'FREELANCE' ? client.trim() || null : null,
       kind,
       floorId,
+      repository: repository.trim() || null,
     });
-    if (message) setError(kind === 'FREELANCE' && !client.trim() ? 'Informe o cliente.' : message);
-    else onDone();
+    if (message) {
+      const missingClient = kind === 'FREELANCE' && !client.trim();
+      setError(missingClient ? 'Informe o cliente.' : message);
+    } else onDone();
   };
   return (
     <div className="mb-2 space-y-1.5 rounded-xl border border-line p-2">
@@ -215,6 +272,15 @@ function ProjectForm({ onDone }: { onDone: () => void }) {
           />
         )}
       </div>
+      <input
+        data-testid="project-repository"
+        list="repos-new-project"
+        className={input}
+        placeholder="Repositório no GitHub (dono/nome, opcional)"
+        value={repository}
+        onChange={(e) => setRepository(e.target.value)}
+      />
+      <RepoSuggestions id="repos-new-project" />
       {error && <p className="text-xs text-accent">{error}</p>}
       <button type="button" data-testid="project-submit" className={btnPrimary} onClick={submit}>
         Criar projeto

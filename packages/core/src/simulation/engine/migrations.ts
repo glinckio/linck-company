@@ -89,12 +89,22 @@ function v6ToV7(s: Json): Json {
   return { ...s, agenda: kept, schemaVersion: 7 };
 }
 
+/** v7 → v8: AI-agent employees (`agent`) and project repositories (ADR-0014). */
+function v7ToV8(s: Json): Json {
+  const employees = (s.employees ?? {}) as Record<string, Json>;
+  for (const e of Object.values(employees)) e.agent = null;
+  const projects = (s.projects ?? {}) as Record<string, Json>;
+  for (const p of Object.values(projects)) p.repository = null;
+  return { ...s, schemaVersion: 8 };
+}
+
 const MIGRATIONS: Record<number, (s: Json) => Json> = {
   2: v2ToV3,
   3: v3ToV4,
   4: v4ToV5,
   5: v5ToV6,
   6: v6ToV7,
+  7: v7ToV8,
 };
 
 /**

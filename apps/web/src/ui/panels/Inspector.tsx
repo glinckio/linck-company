@@ -87,6 +87,18 @@ export function Inspector() {
             </button>
           </span>
         </div>
+        {e.agent && (
+          <p
+            data-testid="inspector-agent"
+            className="mt-3 rounded-xl border border-accent-2/40 bg-accent-2/10 px-3 py-2 text-xs"
+          >
+            <span className="font-semibold text-accent-2">Agente de IA · Claude Code</span>
+            <span className="block text-ink-soft">
+              Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora
+              disso, fica na mesa aguardando.
+            </span>
+          </p>
+        )}
         {!visitor && <EmployeeDetails employee={e} />}
         {!visitor && e.role === 'RECRUITER' && <RecruiterHiring recruiterId={e.id} />}
         <details data-testid="inspector-more" className="mt-3 text-xs">

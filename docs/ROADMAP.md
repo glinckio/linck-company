@@ -14,6 +14,8 @@
 | 4.2 | Prédio de 2 andares (1º pessoal, 2º trabalho), isolamento entre andares, cofre de credenciais por andar, GitHub por andar (token fine-grained) | ✅ implementada — ADR-0011 (aguarda checkpoint visual) |
 | 4.3 | Temas visuais (Neon padrão, Halloween, Futurista) com decoração 3D própria em cada tema, botão Tema e tecla T | ✅ implementada — ADR-0012 |
 | 4.4 | RH autônomo (Luana Lima contrata sozinha), barra de ícones, Meu dia novo, Projetos na sala Desenvolvimento | ✅ implementada — ADR-0013 |
+| 5.1 | Agentes reais: equipes por andar (PO, Arquiteto, TL, Dev, QA, Revisor), repositório no projeto | ✅ etapa 1 — ADR-0014 |
+| 5.2 | Runner em Docker com `claude -p` (assinatura), fluxo até PR, painel de execução, deploy na VPS Hostinger | ⏳ etapas 2–5 — ADR-0014 |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -49,6 +51,12 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   (tarefa com barra de progresso e fila) e **Rotina** (linha do dia 07h–19h com almoço,
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
+
+### Agentes reais — etapa 1 (2026-12-16, ADR-0014)
+- Duas equipes de agentes (uma por andar): PO, Arquiteto, Tech Lead, Dev Full Stack, QA e Revisor.
+  Selo **IA** na lista e cartão no inspetor. A simulação não dá nem avança tarefa de agente.
+- Projeto ganha repositório GitHub (`dono/nome`). Schema 8.
+- Próximo: runner em Docker (`claude -p` pela assinatura), fluxo até PR e deploy na VPS da Hostinger.
 
 ### RH e navegação (2026-12-16, ADR-0013)
 - Recrutadora **Luana Lima** (1º andar, Sala de Entrevistas). O diretor abre a vaga no inspetor

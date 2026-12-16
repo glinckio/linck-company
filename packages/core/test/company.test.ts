@@ -598,7 +598,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(7);
+    expect(migrated.value.schemaVersion).toBe(8);
     expect(migrated.value.company?.directorName).toBe('Diretor');
     expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
     expect(migrated.value.layoutId).toBe('office.v3');
@@ -644,7 +644,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(7);
+    expect(migrated.value.schemaVersion).toBe(8);
     expect(Object.keys(migrated.value.agenda)).toEqual(['gg']);
   });
 
@@ -670,7 +670,7 @@ describe('persistence', () => {
 });
 
 describe("the director's real company", () => {
-  it('starts with the receptionist only and no fictional data', () => {
+  it('starts with the receptionist, HR and the agent teams, and no fictional data', () => {
     const engine = new SimulationEngine({
       layout: INITIAL_LAYOUT,
       seed: 'real',
@@ -679,8 +679,9 @@ describe("the director's real company", () => {
     seedCompany(engine);
     const s = engine.getState();
     expect(s.company?.directorName).toBe('Gabriel Linck');
-    const people = Object.values(s.employees);
+    const people = Object.values(s.employees).filter((e) => !e.agent);
     expect(people.map((e) => e.name)).toEqual(['Danielly Laise', 'Luana Lima']);
+    expect(Object.values(s.employees).filter((e) => e.agent)).toHaveLength(12);
     expect(people[0]?.role).toBe('EXECUTIVE_ASSISTANT');
     expect(people[0]?.workstationId).toBe('ws.reception');
     expect(people[1]?.role).toBe('RECRUITER');
@@ -688,9 +689,10 @@ describe("the director's real company", () => {
     expect(Object.keys(s.projects)).toHaveLength(0);
     expect(Object.keys(s.agenda)).toHaveLength(0);
     expect(Object.keys(s.recurringMeetings)).toHaveLength(0);
-    // A full day runs without anyone else.
+    // A full day runs without anyone else and the agents invent no work.
     engine.step(24 * 60);
-    expect(Object.keys(engine.getState().employees)).toHaveLength(2);
+    expect(Object.keys(engine.getState().employees)).toHaveLength(14);
+    expect(Object.keys(engine.getState().tasks)).toHaveLength(0);
   });
 
   it('mirrors an external calendar: upsert, remove stale, keep other sources', () => {

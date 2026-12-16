@@ -77,6 +77,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0011](adr/0011-andares-e-cofres-por-andar.md) | Prédio de 2 andares, isolamento entre andares, cofre por andar, GitHub (schema v5) |
 | [0012](adr/0012-temas-visuais.md) | Temas visuais trocáveis (cena + painéis) |
 | [0013](adr/0013-rh-autonomo-e-navegacao-por-icones.md) | RH que contrata sozinho (schema 6) e navegação por ícones |
+| [0014](adr/0014-agentes-reais-com-claude-code.md) | Agentes reais com Claude Code (`claude -p`, assinatura), uma equipe por andar, repositório no projeto (schema 8) |
 
 ## Limitações conhecidas (Fase 4)
 

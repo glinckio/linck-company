@@ -2,6 +2,7 @@ import type { DepartmentKind } from '../domain/departments/department.ts';
 import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { Role, Seniority } from '../domain/employees/employee.ts';
 import { disciplineOf } from '../domain/work/work.ts';
+import type { FloorId } from '../domain/world/layout.ts';
 import { absoluteMinute } from '../simulation/clock/sim-time.ts';
 import type { SimulationEngine } from '../simulation/engine/simulation-engine.ts';
 import type { Command } from './commands/commands.ts';
@@ -198,6 +199,182 @@ const RECRUITER: SeedEmployee = {
   look: { body: 'BODY_B', skinTone: 2, hairStyle: 'LONG', hairColor: '#7b5434' },
 };
 
+/**
+ * AI-agent teams (ADR-0014): one per floor, the full flow of the spec — product owner,
+ * architect, tech lead, developer, QA and code reviewer. They sit at their desks and only
+ * run (as Claude Code) when a task is assigned to them. Names are invented.
+ */
+export interface AgentSeat {
+  name: string;
+  role: Role;
+  seniority: Seniority;
+  dept: 'eng' | 'qa' | 'product';
+  workstationId: string;
+  /** Name of the teammate they report to (same floor). */
+  manager: string | null;
+  look: EmployeeAppearance;
+}
+
+export const AGENT_TEAMS: Readonly<Record<FloorId, readonly AgentSeat[]>> = {
+  'floor.1': [
+    {
+      name: 'Bruno Carvalho',
+      role: 'PRODUCT_OWNER',
+      seniority: 'SENIOR',
+      dept: 'product',
+      workstationId: 'ws.prd.1',
+      manager: null,
+      look: { body: 'BODY_A', skinTone: 1, hairStyle: 'SHORT_BEARD', hairColor: '#4a3223' },
+    },
+    {
+      name: 'Fernanda Rocha',
+      role: 'SOFTWARE_ARCHITECT',
+      seniority: 'PRINCIPAL',
+      dept: 'eng',
+      workstationId: 'ws.eng.1',
+      manager: null,
+      look: { body: 'BODY_B', skinTone: 0, hairStyle: 'LONG', hairColor: '#2a211c' },
+    },
+    {
+      name: 'Igor Batista',
+      role: 'TECH_LEAD',
+      seniority: 'SENIOR',
+      dept: 'eng',
+      workstationId: 'ws.eng.2',
+      manager: 'Fernanda Rocha',
+      look: { body: 'BODY_A', skinTone: 3, hairStyle: 'BUZZED_BEARD', hairColor: '#2a211c' },
+    },
+    {
+      name: 'Natália Freitas',
+      role: 'FULLSTACK_DEVELOPER',
+      seniority: 'SENIOR',
+      dept: 'eng',
+      workstationId: 'ws.eng.3',
+      manager: 'Igor Batista',
+      look: { body: 'BODY_B', skinTone: 2, hairStyle: 'BUNS', hairColor: '#a2412b' },
+    },
+    {
+      name: 'Caio Martins',
+      role: 'QA_ENGINEER',
+      seniority: 'SENIOR',
+      dept: 'qa',
+      workstationId: 'ws.eng.4',
+      manager: 'Igor Batista',
+      look: { body: 'BODY_A', skinTone: 0, hairStyle: 'SHORT', hairColor: '#b88a4a' },
+    },
+    {
+      name: 'Renata Dias',
+      role: 'CODE_REVIEWER',
+      seniority: 'STAFF',
+      dept: 'eng',
+      workstationId: 'ws.eng.5',
+      manager: 'Fernanda Rocha',
+      look: { body: 'BODY_B', skinTone: 1, hairStyle: 'BUZZED_SOFT', hairColor: '#2a211c' },
+    },
+  ],
+  'floor.2': [
+    {
+      name: 'Vinícius Ramos',
+      role: 'PRODUCT_OWNER',
+      seniority: 'SENIOR',
+      dept: 'product',
+      workstationId: 'f2.ws.prd.1',
+      manager: null,
+      look: { body: 'BODY_A', skinTone: 2, hairStyle: 'SHORT', hairColor: '#2a211c' },
+    },
+    {
+      name: 'Juliana Teixeira',
+      role: 'SOFTWARE_ARCHITECT',
+      seniority: 'PRINCIPAL',
+      dept: 'eng',
+      workstationId: 'f2.ws.eng.1',
+      manager: null,
+      look: { body: 'BODY_B', skinTone: 1, hairStyle: 'LONG', hairColor: '#7b5434' },
+    },
+    {
+      name: 'André Pacheco',
+      role: 'TECH_LEAD',
+      seniority: 'SENIOR',
+      dept: 'eng',
+      workstationId: 'f2.ws.eng.2',
+      manager: 'Juliana Teixeira',
+      look: { body: 'BODY_A', skinTone: 0, hairStyle: 'SHORT_BEARD', hairColor: '#7b5434' },
+    },
+    {
+      name: 'Letícia Nunes',
+      role: 'FULLSTACK_DEVELOPER',
+      seniority: 'SENIOR',
+      dept: 'eng',
+      workstationId: 'f2.ws.eng.3',
+      manager: 'André Pacheco',
+      look: { body: 'BODY_B', skinTone: 3, hairStyle: 'BUNS', hairColor: '#2a211c' },
+    },
+    {
+      name: 'Mateus Correia',
+      role: 'QA_ENGINEER',
+      seniority: 'SENIOR',
+      dept: 'qa',
+      workstationId: 'f2.ws.eng.4',
+      manager: 'André Pacheco',
+      look: { body: 'BODY_A', skinTone: 1, hairStyle: 'BUZZED', hairColor: '#2a211c' },
+    },
+    {
+      name: 'Patrícia Lemos',
+      role: 'CODE_REVIEWER',
+      seniority: 'STAFF',
+      dept: 'eng',
+      workstationId: 'f2.ws.eng.5',
+      manager: 'Juliana Teixeira',
+      look: { body: 'BODY_B', skinTone: 0, hairStyle: 'LONG', hairColor: '#d9c08a' },
+    },
+  ],
+};
+
+const DEPT_KIND: Readonly<Record<AgentSeat['dept'], DepartmentKind>> = {
+  eng: 'ENGINEERING',
+  qa: 'QUALITY',
+  product: 'PRODUCT',
+};
+
+/**
+ * Seats every missing member of both agent teams (by name; an agent already there, or a
+ * desk taken by someone else, is skipped). Used on fresh companies and on older saves.
+ * Returns how many agents were added. Idempotent.
+ */
+export function ensureAgentTeams(engine: SimulationEngine): number {
+  let added = 0;
+  for (const team of Object.values(AGENT_TEAMS)) {
+    for (const seat of team) {
+      const state = engine.getState();
+      const employees = Object.values(state.employees);
+      if (employees.some((e) => e.name === seat.name && e.agent)) continue;
+      if (employees.some((e) => e.workstationId === seat.workstationId)) continue;
+      const dept = Object.values(state.departments).find((d) => d.kind === DEPT_KIND[seat.dept]);
+      if (!dept) continue;
+      const manager =
+        seat.manager === null
+          ? null
+          : (employees.find((e) => e.name === seat.manager && e.agent)?.id ?? null);
+      const result = engine.dispatch(
+        {
+          type: 'CreateEmployee',
+          name: seat.name,
+          role: seat.role,
+          seniority: seat.seniority,
+          departmentId: dept.id,
+          managerId: manager,
+          workstationId: seat.workstationId,
+          appearance: seat.look,
+          agent: { engine: 'CLAUDE_CODE' },
+        },
+        { correlationId: 'seed' },
+      );
+      if (result.ok) added += 1;
+    }
+  }
+  return added;
+}
+
 function seeder(engine: SimulationEngine): Run {
   return (command: Command) => {
     const result = engine.dispatch(command, { correlationId: 'seed' });
@@ -242,8 +419,8 @@ function hire(run: Run, deptIds: Map<string, string>, e: SeedEmployee, managerId
 }
 
 /**
- * The company the director starts with: departments and the receptionist only — no
- * fictional projects, meetings or agenda. Seeding goes through regular commands, so it
+ * The company the director starts with: departments, the receptionist, HR and the two
+ * AI-agent teams — no fictional projects, meetings or agenda. Seeding goes through regular commands, so it
  * exercises exactly the same validation as user actions.
  */
 export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): void {
@@ -251,6 +428,7 @@ export function seedCompany(engine: SimulationEngine, opts: SeedOptions = {}): v
   const deptIds = seedBase(run, opts);
   hire(run, deptIds, RECEPTIONIST, null);
   hire(run, deptIds, RECRUITER, null);
+  ensureAgentTeams(engine);
 }
 
 /**

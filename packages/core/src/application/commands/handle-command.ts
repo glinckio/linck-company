@@ -1,6 +1,6 @@
 import { isHexColor } from '../../domain/departments/department.ts';
 import { isValidAppearance, randomAppearance } from '../../domain/employees/appearance.ts';
-import type { Employee } from '../../domain/employees/employee.ts';
+import { AGENT_ENGINES, type Employee } from '../../domain/employees/employee.ts';
 import { routineFor } from '../../domain/employees/routine.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { assertNever } from '../../shared/types.ts';
@@ -33,6 +33,7 @@ import {
   createProject,
   createTask,
   requestTaskChanges,
+  setProjectRepository,
 } from '../services/work.service.ts';
 import type { Command, CommandError } from './commands.ts';
 import { changeEmployeeStatus } from './employee-status.service.ts';
@@ -66,6 +67,8 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return setSpeed(ctx, command.speed);
     case 'CreateProject':
       return createProject(ctx, command);
+    case 'SetProjectRepository':
+      return setProjectRepository(ctx, command);
     case 'CreateTask':
       return createTask(ctx, command);
     case 'AssignTask':
@@ -201,6 +204,9 @@ function createEmployee(
   if (cmd.appearance !== undefined && !isValidAppearance(cmd.appearance)) {
     return err({ code: 'INVALID_APPEARANCE' });
   }
+  if (cmd.agent !== undefined && !AGENT_ENGINES.includes(cmd.agent.engine)) {
+    return err({ code: 'INVALID_FIELD', field: 'agent' });
+  }
 
   const id = ctx.nextId('emp');
   if (workstation) {
@@ -233,6 +239,7 @@ function createEmployee(
     currentTaskId: null,
     meetingId: null,
     departing: false,
+    agent: cmd.agent ? { engine: cmd.agent.engine } : null,
   };
   const employee = state.employees[id] as Employee;
   employee.routineIntent = currentIntent(ctx, employee);

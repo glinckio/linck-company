@@ -58,6 +58,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   QA_ENGINEER: 'QA',
   TEST_AUTOMATION_ENGINEER: 'Automação de Testes',
   SECURITY_ENGINEER: 'Segurança',
+  CODE_REVIEWER: 'Revisão de código',
   PRODUCT_DESIGNER: 'Product Designer',
   UX_DESIGNER: 'UX Designer',
   UI_DESIGNER: 'UI Designer',
@@ -200,6 +201,10 @@ export function formatEvent(
       return `${String(event.payload.hour).padStart(2, '0')}:00`;
     case 'ProjectCreated':
       return `Projeto ${event.payload.name}${event.payload.client ? ` (${event.payload.client})` : ''} criado`;
+    case 'ProjectRepositoryChanged':
+      return event.payload.to
+        ? `Repositório do projeto: ${event.payload.to}`
+        : 'Projeto sem repositório';
     case 'TaskCreated':
       return `Tarefa criada: ${event.payload.title}`;
     case 'TaskAssigned':
