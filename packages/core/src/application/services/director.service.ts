@@ -19,7 +19,7 @@ const validTitle = (s: string) => s.trim().length > 0 && s.trim().length <= 120;
 const validLink = (s: string) => s.length <= 500 && /^https?:\/\/\S+$/.test(s);
 /** External calendars may hold long or untitled events; keep them, but bounded. */
 const MAX_EXTERNAL_ITEMS = 500;
-const EXTERNAL_SOURCES: readonly ExternalAgendaSource[] = ['GOOGLE', 'MICROSOFT'];
+const EXTERNAL_SOURCES: readonly ExternalAgendaSource[] = ['GOOGLE'];
 const EXTERNAL_MAX_DURATION = 14 * 24 * 60;
 
 export function addAgendaItem(

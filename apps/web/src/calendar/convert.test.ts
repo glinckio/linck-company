@@ -26,7 +26,7 @@ describe('real events → agenda entries', () => {
         end: new Date(2026, 11, 15, 11, 0),
         allDay: false,
         location: null,
-        link: 'https://teams.microsoft.com/l/x',
+        link: 'https://meet.google.com/abc-defg-hij',
         notes: '',
       },
       {

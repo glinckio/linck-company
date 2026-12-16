@@ -50,7 +50,7 @@ Respostas dele às perguntas:
   - saudação e quem cuida da agenda;
   - cartões **Agora** e **Próximo** (com "em X min" e link para entrar);
   - aprovações, só quando existem;
-  - agenda com linha "agora", barra de cor por origem (manual, Google, Teams) e eventos
+  - agenda com linha "agora", barra de cor por origem (manual, Google) e eventos
     anteriores recolhidos;
   - tarefas do diretor.
   - Saíram do painel: contagem de atrasos da equipe e a decisão sobre candidatos.

@@ -132,7 +132,6 @@ export const AGENDA_KIND_LABEL: Record<AgendaKind, string> = {
 export const AGENDA_SOURCE_LABEL: Record<AgendaSource, string> = {
   MANUAL: 'Manual',
   GOOGLE: 'Google',
-  MICROSOFT: 'Teams',
 };
 
 export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {

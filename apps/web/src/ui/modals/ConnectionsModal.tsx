@@ -26,11 +26,6 @@ const SETUP: Record<ExternalAgendaSource, { env: string; steps: string }> = {
     steps:
       'Google Cloud Console → crie um OAuth Client ID (Aplicativo da Web), origem http://localhost:5173, ative a Google Calendar API.',
   },
-  MICROSOFT: {
-    env: 'VITE_MS_CLIENT_ID',
-    steps:
-      'Entra admin center → Registros de aplicativo → SPA com redirect http://localhost:5173/redirect.html e permissão Calendars.Read.',
-  },
 };
 
 const STATUS: Record<Connection['status'] | GitHubStatus, string> = {
@@ -59,7 +54,7 @@ export function ConnectionsModal({ floor: asked }: { floor?: FloorId | undefined
       {floor === 'floor.1' ? (
         <>
           <h3 className="mb-1 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
-            Agendas da recepcionista
+            Agenda da recepcionista
           </h3>
           <p className="mb-2 text-xs text-ink-soft">
             Só leitura. Os eventos de hoje até 31 dias entram na sua agenda e a Danielly organiza
@@ -67,13 +62,12 @@ export function ConnectionsModal({ floor: asked }: { floor?: FloorId | undefined
           </p>
           <div className="space-y-2">
             <ProviderCard source="GOOGLE" />
-            <ProviderCard source="MICROSOFT" />
           </div>
         </>
       ) : (
         <p data-testid="floor2-agenda-note" className="mb-2 text-xs text-ink-soft">
-          As reuniões do trabalho (Teams) ficam com a recepcionista, no 1º andar. Aqui ficam só os
-          acessos da empresa onde você trabalha.
+          A agenda fica com a recepcionista, no 1º andar. Aqui ficam só os acessos da empresa onde
+          você trabalha.
         </p>
       )}
       <h3 className="mt-4 mb-1 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">

@@ -173,7 +173,7 @@ export function EventModal({ day }: { day: number | null }) {
             </div>
           </fieldset>
         )}
-        <Field label="Link (Meet, Teams, documento…)">
+        <Field label="Link (Meet, Zoom, documento…)">
           <input
             data-testid="event-link"
             type="url"

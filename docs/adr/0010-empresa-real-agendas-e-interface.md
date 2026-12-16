@@ -42,3 +42,9 @@ fim, só quando ele pedir.
   volta; "↺" recomeça.
 - Conexão com contas reais **não foi testada** (sem credenciais no ambiente); a conversão
   de eventos e o espelhamento são testados com dados simulados.
+
+## Atualização (2026-12-16) — Teams removido
+O diretor pediu para tirar a agenda do Microsoft Teams. Saíram o provedor Microsoft
+(`calendar/microsoft.ts`), a página `redirect.html`, a dependência `@azure/msal-browser` e
+as variáveis `VITE_MS_CLIENT_ID` / `VITE_MS_TENANT`. A origem `MICROSOFT` saiu do core
+(schema v7): a migração v6→v7 apaga as cópias de eventos do Teams. Fica só o Google Agenda.

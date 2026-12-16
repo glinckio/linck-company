@@ -5,7 +5,7 @@ export const AGENDA_KINDS = ['MEETING', 'CLIENT', 'EVENT', 'REMINDER', 'PERSONAL
 export type AgendaKind = (typeof AGENDA_KINDS)[number];
 
 /** Where an agenda item came from. External items are read-only copies of the real calendar. */
-export const AGENDA_SOURCES = ['MANUAL', 'GOOGLE', 'MICROSOFT'] as const;
+export const AGENDA_SOURCES = ['MANUAL', 'GOOGLE'] as const;
 export type AgendaSource = (typeof AGENDA_SOURCES)[number];
 export type ExternalAgendaSource = Exclude<AgendaSource, 'MANUAL'>;
 
@@ -25,7 +25,7 @@ export interface AgendaItem {
   /** Linked meeting with employees, if any. */
   meetingId: string | null;
   notes: string;
-  /** Video call / event link (Meet, Teams…) or any URL the director typed. */
+  /** Video call / event link (Meet…) or any URL the director typed. */
   link: string | null;
   source: AgendaSource;
   /** Id of the event in the external calendar (null for manual items). */
