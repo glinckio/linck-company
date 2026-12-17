@@ -64,7 +64,7 @@ test('switches between perspective and isometric projection', async ({ page }) =
 test('room preset focuses and selects the room', async ({ page }) => {
   await page.getByTestId('cam-room').selectOption('room.meeting');
   await expect(page.getByTestId('inspector')).toContainText('Sala de Reuniões');
-  await expect(page.getByTestId('inspector')).toContainText('Capacidade 8');
+  await expect(page.getByTestId('inspector')).toContainText('8 lugar(es)');
 });
 
 test('object selection shows slots and occupancy', async ({ page }) => {

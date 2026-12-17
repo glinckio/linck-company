@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import type { RunnerConfig } from './config.ts';
 import type { AgentEngine } from './engine/engine.ts';
 import { countCommitsSince, prepareWorkspace, pushWorkBranch, redact } from './git.ts';
@@ -165,7 +165,11 @@ export class RunManager {
     const auth = { token: this.config.githubTokens[request.floorId] };
     const workDir = join(this.config.dataDir, 'workspaces', run.id);
     run.startedAt = new Date().toISOString();
-    await this.setStatus(run, 'PREPARING', `clonando ${request.repository}`);
+    await this.setStatus(
+      run,
+      'PREPARING',
+      request.repository ? `clonando ${request.repository}` : 'preparando a pasta',
+    );
 
     const timeoutMs = (request.timeoutMinutes ?? this.config.defaultTimeoutMinutes) * this.minuteMs;
     const timer = setTimeout(() => {
@@ -176,13 +180,15 @@ export class RunManager {
     }, timeoutMs);
 
     try {
-      const ws = await prepareWorkspace({
-        remoteUrl: `${this.config.gitBaseUrl}/${request.repository}.git`,
-        dir: workDir,
-        branch: run.branch,
-        baseBranch: request.baseBranch,
-        auth,
-      });
+      const ws = request.repository
+        ? await prepareWorkspace({
+            remoteUrl: `${this.config.gitBaseUrl}/${request.repository}.git`,
+            dir: workDir,
+            branch: run.branch,
+            baseBranch: request.baseBranch,
+            auth,
+          })
+        : await plainFolder(workDir, request.files ?? {});
       if (entry.reason) {
         await this.finish(run, entry.reason === 'cancel' ? 'CANCELLED' : 'TIMED_OUT', null);
         return;
@@ -217,7 +223,7 @@ export class RunManager {
         entry.controller.signal,
       );
 
-      const commits = await countCommitsSince(ws.dir, ws.baseSha);
+      const commits = ws.baseSha ? await countCommitsSince(ws.dir, ws.baseSha) : 0;
       let pushedBranch: string | null = null;
       if (outcome.ok && !entry.reason && request.push && commits > 0) {
         await this.store.append(run.id, { kind: 'log', text: `Enviando ${run.branch}…` });
@@ -250,4 +256,18 @@ export class RunManager {
       await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
+}
+
+/** A run without repository: an empty folder with the given files, no git. */
+async function plainFolder(
+  dir: string,
+  files: Record<string, string>,
+): Promise<{ dir: string; baseSha: null }> {
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    // Plain names only: nothing outside the folder.
+    await writeFile(join(dir, basename(name)), content);
+  }
+  return { dir, baseSha: null };
 }

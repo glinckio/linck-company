@@ -13,6 +13,7 @@ o runner clona o repositório do andar, roda o Claude Code (`claude -p`) numa br
 | `RUNNER_API_TOKEN` | o app se autentica no runner | `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Claude Code pela assinatura | rodar `claude setup-token` no seu PC e copiar o token |
 | `GITHUB_TOKEN_FLOOR_1` | repositórios do 1º andar (pessoal/freelas) | GitHub → Settings → Developer settings → Fine-grained token, só os repos pessoais, *Contents* e *Pull requests* em leitura e escrita |
+| `GITHUB_CREATE_TOKEN_FLOOR_1` (opcional) | criar repositório de projeto novo (ADR-0017) | fine-grained, *All repositories*, *Administration* escrita. Sem ele, o runner usa o `GITHUB_TOKEN_FLOOR_1` (que então precisa dessa permissão) |
 | `GITHUB_TOKEN_FLOOR_2` | repositórios do 2º andar (trabalho) | igual, só nos repos do trabalho (confirme antes que a empresa permite IA no código) |
 
 Esses valores ficam **só** no `.env` do servidor. Nunca no navegador, nunca no git.
@@ -59,6 +60,22 @@ Todas as rotas, menos `/health`, pedem `Authorization: Bearer <RUNNER_API_TOKEN>
 | `POST /flows/:id/revise` | `{ "comment": "..." }`: Arquiteto refaz com o ajuste |
 | `POST /flows/:id/cancel` | cancela o fluxo e a execução em andamento |
 | `POST /flows/:id/retry` | tenta de novo um fluxo que parou ou foi cancelado: retoma da etapa que parou, aproveita o que já foi feito |
+| `POST /repos` | `{ floorId: "floor.1", name, description?, private? }`: cria repositório privado com README (só 1º andar, ADR-0017) |
+| `POST /plans` | pede um plano ao PO: objetivo grande quebrado em etapas (ADR-0016) |
+| `GET /plans?projectId=…&limit=50` | lista os planos, mais novos primeiro |
+| `GET /plans/:id` | um plano, com etapas, PRs e gasto |
+| `POST /plans/:id/items` | `{ "items": [{ "title", "description" }] }`: troca a lista antes de aprovar |
+| `POST /plans/:id/revise` | `{ "comment": "..." }`: PO refaz o plano |
+| `POST /plans/:id/approve` | aprova o plano; a 1ª etapa começa |
+| `POST /plans/:id/retry` | retoma um plano pausado |
+| `POST /plans/:id/skip` | pula a etapa atual (cancela a tarefa dela) |
+| `POST /plans/:id/budget` | `{ "budgetUsd": 10 }`: muda o limite de gasto |
+| `POST /plans/:id/cancel` | cancela o plano e a tarefa em andamento |
+| `GET /finance?month=2026-12&today=2026-12-17` | finanças do diretor no mês: resumo, mês anterior, lançamentos, recorrentes, orçamentos, análises (ADR-0018) |
+| `POST /finance/entries` | `{ date, kind: "EXPENSE"\|"INCOME", amount (reais), category, description }`; `/:id` troca, `/:id/delete` apaga |
+| `POST /finance/recurring` | `{ name, kind, amount, category, dayOfMonth (1–28), active?, startMonth? }`; `/:id` troca, `/:id/delete` apaga (lançamentos feitos ficam) |
+| `POST /finance/budgets` | `{ category, monthly }`: limite mensal (0 tira) |
+| `POST /finance/reports` | `{ month, today, accountant: { employeeId, agentName } }`: o Marcos analisa o mês (só `Read`, sem repositório; 409 se já tem uma rodando) |
 | `GET /activity` | quem está trabalhando agora (etapa · título, última ferramenta), para os avatares |
 | `GET /ledger?days=30&tzOffset=-180` | gastos (tokens e US$ estimado) das execuções terminadas, por andar, agente, dia e modelo (ADR-0015) |
 
@@ -79,13 +96,19 @@ Corpo de `POST /runs`:
 }
 ```
 
-Opcionais: `systemPrompt`, `branch` (precisa começar com `agents/`), `model`.
+Opcionais: `systemPrompt`, `branch` (precisa começar com `agents/`), `model`. Com
+`"repository": null` a execução roda numa pasta vazia, sem git, só com `files`
+(`{ "nome.json": "conteúdo" }`) e `push: false` (análise do Marcos, ADR-0018).
 
 Corpo de `POST /flows`: `floorId`, `repository`, `projectId`, `projectName`, `title`,
 `description`, `team` (um `{ employeeId, agentName }` para cada cargo: `PRODUCT_OWNER`,
 `SOFTWARE_ARCHITECT`, `TECH_LEAD`, `FULLSTACK_DEVELOPER`, `QA_ENGINEER`, `CODE_REVIEWER`).
 Opcionais: `baseBranch` (padrão: a principal do repositório), `setupCommand` e `testCommand`
 (ex.: `npm ci`, `npm test`; só programas conhecidos, sem `;`, `|`, `&&` etc.).
+
+Corpo de `POST /plans`: os mesmos campos do fluxo, trocando `title`/`description` por `goal`
+(o objetivo) e `budgetUsd` (limite estimado, até 1000). A etapa seguinte só começa depois do
+merge do PR da anterior; o runner confere o PR a cada `RUNNER_PLAN_POLL_SECONDS` (padrão 60).
 
 ## Conectar no app (contabilidade)
 
@@ -95,8 +118,12 @@ em `RUNNER_ALLOWED_ORIGINS` (padrão `http://localhost:5173`). O US$ mostrado é
 preço de API; a assinatura não cobra por token.
 
 A mesma conexão serve à equipe: na sala **Desenvolvimento**, abra um projeto com repositório e
-use **Nova tarefa para a equipe**. O token do GitHub do andar precisa de **Contents** e **Pull
+use **+ Novo plano** (algo grande, em etapas) ou **+ Tarefa** (algo pequeno). O token do GitHub do andar precisa de **Contents** e **Pull
 requests** com escrita, e o repositório precisa ter pelo menos um commit.
+
+As **finanças pessoais** (ADR-0018) ficam no mesmo runner (`data/finance.json`): no Marcos,
+**Abrir Financeiro**. Antes de levar o runner para a VPS, ponha HTTPS na frente: esses dados
+passam a viajar pela internet.
 
 ## Travas de segurança
 

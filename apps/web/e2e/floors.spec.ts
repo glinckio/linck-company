@@ -93,10 +93,11 @@ test('projects stay on the floor they were created on', async ({ page }) => {
   await page.getByTestId('cam-room').selectOption('f2.room.engineering');
   await expect(page.getByTestId('projects-empty')).toBeVisible();
   await page.getByTestId('project-new').click();
-  await page.getByTestId('project-name').fill('Portal do trabalho');
-  await page.getByLabel('Tipo').selectOption('INTERNAL');
+  // Floor 2 has no runner-made repositories: only an existing one.
+  await expect(page.getByTestId('project-repo-create')).toHaveCount(0);
+  await page.getByTestId('project-repository').fill('acme/portal-trabalho');
   await page.getByTestId('project-submit').click();
-  await expect(page.getByTestId('project-item')).toContainText('Portal do trabalho');
+  await expect(page.getByTestId('project-item')).toContainText('portal-trabalho');
   const floorId = await page.evaluate(
     () =>
       Object.values(
@@ -107,7 +108,7 @@ test('projects stay on the floor they were created on', async ({ page }) => {
             };
           }
         ).__sim.getState().projects,
-      ).find((p) => p.name === 'Portal do trabalho')?.floorId,
+      ).find((p) => p.name === 'portal-trabalho')?.floorId,
   );
   expect(floorId).toBe('floor.2');
 
@@ -139,16 +140,24 @@ test("GitHub tokens live in each floor's own vault", async ({ page }) => {
   await page.keyboard.press('Escape');
 
   // Repositories show in the development room of the floor.
+  // Repositories are found by the search of the floor's development room.
   await page.getByTestId('cam-room').selectOption('f2.room.engineering');
+  await expect(page.getByTestId('repo-item')).toHaveCount(0);
+  await page.getByTestId('project-search').fill('portal');
   await expect(page.getByTestId('repo-item')).toContainText('acme/portal');
   // A repository becomes a floor-2 project in one click; a second click just opens it.
-  await expect(page.getByTestId('repo-use')).toHaveText('Criar projeto com este repositório');
+  await expect(page.getByTestId('repo-use')).toHaveText('Criar projeto');
   await page.getByTestId('repo-use').click();
+  const tasks = page.getByTestId('team-tasks');
+  await expect(tasks.getByTestId('project-repo-input')).toHaveValue('acme/portal');
+  await page.keyboard.press('Escape');
   const created = page.getByTestId('project-item').filter({ hasText: 'portal' });
   await expect(created.getByTestId('project-repo')).toHaveText('acme/portal');
-  await expect(created.getByTestId('project-repo-input')).toHaveValue('acme/portal');
   await expect(page.getByTestId('repo-use')).toHaveText('Abrir projeto');
   await page.getByTestId('repo-use').click();
+  await expect(tasks).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('project-search').fill('');
   await expect(page.getByTestId('project-item')).toHaveCount(1);
   const vault = await page.evaluate(() => ({
     work: localStorage.getItem('empresa-virtual/vault/floor.2/github.token'),

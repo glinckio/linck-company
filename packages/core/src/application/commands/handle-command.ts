@@ -35,6 +35,7 @@ import {
   createTask,
   requestTaskChanges,
   setProjectRepository,
+  setProjectStatus,
 } from '../services/work.service.ts';
 import type { Command, CommandError } from './commands.ts';
 import { changeEmployeeStatus } from './employee-status.service.ts';
@@ -70,6 +71,8 @@ export function handleCommand(ctx: EngineContext, command: Command): Handled {
       return createProject(ctx, command);
     case 'SetProjectRepository':
       return setProjectRepository(ctx, command);
+    case 'SetProjectStatus':
+      return setProjectStatus(ctx, command);
     case 'SetAgentActivity':
       return setAgentActivity(ctx, command);
     case 'CreateTask':

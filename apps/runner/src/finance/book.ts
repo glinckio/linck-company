@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto';
+
+/**
+ * The director's personal finances (ADR-0018): entries typed by hand, monthly recurring items
+ * that become entries on their day, and a monthly budget per category. Money is in centavos
+ * (BRL, integers). Pure functions here; the store and the routes are elsewhere.
+ */
+export type EntryKind = 'EXPENSE' | 'INCOME';
+
+export interface FinanceEntry {
+  id: string;
+  /** `YYYY-MM-DD`, the director's local day. */
+  date: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  description: string;
+  /** Set when a recurring item created it. */
+  recurringId: string | null;
+  createdAt: string;
+}
+
+export interface RecurringItem {
+  id: string;
+  name: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  /** 1–28, so every month has it. */
+  dayOfMonth: number;
+  active: boolean;
+  /** First month it applies (`YYYY-MM`). */
+  startMonth: string;
+  createdAt: string;
+}
+
+export interface FinanceReport {
+  id: string;
+  month: string;
+  status: 'RUNNING' | 'DONE' | 'FAILED';
+  runId: string | null;
+  agentName: string;
+  /** Marcos's analysis (Markdown). */
+  document: string | null;
+  error: string | null;
+  costUsd: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface FinanceBook {
+  id: 'book';
+  entries: FinanceEntry[];
+  recurring: RecurringItem[];
+  /** Monthly limit per expense category, in centavos. */
+  budgets: Record<string, number>;
+  reports: FinanceReport[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const EXPENSE_CATEGORIES = [
+  'Moradia',
+  'Alimentação',
+  'Transporte',
+  'Saúde',
+  'Lazer',
+  'Assinaturas',
+  'Ferramentas e IA',
+  'Educação',
+  'Impostos',
+  'Outros',
+];
+export const INCOME_CATEGORIES = ['Salário', 'Freela', 'Rendimentos', 'Outros'];
+
+export const MAX_CENTS = 1_000_000_000; // R$ 10 milhões
+
+export function emptyBook(now = new Date().toISOString()): FinanceBook {
+  return {
+    id: 'book',
+    entries: [],
+    recurring: [],
+    budgets: {},
+    reports: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export const newId = (prefix: string) => `${prefix}_${randomUUID().slice(0, 12)}`;
+
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const DAY = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+export const isMonth = (v: unknown): v is string => typeof v === 'string' && MONTH.test(v);
+
+export function isDay(v: unknown): v is string {
+  if (typeof v !== 'string' || !DAY.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const total = y * 12 + (m - 1) + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Reais (number from the form, up to 2 decimals) → centavos, or null when invalid. */
+export function toCents(v: unknown): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return null;
+  const cents = Math.round(v * 100);
+  if (Math.abs(cents - v * 100) > 1e-6 || cents > MAX_CENTS) return null;
+  return cents;
+}
+
+/**
+ * Creates the entries of recurring items whose day has come (up to `today`, `YYYY-MM-DD`).
+ * Idempotent: one entry per item and month. Returns how many were created.
+ */
+export function materialize(book: FinanceBook, today: string): number {
+  const thisMonth = today.slice(0, 7);
+  const day = Number(today.slice(8, 10));
+  let created = 0;
+  for (const item of book.recurring) {
+    if (!item.active) continue;
+    for (let month = item.startMonth; month <= thisMonth; month = addMonths(month, 1)) {
+      if (month === thisMonth && item.dayOfMonth > day) break;
+      const exists = book.entries.some(
+        (e) => e.recurringId === item.id && e.date.slice(0, 7) === month,
+      );
+      if (exists) continue;
+      book.entries.push({
+        id: newId('ent'),
+        date: `${month}-${String(item.dayOfMonth).padStart(2, '0')}`,
+        kind: item.kind,
+        amountCents: item.amountCents,
+        category: item.category,
+        description: item.name,
+        recurringId: item.id,
+        createdAt: new Date().toISOString(),
+      });
+      created += 1;
+    }
+  }
+  return created;
+}
+
+export interface MonthSummary {
+  month: string;
+  incomeCents: number;
+  expenseCents: number;
+  balanceCents: number;
+  /** Expense categories (and budgeted ones), most spent first. */
+  byCategory: Array<{ category: string; spentCents: number; budgetCents: number | null }>;
+}
+
+export function summarize(book: FinanceBook, month: string): MonthSummary {
+  let incomeCents = 0;
+  let expenseCents = 0;
+  const spent = new Map<string, number>();
+  for (const e of book.entries) {
+    if (e.date.slice(0, 7) !== month) continue;
+    if (e.kind === 'INCOME') incomeCents += e.amountCents;
+    else {
+      expenseCents += e.amountCents;
+      spent.set(e.category, (spent.get(e.category) ?? 0) + e.amountCents);
+    }
+  }
+  for (const category of Object.keys(book.budgets)) {
+    if (!spent.has(category)) spent.set(category, 0);
+  }
+  const byCategory = [...spent.entries()]
+    .map(([category, spentCents]) => ({
+      category,
+      spentCents,
+      budgetCents: book.budgets[category] ?? null,
+    }))
+    .sort((a, b) => b.spentCents - a.spentCents || a.category.localeCompare(b.category));
+  return {
+    month,
+    incomeCents,
+    expenseCents,
+    balanceCents: incomeCents - expenseCents,
+    byCategory,
+  };
+}
+
+export const entriesOf = (book: FinanceBook, month: string) =>
+  book.entries
+    .filter((e) => e.date.slice(0, 7) === month)
+    .sort((a, b) =>
+      a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : a.date < b.date ? 1 : -1,
+    );

@@ -118,6 +118,7 @@ export interface FlowStep {
   status: 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
   runId: string | null;
   startedAt: string;
+  finishedAt: string | null;
   document: string | null;
   verdict: 'APPROVED' | 'CHANGES' | null;
   note: string | null;
@@ -125,7 +126,13 @@ export interface FlowStep {
 
 export interface Flow {
   id: string;
-  request: { projectId: string; title: string; description: string; floorId: FloorId };
+  request: {
+    projectId: string;
+    title: string;
+    description: string;
+    floorId: FloorId;
+    repository?: string;
+  };
   branch: string;
   status: FlowStatus;
   steps: FlowStep[];
@@ -134,6 +141,7 @@ export interface Flow {
   pullRequestUrl: string | null;
   error: string | null;
   createdAt: string;
+  finishedAt?: string | null;
 }
 
 export interface NewFlow {
@@ -148,10 +156,12 @@ export interface NewFlow {
   team: Record<FlowRole, { employeeId: string; agentName: string }>;
 }
 
-export const listFlows = (base: string, token: string, projectId: string) =>
-  call<{ flows: Flow[] }>(base, `/flows?projectId=${encodeURIComponent(projectId)}`, token).then(
-    (r) => r.flows,
-  );
+export const listFlows = (base: string, token: string, projectId?: string) =>
+  call<{ flows: Flow[] }>(
+    base,
+    projectId ? `/flows?projectId=${encodeURIComponent(projectId)}&limit=200` : '/flows?limit=200',
+    token,
+  ).then((r) => r.flows);
 
 export const startFlow = (base: string, token: string, request: NewFlow) =>
   call<{ flow: Flow }>(base, '/flows', token, { method: 'POST', body: request }).then(
@@ -186,3 +196,177 @@ export interface AgentActivityLine {
 
 export const readActivity = (base: string, token: string) =>
   call<{ agents: AgentActivityLine[] }>(base, '/activity', token).then((r) => r.agents);
+
+// --- Project plans (ADR-0016) ----------------------------------------------------------------
+
+export type PlanStatus =
+  'PLANNING' | 'AWAITING_APPROVAL' | 'RUNNING' | 'PAUSED' | 'SUCCEEDED' | 'CANCELLED';
+export type PlanItemStatus = 'PENDING' | 'IN_PROGRESS' | 'WAITING_MERGE' | 'DONE' | 'SKIPPED';
+
+export interface PlanItem {
+  id: string;
+  title: string;
+  description: string;
+  status: PlanItemStatus;
+  flowId: string | null;
+  pullRequestUrl: string | null;
+  pullRequestNumber: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface Plan {
+  id: string;
+  request: {
+    floorId: FloorId;
+    repository: string;
+    projectId: string;
+    projectName: string;
+    goal: string;
+    budgetUsd: number;
+    setupCommand?: string;
+    testCommand?: string;
+  };
+  status: PlanStatus;
+  items: PlanItem[];
+  planning: Array<{
+    runId: string | null;
+    agentName: string;
+    status: 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
+    startedAt: string;
+    finishedAt: string | null;
+    document: string | null;
+  }>;
+  feedback: Array<{ at: string; text: string }>;
+  approvedAt: string | null;
+  spentUsd: number;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export type NewPlan = Omit<NewFlow, 'title' | 'description'> & {
+  goal: string;
+  budgetUsd: number;
+};
+
+export type PlanAction =
+  | { action: 'approve' | 'retry' | 'skip' | 'cancel' }
+  | { action: 'revise'; comment: string }
+  | { action: 'items'; items: Array<{ title: string; description: string }> }
+  | { action: 'budget'; budgetUsd: number };
+
+export const listPlans = (base: string, token: string) =>
+  call<{ plans: Plan[] }>(base, '/plans?limit=200', token).then((r) => r.plans);
+
+export const startPlan = (base: string, token: string, request: NewPlan) =>
+  call<{ plan: Plan }>(base, '/plans', token, { method: 'POST', body: request }).then(
+    (r) => r.plan,
+  );
+
+export const planAction = (base: string, token: string, id: string, act: PlanAction) => {
+  const { action, ...body } = act;
+  return call<{ plan: Plan }>(base, `/plans/${encodeURIComponent(id)}/${action}`, token, {
+    method: 'POST',
+    ...(Object.keys(body).length ? { body } : {}),
+  }).then((r) => r.plan);
+};
+
+// --- New repositories (ADR-0017, floor 1 only) -----------------------------------------------
+
+export const createRepository = (
+  base: string,
+  token: string,
+  body: { floorId: FloorId; name: string; description: string; private: boolean },
+) =>
+  call<{ repository: { fullName: string; url: string } }>(base, '/repos', token, {
+    method: 'POST',
+    body,
+  }).then((r) => r.repository);
+
+// --- Personal finances (ADR-0018, kept on the runner) ----------------------------------------
+
+export type EntryKind = 'EXPENSE' | 'INCOME';
+
+export interface FinanceEntry {
+  id: string;
+  date: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  description: string;
+  recurringId: string | null;
+  createdAt: string;
+}
+
+export interface RecurringItem {
+  id: string;
+  name: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  dayOfMonth: number;
+  active: boolean;
+  startMonth: string;
+  createdAt: string;
+}
+
+export interface FinanceReport {
+  id: string;
+  month: string;
+  status: 'RUNNING' | 'DONE' | 'FAILED';
+  runId: string | null;
+  agentName: string;
+  document: string | null;
+  error: string | null;
+  costUsd: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface MonthSummary {
+  month: string;
+  incomeCents: number;
+  expenseCents: number;
+  balanceCents: number;
+  byCategory: Array<{ category: string; spentCents: number; budgetCents: number | null }>;
+}
+
+export interface FinanceView {
+  month: string;
+  today: string;
+  summary: MonthSummary;
+  previous: MonthSummary;
+  entries: FinanceEntry[];
+  recurring: RecurringItem[];
+  budgets: Record<string, number>;
+  reports: FinanceReport[];
+  categories: { expense: string[]; income: string[] };
+}
+
+/** Amounts go in reais (up to 2 decimals); the runner stores cents. */
+export interface NewEntry {
+  date: string;
+  kind: EntryKind;
+  amount: number;
+  category: string;
+  description: string;
+}
+
+export interface NewRecurring {
+  name: string;
+  kind: EntryKind;
+  amount: number;
+  category: string;
+  dayOfMonth: number;
+  active?: boolean;
+  startMonth?: string;
+}
+
+export const getFinance = (base: string, token: string, month: string, today: string) =>
+  call<FinanceView>(base, `/finance?month=${month}&today=${today}`, token);
+
+export const financePost = <T>(base: string, token: string, path: string, body: unknown) =>
+  call<{ ok: true; value: T }>(base, `/finance/${path}`, token, { method: 'POST', body }).then(
+    (r) => r.value,
+  );

@@ -50,7 +50,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `web/src/github` | GitHub só leitura por token fine-grained (conta e repositórios), um por andar |
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
-| `apps/runner` | servidor dos agentes reais (ADR-0014): API HTTP com token, fila de execuções, clone e branch `agents/*` por execução, motor `claude -p` em stream-json, push só da branch de trabalho, fluxo da equipe até o PR (`/flows`, etapa 3), livro de gastos (`/ledger`, ADR-0015); roda em Docker, sem dependências. Ver [RUNNER.md](RUNNER.md) |
+| `apps/runner` | servidor dos agentes reais (ADR-0014): API HTTP com token, fila de execuções, clone e branch `agents/*` por execução, motor `claude -p` em stream-json, push só da branch de trabalho, fluxo da equipe até o PR (`/flows`, etapa 3), planos de projeto em etapas (`/plans`, ADR-0016), livro de gastos (`/ledger`, ADR-0015); roda em Docker, sem dependências. Ver [RUNNER.md](RUNNER.md) |
 
 ## Regras invioláveis
 
@@ -81,6 +81,9 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0013](adr/0013-rh-autonomo-e-navegacao-por-icones.md) | RH que contrata sozinho (schema 6) e navegação por ícones |
 | [0014](adr/0014-agentes-reais-com-claude-code.md) | Agentes reais com Claude Code (`claude -p`, assinatura), uma equipe por andar, repositório no projeto (schema 8), avatar trabalhando via `/activity` (schema 9) |
 | [0015](adr/0015-area-contabil.md) | Área contábil: contador (IA) na sala Financeiro, gasto de tokens dos agentes pelo `/ledger` do runner |
+| [0017](adr/0017-runner-cria-repositorio.md) | Runner cria o repositório de projeto novo (`POST /repos`, só 1º andar, privado com README) |
+| [0018](adr/0018-financas-pessoais.md) | Finanças pessoais do diretor no runner (`/finance`), janela Financeiro com abas e análise do Marcos sem repositório |
+| [0016](adr/0016-planos-de-projeto.md) | Planos de projeto: PO quebra objetivo em etapas; cada etapa = tarefa + PR; próxima após o merge do diretor; limite em US$ |
 
 ## Limitações conhecidas (Fase 4)
 

@@ -3,7 +3,7 @@ import type { AgendaKind, ExternalAgendaSource } from '../domain/director/direct
 import type { EmployeeAppearance } from '../domain/employees/appearance.ts';
 import type { EmployeeStatus, Role, Seniority } from '../domain/employees/employee.ts';
 import type { MeetingKind } from '../domain/meetings/meeting.ts';
-import type { ProjectKind, TaskPriority, TaskStatus } from '../domain/work/work.ts';
+import type { ProjectKind, ProjectStatus, TaskPriority, TaskStatus } from '../domain/work/work.ts';
 import type { SimSpeed } from '../simulation/clock/sim-time.ts';
 import type { DomainEvent } from './domain-event.ts';
 
@@ -75,6 +75,10 @@ export type ProjectCreated = DomainEvent<
 export type ProjectRepositoryChanged = DomainEvent<
   'ProjectRepositoryChanged',
   { from: string | null; to: string | null }
+>;
+export type ProjectStatusChanged = DomainEvent<
+  'ProjectStatusChanged',
+  { name: string; from: ProjectStatus; to: ProjectStatus }
 >;
 export type TaskCreated = DomainEvent<
   'TaskCreated',
@@ -218,6 +222,7 @@ export type CoreEvent =
   | SimulationHourChanged
   | ProjectCreated
   | ProjectRepositoryChanged
+  | ProjectStatusChanged
   | TaskCreated
   | TaskAssigned
   | TaskStatusChanged
@@ -266,6 +271,7 @@ export const EVENT_SCHEMA_VERSIONS: { readonly [K in CoreEventType]: number } = 
   SimulationHourChanged: 1,
   ProjectCreated: 1,
   ProjectRepositoryChanged: 1,
+  ProjectStatusChanged: 1,
   TaskCreated: 1,
   TaskAssigned: 1,
   TaskStatusChanged: 1,

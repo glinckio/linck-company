@@ -6,6 +6,7 @@ import {
   isOpenTask,
   isValidRepository,
   PRIORITY_WEIGHT,
+  PROJECT_STATUSES,
   type Task,
   type TaskStatus,
 } from '../../domain/work/work.ts';
@@ -81,6 +82,21 @@ export function setProjectRepository(
   const from = project.repository;
   project.repository = repository;
   ctx.emit('ProjectRepositoryChanged', project.id, { from, to: repository });
+  return ok(undefined);
+}
+
+export function setProjectStatus(
+  ctx: EngineContext,
+  cmd: Extract<Command, { type: 'SetProjectStatus' }>,
+): Handled {
+  const project = ctx.state.projects[cmd.projectId];
+  if (!project) return err({ code: 'UNKNOWN_PROJECT', projectId: cmd.projectId });
+  if (!PROJECT_STATUSES.includes(cmd.status))
+    return err({ code: 'INVALID_FIELD', field: 'status' });
+  if (project.status === cmd.status) return ok(undefined);
+  const from = project.status;
+  project.status = cmd.status;
+  ctx.emit('ProjectStatusChanged', project.id, { name: project.name, from, to: cmd.status });
   return ok(undefined);
 }
 

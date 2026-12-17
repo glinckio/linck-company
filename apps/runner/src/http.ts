@@ -2,11 +2,18 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { buildActivity } from './activity.ts';
 import type { RunnerConfig } from './config.ts';
+import { isDay, isMonth } from './finance/book.ts';
+import type { FinanceManager } from './finance/manager.ts';
+import { validateBudget, validateEntry, validateRecurring } from './finance/validate.ts';
 import type { FlowManager } from './flow/manager.ts';
 import type { FlowStore } from './flow/store.ts';
 import { validateFlowRequest } from './flow/validate.ts';
+import { GitHubError, type RepositoryCreator } from './github-api.ts';
 import { buildLedger } from './ledger.ts';
 import type { RunManager } from './manager.ts';
+import type { PlanActionError, PlanManager } from './plan/manager.ts';
+import type { PlanStore } from './plan/store.ts';
+import { isValidBudget, validatePlanRequest } from './plan/validate.ts';
 import type { RunStore } from './store.ts';
 import { FINAL_STATUSES, type StoredEvent } from './types.ts';
 import { validateRunRequest } from './validate.ts';
@@ -41,6 +48,33 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null');
 }
 
+const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
+
+/** Body of `POST /repos`: a new repository for a project (ADR-0017). Never throws. */
+export function validateNewRepo(
+  body: unknown,
+):
+  | { ok: true; floorId: string; repo: { name: string; description: string; private: boolean } }
+  | { ok: false; error: string } {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  if (typeof b.floorId !== 'string') return { ok: false, error: 'campo inválido: floorId' };
+  if (typeof b.name !== 'string' || !REPO_NAME.test(b.name) || b.name.endsWith('.git')) {
+    return { ok: false, error: 'campo inválido: name' };
+  }
+  const description = b.description ?? '';
+  if (typeof description !== 'string' || description.length > 350 || /[\n\r]/.test(description)) {
+    return { ok: false, error: 'campo inválido: description' };
+  }
+  if (b.private !== undefined && typeof b.private !== 'boolean') {
+    return { ok: false, error: 'campo inválido: private' };
+  }
+  return {
+    ok: true,
+    floorId: b.floorId,
+    repo: { name: b.name, description: description.trim(), private: b.private !== false },
+  };
+}
+
 /**
  * The runner's API for the web app. Everything except `/health` needs
  * `Authorization: Bearer <RUNNER_API_TOKEN>`. Browser calls are limited to the configured
@@ -53,6 +87,9 @@ export function createRunnerServer(
   manager: RunManager,
   engineName: string,
   flows?: { store: FlowStore; manager: FlowManager },
+  plans?: { store: PlanStore; manager: PlanManager },
+  repos?: RepositoryCreator,
+  finance?: FinanceManager,
 ): Server {
   return createServer((req, res) => {
     void handle(req, res).catch(() => {
@@ -96,8 +133,11 @@ export function createRunnerServer(
       return;
     }
     if (req.method === 'GET' && path === '/activity') {
-      const list = buildActivity(store.list(), flows?.store.list() ?? [], (id) =>
-        store.eventsOf(id),
+      const list = buildActivity(
+        store.list(),
+        flows?.store.list() ?? [],
+        (id) => store.eventsOf(id),
+        plans?.store.list() ?? [],
       );
       send(res, 200, { agents: list });
       return;
@@ -132,6 +172,43 @@ export function createRunnerServer(
       return;
     }
 
+    if (repos && req.method === 'POST' && path === '/repos') {
+      let body: unknown;
+      try {
+        body = await readJson(req);
+      } catch {
+        send(res, 400, { error: 'JSON inválido' });
+        return;
+      }
+      const checked = validateNewRepo(body);
+      if (!checked.ok) {
+        send(res, 400, { error: checked.error });
+        return;
+      }
+      if (checked.floorId !== 'floor.1') {
+        send(res, 409, { error: 'só o 1º andar cria repositórios' });
+        return;
+      }
+      if (!config.githubCreateToken) {
+        send(res, 409, { error: 'sem token do GitHub para criar repositórios no 1º andar' });
+        return;
+      }
+      try {
+        send(res, 201, { repository: await repos.create(config.githubCreateToken, checked.repo) });
+      } catch (e) {
+        const message = e instanceof GitHubError ? e.message : 'falha ao criar o repositório';
+        send(res, 502, { error: message });
+      }
+      return;
+    }
+    if (finance && (path === '/finance' || path.startsWith('/finance/'))) {
+      await handleFinance(req, res, path, url, finance);
+      return;
+    }
+    if (plans && (path === '/plans' || path.startsWith('/plans/'))) {
+      await handlePlans(req, res, path, url, plans);
+      return;
+    }
     if (flows && (path === '/flows' || path.startsWith('/flows/'))) {
       await handleFlows(req, res, path, url, flows);
       return;
@@ -249,6 +326,192 @@ export function createRunnerServer(
       return;
     }
     send(res, 200, { flow: result });
+  }
+
+  async function handleFinance(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    url: URL,
+    finance: FinanceManager,
+  ): Promise<void> {
+    // The director's local day (the app sends it); UTC when missing.
+    const todayOf = (v: unknown) => (isDay(v) ? v : new Date().toISOString().slice(0, 10));
+    if (path === '/finance' && req.method === 'GET') {
+      const today = todayOf(url.searchParams.get('today'));
+      const month = url.searchParams.get('month');
+      send(res, 200, await finance.view(isMonth(month) ? month : today.slice(0, 7), today));
+      return;
+    }
+    if (req.method !== 'POST') {
+      send(res, 405, { error: 'método não permitido' });
+      return;
+    }
+    let body: Record<string, unknown>;
+    try {
+      const raw = await readJson(req);
+      body = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+    } catch {
+      send(res, 400, { error: 'JSON inválido' });
+      return;
+    }
+    const today = todayOf(body.today);
+    const reply = (result: unknown, status = 200) => {
+      if (result === 'NOT_FOUND') send(res, 404, { error: 'não encontrado' });
+      else send(res, status, { ok: true, value: result ?? null });
+    };
+    const m = /^\/finance\/(entries|recurring)(?:\/([A-Za-z0-9_-]{1,40})(\/delete)?)?$/.exec(path);
+    if (m) {
+      const [, kind, id, del] = m;
+      if (del && id) {
+        reply(
+          kind === 'entries' ? await finance.deleteEntry(id) : await finance.deleteRecurring(id),
+        );
+        return;
+      }
+      if (kind === 'entries') {
+        const checked = validateEntry(body);
+        if (!checked.ok) return send(res, 400, { error: checked.error });
+        if (id) reply(await finance.updateEntry(id, checked.value));
+        else reply(await finance.addEntry(checked.value), 201);
+        return;
+      }
+      const checked = validateRecurring(body, today.slice(0, 7));
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      if (id) reply(await finance.updateRecurring(id, checked.value, today));
+      else reply(await finance.addRecurring(checked.value, today), 201);
+      return;
+    }
+    if (path === '/finance/budgets') {
+      const checked = validateBudget(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      reply(await finance.setBudget(checked.value.category, checked.value.monthlyCents));
+      return;
+    }
+    if (path === '/finance/reports') {
+      const who = body.accountant as { employeeId?: unknown; agentName?: unknown } | undefined;
+      const ok = (v: unknown) => typeof v === 'string' && v.trim() !== '' && v.length <= 80;
+      if (!isMonth(body.month)) return send(res, 400, { error: 'campo inválido: month' });
+      if (
+        !who ||
+        !ok(who.employeeId) ||
+        !ok(who.agentName) ||
+        /[\n<>]/.test(String(who.agentName))
+      ) {
+        return send(res, 400, { error: 'campo inválido: accountant' });
+      }
+      const report = await finance.startReport(body.month, today, {
+        employeeId: String(who.employeeId),
+        agentName: String(who.agentName).trim(),
+      });
+      if (report === 'REPORT_RUNNING') {
+        send(res, 409, { error: 'o Marcos já está fazendo uma análise' });
+        return;
+      }
+      reply(report, 202);
+      return;
+    }
+    send(res, 404, { error: 'não encontrado' });
+  }
+
+  async function handlePlans(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    url: URL,
+    plans: { store: PlanStore; manager: PlanManager },
+  ): Promise<void> {
+    if (path === '/plans' && req.method === 'GET') {
+      const projectId = url.searchParams.get('projectId');
+      const limit = clampInt(url.searchParams.get('limit'), 1, 200, 50);
+      const list = plans.store
+        .list()
+        .filter((p) => !projectId || p.request.projectId === projectId);
+      send(res, 200, { plans: list.slice(0, limit) });
+      return;
+    }
+    const readBody = async (): Promise<Record<string, unknown> | null> => {
+      try {
+        const body = await readJson(req);
+        return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+      } catch {
+        send(res, 400, { error: 'JSON inválido' });
+        return null;
+      }
+    };
+    if (path === '/plans' && req.method === 'POST') {
+      const body = await readBody();
+      if (!body) return;
+      const checked = validatePlanRequest(body);
+      if (!checked.ok) {
+        send(res, 400, { error: checked.error });
+        return;
+      }
+      if (!config.githubTokens[checked.value.floorId]) {
+        send(res, 409, { error: `sem token do GitHub para ${checked.value.floorId}` });
+        return;
+      }
+      send(res, 202, { plan: await plans.manager.start(checked.value) });
+      return;
+    }
+    const match =
+      /^\/plans\/([A-Za-z0-9_-]{1,80})(\/approve|\/revise|\/items|\/retry|\/skip|\/budget|\/cancel)?$/.exec(
+        path,
+      );
+    const plan = match ? plans.store.get(match[1] as string) : undefined;
+    if (!match || !plan) {
+      send(res, 404, { error: 'não encontrado' });
+      return;
+    }
+    const action = match[2];
+    if (req.method === 'GET' && !action) {
+      send(res, 200, { plan });
+      return;
+    }
+    if (req.method !== 'POST' || !action) {
+      send(res, 405, { error: 'método não permitido' });
+      return;
+    }
+    let result: Awaited<ReturnType<PlanManager['editItems']>>;
+    if (action === '/approve') result = await plans.manager.approve(plan.id);
+    else if (action === '/retry') result = await plans.manager.retry(plan.id);
+    else if (action === '/skip') result = await plans.manager.skip(plan.id);
+    else if (action === '/cancel') result = await plans.manager.cancel(plan.id);
+    else {
+      const body = await readBody();
+      if (!body) return;
+      if (action === '/items') result = await plans.manager.editItems(plan.id, body.items);
+      else if (action === '/budget') {
+        if (!isValidBudget(body.budgetUsd)) {
+          send(res, 400, { error: 'campo inválido: budgetUsd' });
+          return;
+        }
+        result = await plans.manager.setBudget(plan.id, body.budgetUsd);
+      } else {
+        const comment = body.comment;
+        if (typeof comment !== 'string' || !comment.trim() || comment.length > 5000) {
+          send(res, 400, { error: 'campo inválido: comment' });
+          return;
+        }
+        result = await plans.manager.revise(plan.id, comment.trim());
+      }
+    }
+    if (typeof result === 'string') {
+      const messages: Record<PlanActionError, string> = {
+        NOT_FOUND: 'não encontrado',
+        NOT_AWAITING: 'o plano não está esperando aprovação',
+        FINISHED: 'o plano já terminou',
+        NOT_PAUSED: 'só dá para retomar um plano pausado',
+        NOTHING_TO_SKIP: 'não há etapa para pular',
+      };
+      send(res, result === 'NOT_FOUND' ? 404 : 409, { error: messages[result] });
+      return;
+    }
+    if ('error' in result && !('id' in result)) {
+      send(res, 400, { error: result.error });
+      return;
+    }
+    send(res, 200, { plan: result });
   }
 
   function streamEvents(req: IncomingMessage, res: ServerResponse, id: string, after: number) {
