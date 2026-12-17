@@ -82,6 +82,7 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0014](adr/0014-agentes-reais-com-claude-code.md) | Agentes reais com Claude Code (`claude -p`, assinatura), uma equipe por andar, repositório no projeto (schema 8), avatar trabalhando via `/activity` (schema 9) |
 | [0015](adr/0015-area-contabil.md) | Área contábil: contador (IA) na sala Financeiro, gasto de tokens dos agentes pelo `/ledger` do runner |
 | [0017](adr/0017-runner-cria-repositorio.md) | Runner cria o repositório de projeto novo (`POST /repos`, só 1º andar, privado com README) |
+| [0019](adr/0019-reunioes-com-clientes.md) | Reuniões com clientes (1º andar): captura mic + aba, ElevenLabs direto do navegador com token de uso único, transcrição no runner; insights e plano nas próximas partes |
 | [0018](adr/0018-financas-pessoais.md) | Finanças pessoais do diretor no runner (`/finance`), janela Financeiro com abas e análise do Marcos sem repositório |
 | [0016](adr/0016-planos-de-projeto.md) | Planos de projeto: PO quebra objetivo em etapas; cada etapa = tarefa + PR; próxima após o merge do diretor; limite em US$ |
 

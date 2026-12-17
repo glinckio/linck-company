@@ -7,6 +7,7 @@ import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/l
 import { AccountantBooks } from './AccountantBooks.tsx';
 import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
 import { MeetingActions } from './MeetingActions.tsx';
+import { MeetingsPanel } from './MeetingsPanel.tsx';
 import { ProjectsPanel } from './ProjectsPanel.tsx';
 import { RecruiterHiring } from './RecruiterHiring.tsx';
 
@@ -135,7 +136,8 @@ export function Inspector() {
       .filter((o) => o.roomId === room.id)
       .flatMap((o) => o.slots);
     title = 'Sala';
-    wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE';
+    const clientMeetings = room.kind === 'MEETING' && !room.id.startsWith('f2.');
+    wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE' || clientMeetings;
     body = (
       <>
         <div className="flex items-start justify-between gap-2">
@@ -173,6 +175,7 @@ export function Inspector() {
         <RoomSchedule roomId={room.id} />
         {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
         {room.kind === 'FINANCE' && <AccountantBooks />}
+        {clientMeetings && <MeetingsPanel />}
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );

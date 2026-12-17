@@ -11,6 +11,15 @@ import { validateFlowRequest } from './flow/validate.ts';
 import { GitHubError, type RepositoryCreator } from './github-api.ts';
 import { buildLedger } from './ledger.ts';
 import type { RunManager } from './manager.ts';
+import { AgendaError, type MeetingAssistant } from './meeting/assistant.ts';
+import type { MeetingManager } from './meeting/manager.ts';
+import { type ElevenLabsTokens, SttError } from './meeting/stt.ts';
+import {
+  validateAgendaInput,
+  validateCalendar,
+  validateMeeting,
+  validateSegments,
+} from './meeting/validate.ts';
 import type { PlanActionError, PlanManager } from './plan/manager.ts';
 import type { PlanStore } from './plan/store.ts';
 import { isValidBudget, validatePlanRequest } from './plan/validate.ts';
@@ -90,6 +99,7 @@ export function createRunnerServer(
   plans?: { store: PlanStore; manager: PlanManager },
   repos?: RepositoryCreator,
   finance?: FinanceManager,
+  meetings?: { manager: MeetingManager; stt: ElevenLabsTokens; assistant?: MeetingAssistant },
 ): Server {
   return createServer((req, res) => {
     void handle(req, res).catch(() => {
@@ -199,6 +209,13 @@ export function createRunnerServer(
         const message = e instanceof GitHubError ? e.message : 'falha ao criar o repositório';
         send(res, 502, { error: message });
       }
+      return;
+    }
+    if (
+      meetings &&
+      (path === '/meetings' || path.startsWith('/meetings/') || path === '/stt/token')
+    ) {
+      await handleMeetings(req, res, path, url, meetings);
       return;
     }
     if (finance && (path === '/finance' || path.startsWith('/finance/'))) {
@@ -326,6 +343,144 @@ export function createRunnerServer(
       return;
     }
     send(res, 200, { flow: result });
+  }
+
+  async function handleMeetings(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    url: URL,
+    {
+      manager,
+      stt,
+      assistant,
+    }: { manager: MeetingManager; stt: ElevenLabsTokens; assistant?: MeetingAssistant },
+  ): Promise<void> {
+    const reply = (result: unknown, status = 200) => {
+      if (result === 'NOT_FOUND') send(res, 404, { error: 'reunião não encontrada' });
+      else if (result === 'BAD_STATE')
+        send(res, 409, { error: 'a reunião não está nesse momento' });
+      else if (result === 'FULL') send(res, 409, { error: 'a transcrição chegou ao limite' });
+      else send(res, status, { meeting: result });
+    };
+    if (path === '/stt/token') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'método não permitido' });
+      try {
+        send(res, 200, await stt.ticket());
+      } catch (e) {
+        const configured = stt.configured;
+        send(res, configured ? 502 : 503, {
+          error: e instanceof SttError ? e.message : 'falha ao pedir o token de transcrição',
+        });
+      }
+      return;
+    }
+    if (path === '/meetings' && req.method === 'GET') {
+      const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+      send(res, 200, { meetings: manager.list(limit) });
+      return;
+    }
+    let body: unknown = {};
+    if (req.method === 'POST') {
+      try {
+        body = await readJson(req);
+      } catch {
+        return send(res, 400, { error: 'JSON inválido' });
+      }
+    }
+    if (path === '/meetings/agenda' && req.method === 'POST') {
+      if (!assistant) return send(res, 503, { error: 'assistente de reuniões desligado' });
+      const checked = validateAgendaInput(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      try {
+        send(res, 200, { agenda: await assistant.suggestAgenda(checked.value) });
+      } catch (e) {
+        send(res, 502, { error: e instanceof AgendaError ? e.message : 'falha ao montar a pauta' });
+      }
+      return;
+    }
+    if (path === '/meetings' && req.method === 'POST') {
+      const checked = validateMeeting(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      if (checked.value.floorId !== 'floor.1') {
+        return send(res, 409, { error: 'reuniões só no 1º andar' });
+      }
+      send(res, 201, { meeting: await manager.create(checked.value) });
+      return;
+    }
+    const m =
+      /^\/meetings\/(mtg_[A-Za-z0-9-]{1,40})(?:\/(start|segments|end|cancel|calendar|briefing|minutes))?$/.exec(
+        path,
+      );
+    if (!m) return send(res, 404, { error: 'não encontrado' });
+    const [, id, action] = m as unknown as [string, string, string | undefined];
+    if (!action) {
+      if (req.method !== 'GET') return send(res, 405, { error: 'método não permitido' });
+      const after = Math.max(0, Number(url.searchParams.get('after')) || 0);
+      const meeting = manager.get(id, after);
+      return meeting ? send(res, 200, { meeting }) : reply('NOT_FOUND');
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'método não permitido' });
+    if (action === 'segments') {
+      const checked = validateSegments(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      if (checked.value.length === 0) return reply({ count: null });
+      const r = await manager.addSegments(id, checked.value);
+      if (typeof r === 'string') return reply(r);
+      send(res, 200, r);
+      return;
+    }
+    if (action === 'briefing') {
+      if (!assistant) return send(res, 503, { error: 'assistente de reuniões desligado' });
+      const r = await manager.briefingStarted(id);
+      if (typeof r === 'string') {
+        if (r === 'BAD_STATE') {
+          return send(res, 409, { error: 'o briefing já está sendo escrito ou a reunião acabou' });
+        }
+        return reply(r);
+      }
+      const whole = manager.raw(id);
+      if (whole) void assistant.briefing(manager, whole);
+      return reply(r, 202);
+    }
+    if (action === 'minutes') {
+      if (!assistant) return send(res, 503, { error: 'assistente de reuniões desligado' });
+      const r = await manager.minutesStarted(id);
+      if (r === 'BAD_STATE') {
+        return send(res, 409, {
+          error: 'a ata sai depois de encerrar uma reunião com conversa, uma de cada vez',
+        });
+      }
+      if (typeof r === 'string') return reply(r);
+      const whole = manager.raw(id);
+      if (whole) void assistant.minutes(manager, whole);
+      return reply(r, 202);
+    }
+    if (action === 'calendar') {
+      const checked = validateCalendar(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      return reply(await manager.setCalendar(id, checked.value));
+    }
+    if (action === 'end') {
+      const ended = await manager.end(id);
+      // The minutes start by themselves when the meeting had a conversation.
+      const whole = manager.raw(id);
+      if (
+        typeof ended !== 'string' &&
+        assistant &&
+        whole &&
+        !whole.minutes &&
+        whole.segments.length
+      ) {
+        const started = await manager.minutesStarted(id);
+        if (typeof started !== 'string') {
+          void assistant.minutes(manager, whole);
+          return reply(started);
+        }
+      }
+      return reply(ended);
+    }
+    reply(action === 'start' ? await manager.start(id) : await manager.cancel(id));
   }
 
   async function handleFinance(

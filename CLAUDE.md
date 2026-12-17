@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0018).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0019).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -42,6 +42,11 @@ Repositório novo (ADR-0017): `POST /repos` do runner cria repo privado com READ
 Finanças pessoais (ADR-0018): livro do diretor no runner (`/finance`, `apps/runner/src/finance/`), janela
 `ui/modals/FinanceModal.tsx` (abas; botão "Abrir Financeiro" no Marcos); Marcos analisa o mês sem repositório (só `Read`).
 HTTPS obrigatório antes da VPS.
+Reuniões com clientes (ADR-0019, base = ideias do Eartrack em `E:\Code\eartrack`): sala de Reuniões do 1º andar →
+"+ Reunião" (`ui/modals/MeetingModal.tsx`, `src/meeting/`); mic + aba → ElevenLabs direto do navegador (token de uso único
+`POST /stt/token`), falas no runner (`apps/runner/src/meeting/`). Partes A, B e C feitas: B = briefing Sonnet + dicas ao vivo
+Haiku (`meeting/live.ts`, coluna Assistente); C = ata Sonnet ao encerrar (`meeting/minutes.ts`) → plano
+preenchido (projeto existente ou repositório novo) ou proposta. Tudo `claude -p`, sem SDK.
 Contabilidade (ADR-0015): Marcos Oliveira (IA) na sala Financeiro (`ws.finance`, 1º andar, tirada da Copa)
 lê o `/ledger` do runner — tokens e US$ estimado dos dois andares; conexão do runner no cofre do 1º andar.
 Google: diretor ainda libera a conta de teste no OAuth.
@@ -72,7 +77,7 @@ pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver
 docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (finanças pessoais, 2026-12-17): `pnpm check` 300 testes OK; E2E 41/41 OK; build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (reuniões parte C, 2026-12-17): `pnpm check` 319 testes OK; E2E 42/42 OK; build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote

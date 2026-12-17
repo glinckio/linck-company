@@ -8,6 +8,10 @@ import { FlowStore } from './flow/store.ts';
 import { GitHubPullRequests } from './github-api.ts';
 import { createRunnerServer } from './http.ts';
 import { RunManager } from './manager.ts';
+import { MeetingAssistant } from './meeting/assistant.ts';
+import { LiveInsights } from './meeting/live.ts';
+import { MeetingManager } from './meeting/manager.ts';
+import { ElevenLabsTokens } from './meeting/stt.ts';
 import { PlanManager } from './plan/manager.ts';
 import { PlanStore } from './plan/store.ts';
 import { RunStore } from './store.ts';
@@ -48,6 +52,15 @@ async function main(): Promise<void> {
   const finance = new FinanceManager(config.dataDir, manager, store);
   await finance.load();
   await finance.recover();
+  const meetings = new MeetingManager(config.dataDir);
+  await meetings.load();
+  const stt = new ElevenLabsTokens(config.elevenLabsKey, config.elevenLabsApiUrl);
+  // Meeting helpers get their own lane: they never wait behind a long team task.
+  const quick = new RunManager({ ...config, maxConcurrent: 2 }, store, engine);
+  const assistant = new MeetingAssistant(quick, store);
+  // While a meeting is listened to, Haiku reads the new lines every ~20 s (ADR-0019 part B).
+  const live = new LiveInsights(meetings, quick, store);
+  live.start();
   void plans.tick();
   const server = createRunnerServer(
     config,
@@ -58,18 +71,20 @@ async function main(): Promise<void> {
     { store: planStore, manager: plans },
     github,
     finance,
+    { manager: meetings, stt, assistant },
   );
   server.listen(config.port, config.host, () => {
     const floors = Object.entries(config.githubTokens)
       .map(([f, t]) => `${f}=${t ? 'ok' : 'sem token'}`)
       .join(' ');
     console.log(
-      `[runner] ouvindo em ${config.host}:${config.port} · motor ${engine.name} · ${floors}` +
+      `[runner] ouvindo em ${config.host}:${config.port} · motor ${engine.name} · ${floors} · transcrição=${stt.configured ? 'ok' : 'sem chave'}` +
         (repaired ? ` · ${repaired} execução(ões) interrompida(s) marcada(s) como falha` : ''),
     );
   });
   const shutdown = () => {
     console.log('[runner] encerrando…');
+    live.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

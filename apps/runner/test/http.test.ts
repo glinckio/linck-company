@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_COST_USD, FAKE_USAGE, FakeEngine } from '../src/engine/fake.ts';
 import { FinanceManager } from '../src/finance/manager.ts';
@@ -7,6 +9,9 @@ import { FlowStore } from '../src/flow/store.ts';
 import { GitHubError, GitHubPullRequests } from '../src/github-api.ts';
 import { createRunnerServer } from '../src/http.ts';
 import { RunManager } from '../src/manager.ts';
+import { MeetingAssistant } from '../src/meeting/assistant.ts';
+import { MeetingManager } from '../src/meeting/manager.ts';
+import { ElevenLabsTokens } from '../src/meeting/stt.ts';
 import { PlanManager } from '../src/plan/manager.ts';
 import { PlanStore } from '../src/plan/store.ts';
 import { RunStore } from '../src/store.ts';
@@ -55,6 +60,10 @@ async function start(
   });
   const finance = new FinanceManager(config.dataDir, manager, store);
   await finance.load();
+  const meetings = new MeetingManager(config.dataDir);
+  await meetings.load();
+  const stt = new ElevenLabsTokens(null);
+  const assistant = new MeetingAssistant(manager, store);
   const server = createRunnerServer(
     config,
     store,
@@ -64,6 +73,7 @@ async function start(
     { store: planStore, manager: plans },
     creator,
     finance,
+    { manager: meetings, stt, assistant },
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   closers.push(() => server.close());
@@ -329,6 +339,167 @@ describe('runner HTTP API', () => {
       status: 'DONE',
       document: '## Resumo\nOk.',
     });
+  });
+
+  it('keeps meetings on floor 1 and their transcript, and says when transcription is off', async () => {
+    const { call } = await start();
+    const post = (path: string, body: unknown = {}) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) });
+    const lead = {
+      floorId: 'floor.1',
+      kind: 'LEAD',
+      title: 'Clínica Sorriso',
+      scheduledAt: '2026-12-18T10:00:00.000Z',
+      clientName: 'Dra. Ana',
+      objective: 'Entender o agendamento online',
+    };
+    expect((await call('/meetings', {}, null)).status).toBe(401);
+    expect((await post('/meetings', { ...lead, floorId: 'floor.2' })).status).toBe(409);
+    expect((await post('/meetings', { ...lead, clientName: '' })).status).toBe(400);
+    const created = await post('/meetings', lead);
+    expect(created.status).toBe(201);
+    const { meeting } = (await created.json()) as { meeting: { id: string; status: string } };
+    expect(meeting.status).toBe('SCHEDULED');
+    const line = { segments: [{ speaker: 'CLIENT', text: 'Hoje é tudo no papel', atMs: 500 }] };
+    expect((await post(`/meetings/${meeting.id}/segments`, line)).status).toBe(409);
+    expect((await post(`/meetings/${meeting.id}/start`)).status).toBe(200);
+    expect(await (await post(`/meetings/${meeting.id}/segments`, line)).json()).toEqual({
+      count: 1,
+    });
+    const read = (await (await call(`/meetings/${meeting.id}?after=0`)).json()) as {
+      meeting: { status: string; segments: Array<{ id: string; text: string }> };
+    };
+    expect(read.meeting.status).toBe('LIVE');
+    expect(read.meeting.segments.map((s) => s.id)).toEqual(['S1']);
+    expect((await post(`/meetings/${meeting.id}/end`)).status).toBe(200);
+    const cal = await post(`/meetings/${meeting.id}/calendar`, { source: 'LOCAL' });
+    expect(((await cal.json()) as { meeting: { calendar: unknown } }).meeting.calendar).toEqual({
+      source: 'LOCAL',
+      eventId: null,
+      link: null,
+    });
+    const list = (await (await call('/meetings')).json()) as {
+      meetings: Array<{ segmentCount: number }>;
+    };
+    expect(list.meetings[0]?.segmentCount).toBe(1);
+    expect((await call('/meetings/mtg_nada')).status).toBe(404);
+    const token = await post('/stt/token');
+    expect(token.status).toBe(503);
+    expect(await token.json()).toEqual({ error: 'ELEVENLABS_API_KEY não configurada no runner' });
+  });
+
+  it('suggests an agenda with a quick read-only run', async () => {
+    const engine = new FakeEngine({
+      summary: (job) => {
+        expect(job.allowedTools).toEqual(['Read']);
+        expect(job.model).toBe('haiku');
+        return 'Pauta:\n```json\n["Entender a dor", "Prazo", "Próximos passos"]\n```';
+      },
+    });
+    const { call } = await start(engine);
+    const ask = (body: unknown) =>
+      call('/meetings/agenda', { method: 'POST', body: JSON.stringify(body) });
+    expect((await ask({ kind: 'LEAD', objective: '' })).status).toBe(400);
+    const res = await ask({ kind: 'LEAD', objective: 'Fechar o site', clientName: 'Zé' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ agenda: ['Entender a dor', 'Prazo', 'Próximos passos'] });
+  });
+
+  it('writes the briefing in the background with Sonnet, one at a time', async () => {
+    const engine = new FakeEngine({
+      delayMs: 200,
+      summary: (job) => {
+        expect(job.model).toBe('sonnet');
+        expect(job.prompt).toContain('Objetivo: Entender o agendamento online');
+        return '## Em uma frase\nClínica quer agenda online.';
+      },
+    });
+    const { call } = await start(engine);
+    const post = (path: string, body: unknown = {}) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) });
+    const created = await post('/meetings', {
+      floorId: 'floor.1',
+      kind: 'LEAD',
+      title: 'Clínica Sorriso',
+      scheduledAt: '2026-12-18T10:00:00.000Z',
+      clientName: 'Dra. Ana',
+      objective: 'Entender o agendamento online',
+    });
+    const { meeting } = (await created.json()) as { meeting: { id: string } };
+    const first = await post(`/meetings/${meeting.id}/briefing`);
+    expect(first.status).toBe(202);
+    expect(
+      ((await first.json()) as { meeting: { briefing: { status: string } } }).meeting.briefing
+        .status,
+    ).toBe('RUNNING');
+    expect((await post(`/meetings/${meeting.id}/briefing`)).status).toBe(409);
+    type Briefing = { status: string; text: string | null } | null;
+    let briefing: Briefing = null;
+    for (let i = 0; i < 50 && briefing?.status !== 'READY'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const read = (await (await call(`/meetings/${meeting.id}`)).json()) as {
+        meeting: { briefing: Briefing };
+      };
+      briefing = read.meeting.briefing;
+    }
+    expect(briefing).toMatchObject({
+      status: 'READY',
+      text: '## Em uma frase\nClínica quer agenda online.',
+    });
+    expect(engine.jobs[0]?.allowedTools).toEqual([]);
+  });
+
+  it('writes the minutes by itself when a meeting with conversation ends', async () => {
+    const engine = new FakeEngine({
+      summary: (job) => {
+        expect(job.model).toBe('sonnet');
+        expect(job.allowedTools).toEqual(['Read']);
+        expect(readFileSync(join(job.cwd, 'transcricao.txt'), 'utf8')).toBe(
+          'S1 [Diretor] Vamos fazer o catálogo',
+        );
+        return '## Resumo\nCatálogo.\n```json\n{"resultado": "PLANO", "objetivoDoPlano": "Catálogo"}\n```';
+      },
+    });
+    const { call } = await start(engine);
+    const post = (path: string, body: unknown = {}) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) });
+    const created = await post('/meetings', {
+      floorId: 'floor.1',
+      kind: 'PROJECT',
+      title: 'Loja · catálogo',
+      scheduledAt: '2026-12-18T10:00:00.000Z',
+      projectId: 'p1',
+      projectName: 'Loja',
+      repository: 'acme/loja',
+      objective: 'Fechar o escopo do catálogo',
+    });
+    const { meeting } = (await created.json()) as { meeting: { id: string } };
+    expect((await post(`/meetings/${meeting.id}/minutes`)).status).toBe(409);
+    await post(`/meetings/${meeting.id}/start`);
+    await post(`/meetings/${meeting.id}/segments`, {
+      segments: [{ speaker: 'ME', text: 'Vamos fazer o catálogo', atMs: 0 }],
+    });
+    const ended = await post(`/meetings/${meeting.id}/end`);
+    expect(
+      ((await ended.json()) as { meeting: { minutes: { status: string } } }).meeting.minutes.status,
+    ).toBe('RUNNING');
+    type Minutes = { status: string; text: string; outcome: string; planGoal: string } | null;
+    let minutes: Minutes = null;
+    for (let i = 0; i < 50 && minutes?.status !== 'READY'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const read = (await (await call(`/meetings/${meeting.id}`)).json()) as {
+        meeting: { minutes: Minutes };
+      };
+      minutes = read.meeting.minutes;
+    }
+    expect(minutes).toMatchObject({
+      status: 'READY',
+      text: '## Resumo\nCatálogo.',
+      outcome: 'PLAN',
+      planGoal: 'Catálogo',
+    });
+    // The director can ask again.
+    expect((await post(`/meetings/${meeting.id}/minutes`)).status).toBe(202);
   });
 
   it('creates a new repository on floor 1 only, with the create token', async () => {

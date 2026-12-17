@@ -44,13 +44,16 @@ export function PlanForm({
   project,
   onStarted,
   onCancel,
+  initialGoal = '',
 }: {
   project: DeepReadonly<Project>;
   onStarted: (p: Plan) => void;
   onCancel: (() => void) | null;
+  /** Filled from a meeting's minutes (ADR-0019); the director still edits and starts it. */
+  initialGoal?: string;
 }) {
   const employees = useSimStore((s) => s.employees);
-  const [goal, setGoal] = useState('');
+  const [goal, setGoal] = useState(initialGoal);
   const [budget, setBudget] = useState('5');
   const [setup, setSetup] = useState('');
   const [test, setTest] = useState('');

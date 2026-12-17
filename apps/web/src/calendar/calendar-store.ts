@@ -4,7 +4,7 @@ import { simulationHost } from '../bridge/simulation-host.ts';
 import { floorVault } from '../vault/vault.ts';
 import { syncWindow, toAgendaEntries } from './convert.ts';
 import { createGoogleProvider } from './google.ts';
-import { type CalendarProvider, NeedsReconnect } from './types.ts';
+import { type CalendarProvider, NeedsReconnect, type NewCalendarEvent } from './types.ts';
 import { simMinuteOf } from './wall-clock.ts';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'syncing' | 'error';
@@ -142,4 +142,19 @@ export function startCalendarAutoSync(): void {
   };
   setTimeout(run, 3000);
   autoSync = setInterval(run, AUTO_SYNC_MS);
+}
+
+/** True when the director's Google Calendar is connected (the receptionist can write to it). */
+export const googleConnected = () => Boolean(useCalendarStore.getState().GOOGLE.account);
+
+/** Creates an event on Google and mirrors the calendar back into the agenda. */
+export async function createGoogleEvent(event: NewCalendarEvent) {
+  const created = await PROVIDERS.GOOGLE.createEvent(event);
+  void syncCalendar('GOOGLE', false);
+  return created;
+}
+
+export async function deleteGoogleEvent(id: string): Promise<void> {
+  await PROVIDERS.GOOGLE.deleteEvent(id);
+  void syncCalendar('GOOGLE', false);
 }

@@ -32,6 +32,9 @@ export interface RunnerConfig {
   maxTimeoutMinutes: number;
   /** How often plans check their steps' flows and pull requests (ADR-0016). */
   planPollSeconds: number;
+  /** ElevenLabs key for meeting transcription (ADR-0019); only single-use tokens leave. */
+  elevenLabsKey: string | null;
+  elevenLabsApiUrl: string;
 }
 
 export class ConfigError extends Error {}
@@ -82,5 +85,9 @@ export function loadConfig(env: Env = process.env): RunnerConfig {
     defaultTimeoutMinutes: Math.min(int(env, 'RUNNER_TIMEOUT_MINUTES', 45, 1, 24 * 60), maxTimeout),
     maxTimeoutMinutes: maxTimeout,
     planPollSeconds: int(env, 'RUNNER_PLAN_POLL_SECONDS', 60, 5, 3600),
+    elevenLabsKey: nonEmpty(env.ELEVENLABS_API_KEY),
+    elevenLabsApiUrl: (
+      nonEmpty(env.RUNNER_ELEVENLABS_API_URL) ?? 'https://api.elevenlabs.io'
+    ).replace(/\/+$/, ''),
   };
 }

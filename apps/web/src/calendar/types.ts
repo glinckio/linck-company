@@ -23,6 +23,24 @@ export interface CalendarProvider {
   /** Reads events in [from, to). `interactive` may open a popup to refresh consent. */
   fetchEvents(from: Date, to: Date, interactive: boolean): Promise<RawCalendarEvent[]>;
   disconnect(): Promise<void>;
+  /** Creates an event in the director's calendar (the receptionist scheduling a meeting). */
+  createEvent(event: NewCalendarEvent): Promise<{ id: string; link: string | null }>;
+  deleteEvent(id: string): Promise<void>;
+}
+
+export interface NewCalendarEvent {
+  title: string;
+  start: Date;
+  end: Date;
+  description: string;
+}
+
+/** The saved consent only covers reading: the director must connect again. */
+export class NeedsWriteAccess extends Error {
+  constructor() {
+    super('Reconecte o Google em Conexões para a recepcionista poder marcar eventos.');
+    this.name = 'NeedsWriteAccess';
+  }
 }
 
 export class NeedsReconnect extends Error {

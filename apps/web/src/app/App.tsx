@@ -7,6 +7,7 @@ import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
 import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
 import { EventModal } from '../ui/modals/EventModal.tsx';
 import { FinanceModal } from '../ui/modals/FinanceModal.tsx';
+import { MeetingModal } from '../ui/modals/MeetingModal.tsx';
 import { TeamTasksModal } from '../ui/modals/TeamTasksModal.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
@@ -109,11 +110,18 @@ export function App() {
       {modal?.kind === 'event' && <EventModal day={modal.day} />}
       {modal?.kind === 'connections' && <ConnectionsModal floor={modal.floor} />}
       {modal?.kind === 'finance' && <FinanceModal />}
+      {modal?.kind === 'meeting' && (
+        <MeetingModal
+          key={modal.meetingId ?? 'new'}
+          {...(modal.meetingId ? { meetingId: modal.meetingId } : {})}
+        />
+      )}
       {modal?.kind === 'team-tasks' && (
         <TeamTasksModal
           key={modal.projectId}
           projectId={modal.projectId}
           {...(modal.create ? { create: true } : {})}
+          {...(modal.planGoal ? { planGoal: modal.planGoal } : {})}
         />
       )}
     </div>
