@@ -18,6 +18,11 @@ export interface RunnerConfig {
   claudeBin: string;
   /** GitHub token per floor: a floor never uses the other's credentials. */
   githubTokens: Readonly<Record<Floor, string | null>>;
+  /**
+   * Token that may create repositories (ADR-0017), floor 1 only: `GITHUB_CREATE_TOKEN_FLOOR_1`,
+   * else the floor-1 token. Used by the runner in one call, never handed to an agent.
+   */
+  githubCreateToken: string | null;
   /** Where repositories are cloned from (tests point it at local bare repos). */
   gitBaseUrl: string;
   /** GitHub REST API, used to open the team's pull requests. */
@@ -25,6 +30,8 @@ export interface RunnerConfig {
   maxConcurrent: number;
   defaultTimeoutMinutes: number;
   maxTimeoutMinutes: number;
+  /** How often plans check their steps' flows and pull requests (ADR-0016). */
+  planPollSeconds: number;
 }
 
 export class ConfigError extends Error {}
@@ -64,6 +71,8 @@ export function loadConfig(env: Env = process.env): RunnerConfig {
       'floor.1': nonEmpty(env.GITHUB_TOKEN_FLOOR_1),
       'floor.2': nonEmpty(env.GITHUB_TOKEN_FLOOR_2),
     },
+    githubCreateToken:
+      nonEmpty(env.GITHUB_CREATE_TOKEN_FLOOR_1) ?? nonEmpty(env.GITHUB_TOKEN_FLOOR_1),
     gitBaseUrl: (nonEmpty(env.RUNNER_GIT_BASE_URL) ?? 'https://github.com').replace(/\/+$/, ''),
     githubApiUrl: (nonEmpty(env.RUNNER_GITHUB_API_URL) ?? 'https://api.github.com').replace(
       /\/+$/,
@@ -72,5 +81,6 @@ export function loadConfig(env: Env = process.env): RunnerConfig {
     maxConcurrent: int(env, 'RUNNER_MAX_CONCURRENT', 1, 1, 8),
     defaultTimeoutMinutes: Math.min(int(env, 'RUNNER_TIMEOUT_MINUTES', 45, 1, 24 * 60), maxTimeout),
     maxTimeoutMinutes: maxTimeout,
+    planPollSeconds: int(env, 'RUNNER_PLAN_POLL_SECONDS', 60, 5, 3600),
   };
 }

@@ -6,6 +6,8 @@ import { THEME_IDS } from '../theme/themes.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
 import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
 import { EventModal } from '../ui/modals/EventModal.tsx';
+import { FinanceModal } from '../ui/modals/FinanceModal.tsx';
+import { TeamTasksModal } from '../ui/modals/TeamTasksModal.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
 import { SidePanel } from '../ui/panels/SidePanel.tsx';
@@ -106,6 +108,14 @@ export function App() {
       )}
       {modal?.kind === 'event' && <EventModal day={modal.day} />}
       {modal?.kind === 'connections' && <ConnectionsModal floor={modal.floor} />}
+      {modal?.kind === 'finance' && <FinanceModal />}
+      {modal?.kind === 'team-tasks' && (
+        <TeamTasksModal
+          key={modal.projectId}
+          projectId={modal.projectId}
+          {...(modal.create ? { create: true } : {})}
+        />
+      )}
     </div>
   );
 }

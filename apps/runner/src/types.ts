@@ -9,8 +9,15 @@ export type Floor = (typeof FLOORS)[number];
 /** What the web app asks for: one agent (one role) working once on one repository. */
 export interface RunRequest {
   floorId: Floor;
-  /** GitHub `owner/name`. Must belong to the floor's GitHub account (its token). */
-  repository: string;
+  /**
+   * GitHub `owner/name`. Must belong to the floor's GitHub account (its token). `null` for work
+   * without code (the accountant's analysis): the run gets an empty folder with `files`.
+   */
+  repository: string | null;
+  /** Files of a run without repository (name → content). Names are plain file names. */
+  files?: Record<string, string>;
+  /** Bubble line when the run is not a team step, e.g. "Análise financeira do mês". */
+  label?: string;
   /** Employee id in the simulation (the avatar that shows this run). */
   employeeId: string;
   /** Display name used as the git author, e.g. "Natália Freitas". */

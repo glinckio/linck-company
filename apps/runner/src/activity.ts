@@ -1,4 +1,5 @@
 import type { Flow, StepKind } from './flow/types.ts';
+import type { Plan } from './plan/types.ts';
 import type { Floor, Run, RunStatus, StoredEvent } from './types.ts';
 
 /**
@@ -49,22 +50,36 @@ export function buildActivity(
   runs: readonly Run[],
   flows: readonly Flow[],
   eventsOf: (runId: string) => readonly StoredEvent[],
+  plans: readonly Plan[] = [],
 ): AgentActivity[] {
+  // Keyed by run id; a step whose run id is not saved yet (just submitted) by employee id.
+  const planOf = new Map<string, string>();
+  for (const p of plans) {
+    for (const s of p.planning) {
+      if (s.status !== 'RUNNING') continue;
+      planOf.set(s.runId ?? p.request.team.PRODUCT_OWNER.employeeId, p.request.goal);
+    }
+  }
   const stepOf = new Map<string, { kind: StepKind; title: string }>();
   for (const f of flows) {
     for (const s of f.steps) {
-      if (s.runId && s.status === 'RUNNING') {
-        stepOf.set(s.runId, { kind: s.kind, title: f.request.title });
-      }
+      if (s.status !== 'RUNNING' || !s.role) continue;
+      const key = s.runId ?? f.request.team[s.role].employeeId;
+      stepOf.set(key, { kind: s.kind, title: f.request.title });
     }
   }
   return runs
     .filter((r) => ACTIVE.includes(r.status))
     .map((r) => {
-      const step = stepOf.get(r.id);
+      const who = r.request.employeeId;
+      const step = stepOf.get(r.id) ?? stepOf.get(who);
+      const goal = planOf.get(r.id) ?? planOf.get(who);
       const summary = step
         ? `${STEP_LABEL[step.kind]} · ${step.title}`
-        : `Tarefa em ${r.request.repository}`;
+        : goal
+          ? `Planejando · ${goal.replace(/\s+/g, ' ')}`
+          : (r.request.label ??
+            (r.request.repository ? `Tarefa em ${r.request.repository}` : 'Trabalhando'));
       return {
         employeeId: r.request.employeeId,
         floorId: r.request.floorId,

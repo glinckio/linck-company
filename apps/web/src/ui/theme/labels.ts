@@ -10,6 +10,7 @@ import {
   type MeetingKind,
   type MeetingStatus,
   type ObjectKind,
+  type ProjectStatus,
   type Role,
   type RoutineIntent,
   type Seniority,
@@ -264,12 +265,20 @@ export function formatEvent(
       return `${event.payload.name} foi desligado(a)`;
     case 'EmployeeRemoved':
       return `${event.payload.name} saiu do prédio`;
+    case 'ProjectStatusChanged':
+      return `Projeto ${event.payload.name}: ${PROJECT_STATUS_LABEL[event.payload.to].toLowerCase()}`;
     case 'AgentActivityChanged':
       return event.payload.busy
         ? `${event.payload.name} começou: ${event.payload.summary ?? ''}`
         : `${event.payload.name} terminou o trabalho`;
   }
 }
+
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  ACTIVE: 'Em andamento',
+  PAUSED: 'Pausado',
+  DONE: 'Concluído',
+};
 
 export const OBJECT_LABEL: Record<ObjectKind, string> = {
   DESK: 'Mesa',

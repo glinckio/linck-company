@@ -1,10 +1,14 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_COST_USD, FAKE_USAGE, FakeEngine } from '../src/engine/fake.ts';
+import { FinanceManager } from '../src/finance/manager.ts';
 import { FlowManager } from '../src/flow/manager.ts';
 import { FlowStore } from '../src/flow/store.ts';
+import { GitHubError, GitHubPullRequests } from '../src/github-api.ts';
 import { createRunnerServer } from '../src/http.ts';
 import { RunManager } from '../src/manager.ts';
+import { PlanManager } from '../src/plan/manager.ts';
+import { PlanStore } from '../src/plan/store.ts';
 import { RunStore } from '../src/store.ts';
 import type { Run, StoredEvent } from '../src/types.ts';
 import { API_TOKEN, baseRequest, fakeGitHub, flowRequest, testConfig } from './helpers.ts';
@@ -14,9 +18,12 @@ afterEach(() => {
   for (const c of closers.splice(0)) c();
 });
 
-async function start(engine = new FakeEngine({ commit: true, delayMs: 100 })) {
+async function start(
+  engine = new FakeEngine({ commit: true, delayMs: 100 }),
+  env: Record<string, string> = {},
+) {
   const gh = fakeGitHub();
-  const config = testConfig(gh);
+  const config = testConfig(gh, env);
   const store = new RunStore(config.dataDir);
   await store.load();
   const manager = new RunManager(config, store, engine);
@@ -25,12 +32,39 @@ async function start(engine = new FakeEngine({ commit: true, delayMs: 100 })) {
   const host = {
     defaultBranch: async () => 'main',
     open: async () => ({ url: 'https://github.com/acme/loja/pull/1', number: 1 }),
+    state: async () => 'OPEN' as const,
   };
   const flows = new FlowManager(config, flowStore, manager, host);
-  const server = createRunnerServer(config, store, manager, engine.name, {
-    store: flowStore,
-    manager: flows,
+  const created: Array<{ token: string; name: string; private: boolean }> = [];
+  const creator = {
+    create: async (token: string, repo: { name: string; private: boolean }) => {
+      if (repo.name === 'existe') throw new GitHubError('já existe um repositório chamado existe');
+      created.push({ token, name: repo.name, private: repo.private });
+      return { fullName: `gabriel/${repo.name}`, url: `https://github.com/gabriel/${repo.name}` };
+    },
+  };
+  const planStore = new PlanStore(config.dataDir);
+  await planStore.load();
+  const plans = new PlanManager(config, {
+    store: planStore,
+    runs: manager,
+    runStore: store,
+    flows,
+    flowStore,
+    github: host,
   });
+  const finance = new FinanceManager(config.dataDir, manager, store);
+  await finance.load();
+  const server = createRunnerServer(
+    config,
+    store,
+    manager,
+    engine.name,
+    { store: flowStore, manager: flows },
+    { store: planStore, manager: plans },
+    creator,
+    finance,
+  );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   closers.push(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -43,7 +77,7 @@ async function start(engine = new FakeEngine({ commit: true, delayMs: 100 })) {
         ...(init.headers as Record<string, string> | undefined),
       },
     });
-  return { call, manager, base, flows };
+  return { call, manager, base, flows, plans, created, finance };
 }
 
 describe('runner HTTP API', () => {
@@ -203,5 +237,169 @@ describe('runner HTTP API', () => {
     };
     expect(done.flow.status).toBe('SUCCEEDED');
     expect(done.flow.pullRequestUrl).toBe('https://github.com/acme/loja/pull/1');
+  });
+
+  it('starts a plan, refuses bad input and only acts on plans in the right state', async () => {
+    const answer = '```json\n[{"title":"Catálogo","description":"Lista de produtos."}]\n```';
+    const { call, plans } = await start(new FakeEngine({ summary: () => answer }));
+    const { title: _t, description: _d, ...project } = flowRequest;
+    const body = { ...project, goal: 'v1 da loja', budgetUsd: 5 };
+    expect((await call('/plans', {}, null)).status).toBe(401);
+    const bad = await call('/plans', {
+      method: 'POST',
+      body: JSON.stringify({ ...body, budgetUsd: -1 }),
+    });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: 'campo inválido: budgetUsd' });
+    const res = await call('/plans', { method: 'POST', body: JSON.stringify(body) });
+    expect(res.status).toBe(202);
+    const { plan } = (await res.json()) as { plan: { id: string } };
+    await plans.idle(plan.id);
+    const got = (await (await call(`/plans/${plan.id}`)).json()) as {
+      plan: { status: string; items: { title: string }[] };
+    };
+    expect(got.plan.status).toBe('AWAITING_APPROVAL');
+    expect(got.plan.items.map((i) => i.title)).toEqual(['Catálogo']);
+    const items = await call(`/plans/${plan.id}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ items: [] }),
+    });
+    expect(items.status).toBe(400);
+    expect((await call(`/plans/${plan.id}/retry`, { method: 'POST' })).status).toBe(409);
+    const listed = (await (await call('/plans?projectId=proj_1')).json()) as { plans: unknown[] };
+    expect(listed.plans).toHaveLength(1);
+    expect((await call('/plans/nope')).status).toBe(404);
+    const cancelled = await call(`/plans/${plan.id}/cancel`, { method: 'POST' });
+    expect(((await cancelled.json()) as { plan: { status: string } }).plan.status).toBe(
+      'CANCELLED',
+    );
+  });
+
+  it('keeps the director finances behind the token and checks every field', async () => {
+    const { call, finance } = await start(new FakeEngine({ summary: () => '## Resumo\nOk.' }));
+    const post = (path: string, body: unknown) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) });
+    expect((await call('/finance', {}, null)).status).toBe(401);
+    const entry = {
+      date: '2026-12-10',
+      kind: 'EXPENSE',
+      amount: 99.9,
+      category: 'Lazer',
+      description: 'Show',
+    };
+    expect((await post('/finance/entries', { ...entry, amount: -1 })).status).toBe(400);
+    const created = await post('/finance/entries', entry);
+    expect(created.status).toBe(201);
+    const { value } = (await created.json()) as { value: { id: string } };
+    expect((await post(`/finance/entries/${value.id}`, { ...entry, amount: 100 })).status).toBe(
+      200,
+    );
+    expect((await post('/finance/entries/nada/delete', {})).status).toBe(404);
+    expect(
+      (
+        await post('/finance/recurring', {
+          name: 'VPS',
+          kind: 'EXPENSE',
+          amount: 50,
+          category: 'Assinaturas',
+          dayOfMonth: 5,
+          today: '2026-12-17',
+        })
+      ).status,
+    ).toBe(201);
+    expect((await post('/finance/budgets', { category: 'Lazer', monthly: 300 })).status).toBe(200);
+    const page = (await (await call('/finance?month=2026-12&today=2026-12-17')).json()) as {
+      summary: { expenseCents: number };
+      budgets: Record<string, number>;
+    };
+    expect(page.summary.expenseCents).toBe(15000);
+    expect(page.budgets).toEqual({ Lazer: 30000 });
+    // The accountant: month and who he is are checked; one analysis at a time.
+    const ask = (body: unknown) => post('/finance/reports', body);
+    const marcos = { employeeId: 'emp_acc', agentName: 'Marcos Oliveira' };
+    expect((await ask({ month: '12/2026', accountant: marcos })).status).toBe(400);
+    expect(
+      (await ask({ month: '2026-12', accountant: { employeeId: 'x', agentName: '<b>' } })).status,
+    ).toBe(400);
+    const started = await ask({ month: '2026-12', today: '2026-12-17', accountant: marcos });
+    expect(started.status).toBe(202);
+    const report = ((await started.json()) as { value: { id: string } }).value;
+    expect((await ask({ month: '2026-12', accountant: marcos })).status).toBe(409);
+    expect(await finance.idle(report.id)).toMatchObject({
+      status: 'DONE',
+      document: '## Resumo\nOk.',
+    });
+  });
+
+  it('creates a new repository on floor 1 only, with the create token', async () => {
+    const { call, created } = await start(undefined, {
+      GITHUB_CREATE_TOKEN_FLOOR_1: 'ghp_createonly0000',
+    });
+    const post = (body: unknown, token: string | null = API_TOKEN) =>
+      call('/repos', { method: 'POST', body: JSON.stringify(body) }, token);
+    expect((await post({ floorId: 'floor.1', name: 'loja' }, null)).status).toBe(401);
+    expect((await post({ floorId: 'floor.1', name: '../x' })).status).toBe(400);
+    expect((await post({ floorId: 'floor.1', name: 'a b' })).status).toBe(400);
+    const floor2 = await post({ floorId: 'floor.2', name: 'loja' });
+    expect(floor2.status).toBe(409);
+    expect(await floor2.json()).toEqual({ error: 'só o 1º andar cria repositórios' });
+    const ok = await post({ floorId: 'floor.1', name: 'loja-nova', description: 'Loja' });
+    expect(ok.status).toBe(201);
+    expect(await ok.json()).toEqual({
+      repository: { fullName: 'gabriel/loja-nova', url: 'https://github.com/gabriel/loja-nova' },
+    });
+    // Private unless told otherwise; the dedicated token, not the floor's push token.
+    expect(created).toEqual([{ token: 'ghp_createonly0000', name: 'loja-nova', private: true }]);
+    const taken = await post({ floorId: 'floor.1', name: 'existe' });
+    expect(taken.status).toBe(502);
+    expect(await taken.json()).toEqual({ error: 'já existe um repositório chamado existe' });
+  });
+
+  it('falls back to the floor-1 token to create repositories', async () => {
+    const { call, created } = await start();
+    await call('/repos', {
+      method: 'POST',
+      body: JSON.stringify({ floorId: 'floor.1', name: 'x' }),
+    });
+    expect(created[0]?.token).toBe('ghp_floor1secretvalue000000');
+  });
+});
+
+describe('GitHub repository creation', () => {
+  it('asks for a private initialized repo and explains refusals', async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    let reply = {
+      status: 201,
+      json: { full_name: 'g/loja', html_url: 'https://github.com/g/loja' } as unknown,
+    };
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(reply.json), { status: reply.status });
+    }) as typeof fetch;
+    try {
+      const gh = new GitHubPullRequests('https://api.example');
+      expect(await gh.create('tok', { name: 'loja', description: '', private: true })).toEqual({
+        fullName: 'g/loja',
+        url: 'https://github.com/g/loja',
+      });
+      expect(calls[0]).toEqual({
+        url: 'https://api.example/user/repos',
+        body: { name: 'loja', description: '', private: true, auto_init: true },
+      });
+      reply = {
+        status: 403,
+        json: { message: 'Resource not accessible by personal access token' },
+      };
+      await expect(
+        gh.create('tok', { name: 'loja', description: '', private: true }),
+      ).rejects.toThrow('precisa de Administration: escrita');
+      reply = { status: 422, json: { message: 'name already exists' } };
+      await expect(
+        gh.create('tok', { name: 'loja', description: '', private: true }),
+      ).rejects.toThrow('já existe um repositório chamado loja');
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

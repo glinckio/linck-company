@@ -1,0 +1,742 @@
+import { useEffect, useState } from 'react';
+import { useSimStore } from '../../bridge/sim-store.ts';
+import { useUiStore } from '../../bridge/ui-store.ts';
+import {
+  addEntry,
+  addRecurring,
+  askAccountant,
+  change,
+  deleteEntry,
+  deleteRecurring,
+  loadFinance,
+  money,
+  monthLabel,
+  parseAmount,
+  reportsNewestFirst,
+  setBudget,
+  shiftMonth,
+  updateRecurring,
+  useFinanceStore,
+} from '../../runner/finance.ts';
+import type { EntryKind, FinanceView, RecurringItem } from '../../runner/runner-api.ts';
+import { refreshLedger, useRunnerStore } from '../../runner/runner-store.ts';
+import { Books } from '../panels/AccountantBooks.tsx';
+import { Field, Modal } from '../shared/Modal.tsx';
+import { btn, btnPrimary, input } from '../shared/ui.tsx';
+
+const close = () => useUiStore.getState().openModal(null);
+const title = 'text-[10px] font-semibold tracking-widest text-ink-soft uppercase';
+const card = 'rounded-xl border border-line bg-paper-2/40 p-3';
+const chip = (on: boolean) =>
+  on
+    ? 'rounded-full border border-accent bg-accent px-2.5 py-1 text-xs font-semibold text-night'
+    : btn;
+
+const TABS = [
+  ['overview', 'Visão geral'],
+  ['entries', 'Lançamentos'],
+  ['recurring', 'Recorrentes'],
+  ['budget', 'Orçamento'],
+  ['agents', 'Agentes'],
+  ['marcos', 'Marcos'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+const KIND_LABEL: Record<EntryKind, string> = { EXPENSE: 'Gasto', INCOME: 'Entrada' };
+const dayLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+/**
+ * The director's finances (ADR-0018): his month in reais, kept on the runner, plus what the
+ * AI agents spent and Marcos's analyses. Nothing here talks to a bank.
+ */
+export function FinanceModal() {
+  const { month, view, loading, error } = useFinanceStore();
+  const connected = useRunnerStore((s) => s.url !== null);
+  const [tab, setTab] = useState<Tab>('overview');
+  useEffect(() => {
+    if (connected) void loadFinance();
+  }, [connected]);
+  // While Marcos writes, check on him every few seconds.
+  const writing = view?.reports.some((r) => r.status === 'RUNNING') ?? false;
+  useEffect(() => {
+    if (!writing) return;
+    const t = setInterval(() => void loadFinance(), 4000);
+    return () => clearInterval(t);
+  }, [writing]);
+
+  return (
+    <Modal title="Financeiro" onClose={close} testId="finance" width="w-[64rem]">
+      {!connected ? (
+        <p data-testid="finance-offline" className="text-xs text-ink-soft">
+          Conecte o runner na Contabilidade (Marcos, 1º andar): suas finanças ficam guardadas nele.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+            <nav className="flex flex-wrap gap-1" aria-label="Abas do financeiro">
+              {TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`finance-tab-${id}`}
+                  aria-pressed={tab === id}
+                  className={chip(tab === id)}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            {tab !== 'agents' && (
+              <div className="flex items-center gap-1 text-xs">
+                <button
+                  type="button"
+                  aria-label="Mês anterior"
+                  data-testid="finance-prev"
+                  className={btn}
+                  onClick={() => void loadFinance(shiftMonth(month, -1))}
+                >
+                  ‹
+                </button>
+                <span data-testid="finance-month" className="w-36 text-center font-semibold">
+                  {monthLabel(month)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Próximo mês"
+                  data-testid="finance-next"
+                  className={btn}
+                  onClick={() => void loadFinance(shiftMonth(month, 1))}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+          {error && (
+            <p data-testid="finance-error" className="mt-2 text-xs text-warn">
+              {error}
+            </p>
+          )}
+          <div className="mt-3 min-h-[55vh]">
+            {tab === 'agents' ? (
+              <AgentsTab />
+            ) : !view ? (
+              <p className="text-xs text-ink-soft">{loading ? 'Abrindo os livros…' : ''}</p>
+            ) : tab === 'overview' ? (
+              <Overview view={view} />
+            ) : tab === 'entries' ? (
+              <Entries view={view} />
+            ) : tab === 'recurring' ? (
+              <Recurring view={view} />
+            ) : tab === 'budget' ? (
+              <Budget view={view} />
+            ) : (
+              <Marcos view={view} />
+            )}
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function Stat({
+  label,
+  cents,
+  before,
+  testId,
+}: {
+  label: string;
+  cents: number;
+  before?: number;
+  testId: string;
+}) {
+  const delta = before === undefined ? null : change(cents, before);
+  return (
+    <div className={card}>
+      <div className="text-[10px] text-ink-soft">{label}</div>
+      <div data-testid={testId} className="font-mono text-lg font-semibold">
+        {money(cents)}
+      </div>
+      {delta && <div className="text-[10px] text-ink-soft">{delta} contra o mês anterior</div>}
+    </div>
+  );
+}
+
+function Overview({ view }: { view: FinanceView }) {
+  const s = view.summary;
+  const max = Math.max(...s.byCategory.map((c) => Math.max(c.spentCents, c.budgetCents ?? 0)), 1);
+  return (
+    <div data-testid="finance-overview" className="space-y-4 text-xs">
+      <div className="grid grid-cols-3 gap-3">
+        <Stat
+          label="Entradas"
+          cents={s.incomeCents}
+          before={view.previous.incomeCents}
+          testId="finance-income"
+        />
+        <Stat
+          label="Gastos"
+          cents={s.expenseCents}
+          before={view.previous.expenseCents}
+          testId="finance-expense"
+        />
+        <Stat label="Saldo do mês" cents={s.balanceCents} testId="finance-balance" />
+      </div>
+      <div className={card}>
+        <h3 className={title}>Gastos por categoria</h3>
+        {s.byCategory.length === 0 ? (
+          <p className="mt-2 text-ink-soft">Nenhum gasto neste mês.</p>
+        ) : (
+          <ul data-testid="finance-categories" className="mt-2 space-y-2">
+            {s.byCategory.map((c) => {
+              const over = c.budgetCents !== null && c.spentCents > c.budgetCents;
+              return (
+                <li key={c.category} data-testid="finance-category">
+                  <div className="flex justify-between gap-2">
+                    <span>
+                      {c.category}
+                      {over && (
+                        <span data-testid="finance-over" className="ml-2 text-warn">
+                          passou do orçamento
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-mono">
+                      {money(c.spentCents)}
+                      {c.budgetCents !== null && (
+                        <span className="text-ink-soft"> / {money(c.budgetCents)}</span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="relative mt-1 h-1.5 rounded-full bg-paper-2">
+                    <span
+                      className={`absolute inset-y-0 left-0 rounded-full ${over ? 'bg-warn' : 'bg-accent/80'}`}
+                      style={{ width: `${(c.spentCents / max) * 100}%` }}
+                    />
+                    {c.budgetCents !== null && (
+                      <span
+                        title="Orçamento"
+                        className="absolute inset-y-[-2px] w-0.5 bg-ink"
+                        style={{ left: `${(c.budgetCents / max) * 100}%` }}
+                      />
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <p className="text-[10px] text-ink-soft">
+        Mês anterior: entradas {money(view.previous.incomeCents)} · gastos{' '}
+        {money(view.previous.expenseCents)}. Recorrentes entram sozinhos no dia deles.
+      </p>
+    </div>
+  );
+}
+
+function KindSwitch({ kind, onChange }: { kind: EntryKind; onChange: (k: EntryKind) => void }) {
+  return (
+    <span className="flex gap-1">
+      {(['EXPENSE', 'INCOME'] as const).map((k) => (
+        <button
+          key={k}
+          type="button"
+          data-testid={`finance-kind-${k}`}
+          className={chip(kind === k)}
+          onClick={() => onChange(k)}
+        >
+          {KIND_LABEL[k]}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function Entries({ view }: { view: FinanceView }) {
+  const inMonth = view.today.startsWith(view.month);
+  const [kind, setKind] = useState<EntryKind>('EXPENSE');
+  const [date, setDate] = useState(inMonth ? view.today : `${view.month}-01`);
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState('');
+  const [description, setDescription] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const cats = kind === 'EXPENSE' ? view.categories.expense : view.categories.income;
+  const chosen = cats.includes(category) ? category : (cats[0] ?? 'Outros');
+
+  return (
+    <div className="grid grid-cols-[20rem_1fr] gap-4 text-xs">
+      <form
+        data-testid="finance-entry-form"
+        className={`${card} space-y-2 self-start`}
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const value = parseAmount(amount);
+          if (value === null) return setErr('Informe um valor maior que zero, como 45,90.');
+          setBusy(true);
+          void addEntry({ date, kind, amount: value, category: chosen, description }).then((e) => {
+            setBusy(false);
+            setErr(e);
+            if (!e) {
+              setAmount('');
+              setDescription('');
+            }
+          });
+        }}
+      >
+        <h3 className={title}>Novo lançamento</h3>
+        <KindSwitch kind={kind} onChange={setKind} />
+        <Field label="Valor (R$)">
+          <input
+            data-testid="finance-entry-amount"
+            className={input}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0,00"
+          />
+        </Field>
+        <Field label="Data">
+          <input
+            data-testid="finance-entry-date"
+            className={input}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </Field>
+        <Field label="Categoria">
+          <select
+            data-testid="finance-entry-category"
+            className={input}
+            value={chosen}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            {cats.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Descrição (opcional)">
+          <input
+            data-testid="finance-entry-description"
+            className={input}
+            maxLength={200}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </Field>
+        {err && (
+          <p data-testid="finance-entry-error" className="text-warn">
+            {err}
+          </p>
+        )}
+        <button
+          type="submit"
+          data-testid="finance-entry-submit"
+          className={btnPrimary}
+          disabled={busy}
+        >
+          Lançar
+        </button>
+      </form>
+      <div>
+        <h3 className={title}>Lançamentos de {monthLabel(view.month)}</h3>
+        {view.entries.length === 0 ? (
+          <p className="mt-2 text-ink-soft">Nada lançado neste mês.</p>
+        ) : (
+          <ul data-testid="finance-entries" className="mt-2 divide-y divide-line">
+            {view.entries.map((e) => (
+              <li key={e.id} data-testid="finance-entry" className="flex items-center gap-2 py-1.5">
+                <span className="w-10 shrink-0 font-mono text-ink-soft">{dayLabel(e.date)}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {e.description || e.category}
+                  <span className="text-ink-soft">
+                    {' '}
+                    · {e.category}
+                    {e.recurringId && ' · recorrente'}
+                  </span>
+                </span>
+                <span className={`shrink-0 font-mono ${e.kind === 'INCOME' ? 'text-accent' : ''}`}>
+                  {e.kind === 'INCOME' ? '+' : '−'}
+                  {money(e.amountCents)}
+                </span>
+                <button
+                  type="button"
+                  data-testid="finance-entry-delete"
+                  aria-label="Apagar lançamento"
+                  className="rounded-full px-1.5 text-ink-soft hover:bg-paper-2 hover:text-ink"
+                  onClick={() => void deleteEntry(e.id)}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const asInput = (r: RecurringItem, active: boolean) => ({
+  name: r.name,
+  kind: r.kind,
+  amount: r.amountCents / 100,
+  category: r.category,
+  dayOfMonth: r.dayOfMonth,
+  active,
+  startMonth: r.startMonth,
+});
+
+function Recurring({ view }: { view: FinanceView }) {
+  const [kind, setKind] = useState<EntryKind>('EXPENSE');
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState('');
+  const [day, setDay] = useState('5');
+  const [err, setErr] = useState<string | null>(null);
+  const cats = kind === 'EXPENSE' ? view.categories.expense : view.categories.income;
+  const chosen = cats.includes(category) ? category : (cats[0] ?? 'Outros');
+  const monthly = view.recurring
+    .filter((r) => r.active)
+    .reduce((t, r) => t + (r.kind === 'EXPENSE' ? -r.amountCents : r.amountCents), 0);
+
+  return (
+    <div className="grid grid-cols-[20rem_1fr] gap-4 text-xs">
+      <form
+        data-testid="finance-recurring-form"
+        className={`${card} space-y-2 self-start`}
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const value = parseAmount(amount);
+          if (!name.trim()) return setErr('Dê um nome, como Aluguel ou Claude Max.');
+          if (value === null) return setErr('Informe um valor maior que zero, como 45,90.');
+          void addRecurring({
+            name: name.trim(),
+            kind,
+            amount: value,
+            category: chosen,
+            dayOfMonth: Number(day),
+          }).then((e) => {
+            setErr(e);
+            if (!e) {
+              setName('');
+              setAmount('');
+            }
+          });
+        }}
+      >
+        <h3 className={title}>Novo recorrente</h3>
+        <KindSwitch kind={kind} onChange={setKind} />
+        <Field label="Nome">
+          <input
+            data-testid="finance-recurring-name"
+            className={input}
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field label="Valor por mês (R$)">
+          <input
+            data-testid="finance-recurring-amount"
+            className={input}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0,00"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Categoria">
+            <select
+              data-testid="finance-recurring-category"
+              className={input}
+              value={chosen}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {cats.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Todo dia">
+            <select
+              data-testid="finance-recurring-day"
+              className={input}
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            >
+              {Array.from({ length: 28 }, (_, i) => String(i + 1)).map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {err && (
+          <p data-testid="finance-recurring-error" className="text-warn">
+            {err}
+          </p>
+        )}
+        <button type="submit" data-testid="finance-recurring-submit" className={btnPrimary}>
+          Adicionar
+        </button>
+        <p className="text-[10px] leading-relaxed text-ink-soft">
+          Vira lançamento sozinho todo mês, no dia escolhido (a partir deste mês).
+        </p>
+      </form>
+      <div>
+        <div className="flex items-center justify-between">
+          <h3 className={title}>Recorrentes</h3>
+          <span data-testid="finance-recurring-total" className="font-mono text-ink-soft">
+            {monthly > 0 ? '+' : monthly < 0 ? '−' : ''}
+            {money(Math.abs(monthly))} por mês
+          </span>
+        </div>
+        {view.recurring.length === 0 ? (
+          <p className="mt-2 text-ink-soft">
+            Nenhum. Cadastre aluguel, assinaturas, salário, a VPS…
+          </p>
+        ) : (
+          <ul data-testid="finance-recurring" className="mt-2 divide-y divide-line">
+            {view.recurring.map((r) => (
+              <li
+                key={r.id}
+                data-testid="finance-recurring-item"
+                className={`flex items-center gap-2 py-1.5 ${r.active ? '' : 'opacity-50'}`}
+              >
+                <span className="w-12 shrink-0 text-ink-soft">dia {r.dayOfMonth}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {r.name}
+                  <span className="text-ink-soft">
+                    {' '}
+                    · {r.category}
+                    {!r.active && ' · pausado'}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono">
+                  {r.kind === 'INCOME' ? '+' : '−'}
+                  {money(r.amountCents)}
+                </span>
+                <button
+                  type="button"
+                  data-testid="finance-recurring-toggle"
+                  className={btn}
+                  onClick={() => void updateRecurring(r.id, asInput(r, !r.active))}
+                >
+                  {r.active ? 'Pausar' : 'Retomar'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="finance-recurring-delete"
+                  aria-label="Apagar recorrente"
+                  title="Apaga o recorrente; os lançamentos que ele já fez ficam."
+                  className="rounded-full px-1.5 text-ink-soft hover:bg-paper-2 hover:text-ink"
+                  onClick={() => void deleteRecurring(r.id)}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Budget({ view }: { view: FinanceView }) {
+  const spent = new Map(view.summary.byCategory.map((c) => [c.category, c.spentCents]));
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const total = Object.values(view.budgets).reduce((t, c) => t + c, 0);
+  return (
+    <div className="text-xs">
+      <div className="flex items-center justify-between">
+        <h3 className={title}>Orçamento mensal por categoria</h3>
+        <span data-testid="finance-budget-total" className="font-mono text-ink-soft">
+          Total {money(total)} · gasto em {monthLabel(view.month)}{' '}
+          {money(view.summary.expenseCents)}
+        </span>
+      </div>
+      {err && (
+        <p data-testid="finance-budget-error" className="mt-2 text-warn">
+          {err}
+        </p>
+      )}
+      <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
+        {view.categories.expense.map((c) => {
+          const saved = view.budgets[c];
+          const value = draft[c] ?? (saved ? String(saved / 100).replace('.', ',') : '');
+          const save = () => {
+            const raw = (draft[c] ?? '').trim();
+            if (draft[c] === undefined) return;
+            const amount = raw === '' ? 0 : parseAmount(raw);
+            if (amount === null) return setErr(`Valor inválido em ${c}.`);
+            void setBudget(c, amount).then((e) => {
+              setErr(e);
+              if (!e) setDraft(({ [c]: _, ...rest }) => rest);
+            });
+          };
+          return (
+            <li
+              key={c}
+              data-testid="finance-budget-row"
+              className="flex items-center gap-2 border-b border-line py-1.5"
+            >
+              <span className="min-w-0 flex-1 truncate">{c}</span>
+              <span className="w-24 shrink-0 text-right font-mono text-ink-soft">
+                {money(spent.get(c) ?? 0)}
+              </span>
+              <input
+                data-testid={`finance-budget-${c}`}
+                aria-label={`Orçamento de ${c}`}
+                className={`${input} w-28`}
+                inputMode="decimal"
+                placeholder="sem limite"
+                value={value}
+                onChange={(e) => setDraft((d) => ({ ...d, [c]: e.target.value }))}
+                onBlur={save}
+                onKeyDown={(e) => e.key === 'Enter' && save()}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-[10px] text-ink-soft">
+        Vale para todo mês. Deixe vazio para tirar o limite. A Visão geral avisa quando passar.
+      </p>
+    </div>
+  );
+}
+
+function AgentsTab() {
+  const conn = useRunnerStore();
+  useEffect(() => {
+    if (!useRunnerStore.getState().ledger) void refreshLedger();
+  }, []);
+  return (
+    <div data-testid="finance-agents" className="max-w-xl">
+      {conn.ledger ? <Books ledger={conn.ledger} /> : <p className="text-xs">Lendo os livros…</p>}
+      <p className="mt-3 text-[10px] leading-relaxed text-ink-soft">
+        Esses valores não são cobrados: os agentes usam a sua assinatura do Claude. O que você paga
+        de verdade pela assinatura entra como recorrente (categoria Ferramentas e IA).
+      </p>
+    </div>
+  );
+}
+
+function Marcos({ view }: { view: FinanceView }) {
+  const marcos = useSimStore((s) => s.employees.find((e) => e.role === 'ACCOUNTANT'));
+  const [err, setErr] = useState<string | null>(null);
+  const reports = reportsNewestFirst(view.reports);
+  const running = reports.some((r) => r.status === 'RUNNING');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const shown = reports.find((r) => r.id === openId) ?? reports[0];
+  return (
+    <div className="grid grid-cols-[16rem_1fr] gap-4 text-xs">
+      <aside className="space-y-2">
+        <button
+          type="button"
+          data-testid="finance-report-ask"
+          className={btnPrimary}
+          disabled={!marcos || running}
+          onClick={() =>
+            marcos &&
+            void askAccountant({ employeeId: marcos.id, agentName: marcos.name }).then(setErr)
+          }
+        >
+          {running ? 'Marcos analisando…' : 'Pedir análise do mês'}
+        </button>
+        {!marcos && <p className="text-ink-soft">Contrate um contador de IA primeiro.</p>}
+        {err && (
+          <p data-testid="finance-report-error" className="text-warn">
+            {err}
+          </p>
+        )}
+        <p className="text-[10px] leading-relaxed text-ink-soft">
+          O {marcos?.name.split(' ')[0] ?? 'contador'} lê só o resumo de {monthLabel(view.month)}{' '}
+          (lançamentos, recorrentes, orçamento e agentes) e escreve resumo, alertas e sugestões. Não
+          é consultor de investimentos.
+        </p>
+        <ul className="space-y-1">
+          {reports.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                data-testid="finance-report-tab"
+                className={`w-full rounded-lg px-2 py-1.5 text-left ${r.id === shown?.id ? 'bg-paper-2 ring-1 ring-accent' : 'hover:bg-paper-2'}`}
+                onClick={() => setOpenId(r.id)}
+              >
+                {new Date(r.createdAt).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}{' '}
+                ·{' '}
+                {r.status === 'RUNNING' ? 'escrevendo' : r.status === 'DONE' ? 'pronta' : 'falhou'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+      <section data-testid="finance-report" className={card}>
+        {!shown ? (
+          <p className="text-ink-soft">Nenhuma análise deste mês ainda.</p>
+        ) : shown.status === 'RUNNING' ? (
+          <p data-testid="finance-report-running">
+            {shown.agentName} está lendo os números de {monthLabel(shown.month)}…
+          </p>
+        ) : shown.status === 'FAILED' ? (
+          <p data-testid="finance-report-failed" className="text-warn">
+            Não deu certo: {shown.error ?? 'falha do agente'}.
+          </p>
+        ) : (
+          <>
+            <ReportText testId="finance-report-doc" text={shown.document ?? ''} />
+            {shown.costUsd !== null && (
+              <p className="mt-2 text-[10px] text-ink-soft">
+                Custo estimado da análise: US$ {shown.costUsd.toFixed(2)} (entra em Agentes).
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Marcos writes light Markdown: titles, bullets and paragraphs. Rendered as text, never HTML. */
+function ReportText({ text, testId }: { text: string; testId: string }) {
+  return (
+    <div data-testid={testId} className="max-h-[55vh] space-y-1 overflow-auto leading-relaxed">
+      {text.split('\n').map((line, i) => {
+        const key = `${i}-${line.slice(0, 12)}`;
+        const plain = line.replace(/\*\*(.+?)\*\*/g, '$1');
+        const heading = /^#{1,6}\s+(.*)$/.exec(plain);
+        if (heading) {
+          return (
+            <h4 key={key} className={`${title} pt-2 first:pt-0`}>
+              {heading[1]}
+            </h4>
+          );
+        }
+        const bullet = /^\s*[-*]\s+(.*)$/.exec(plain);
+        if (bullet) {
+          return (
+            <p key={key} className="flex gap-2 pl-1">
+              <span className="text-accent">•</span>
+              <span>{bullet[1]}</span>
+            </p>
+          );
+        }
+        return plain.trim() ? <p key={key}>{plain}</p> : null;
+      })}
+    </div>
+  );
+}

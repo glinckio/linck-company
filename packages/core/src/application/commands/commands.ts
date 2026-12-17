@@ -12,7 +12,13 @@ import type {
   Seniority,
 } from '../../domain/employees/employee.ts';
 import type { MeetingKind } from '../../domain/meetings/meeting.ts';
-import type { Discipline, ProjectKind, TaskPriority, TaskStatus } from '../../domain/work/work.ts';
+import type {
+  Discipline,
+  ProjectKind,
+  ProjectStatus,
+  TaskPriority,
+  TaskStatus,
+} from '../../domain/work/work.ts';
 import type { FloorId } from '../../domain/world/layout.ts';
 import type { SimSpeed } from '../../simulation/clock/sim-time.ts';
 import type { Destination } from '../../simulation/movement/movement.ts';
@@ -65,6 +71,8 @@ export type Command =
       repository?: string | null;
     }
   | { type: 'SetProjectRepository'; projectId: string; repository: string | null }
+  /** In progress (ACTIVE), on hold (PAUSED) or finished (DONE). */
+  | { type: 'SetProjectStatus'; projectId: string; status: ProjectStatus }
   /** Runner report (ADR-0014 stage 4): what an agent is doing; null = idle. */
   | { type: 'SetAgentActivity'; employeeId: string; summary: string | null }
   | {

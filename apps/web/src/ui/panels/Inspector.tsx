@@ -138,17 +138,14 @@ export function Inspector() {
     wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE';
     body = (
       <>
-        <h3 className="text-base font-bold">{room.name}</h3>
-        <p className="text-sm text-ink-soft">
-          Capacidade {room.capacity} · {inside.length} pessoa(s) · {seats.length} lugar(es)
-        </p>
-        <ul className="mt-2 text-xs">
-          {inside.map((e) => (
-            <li key={e.id}>{e.name}</li>
-          ))}
-        </ul>
-        <p className="mt-1 font-mono text-[10px] text-ink-soft">{room.id}</p>
-        <div className="mt-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-lg leading-tight font-bold">{room.name}</h3>
+            <p className="text-xs text-ink-soft">
+              {inside.length === 0 ? 'Ninguém aqui agora' : `${inside.length} pessoa(s) aqui agora`}{' '}
+              · {seats.length} lugar(es)
+            </p>
+          </div>
           <button
             type="button"
             data-testid="inspector-focus"
@@ -158,6 +155,21 @@ export function Inspector() {
             Focar sala
           </button>
         </div>
+        {inside.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1 text-xs">
+            {inside.map((e) => (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  className="rounded-full border border-line px-2 py-0.5 hover:bg-paper-2"
+                  onClick={() => useUiStore.getState().select({ kind: 'employee', id: e.id })}
+                >
+                  {e.name.split(' ')[0]}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <RoomSchedule roomId={room.id} />
         {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
         {room.kind === 'FINANCE' && <AccountantBooks />}

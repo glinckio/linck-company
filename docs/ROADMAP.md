@@ -56,6 +56,39 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
 
+### Finanças pessoais (2026-12-17, ADR-0018)
+- **Abrir Financeiro** (Marcos / sala Financeiro, runner conectado): janela com abas Visão geral,
+  Lançamentos, Recorrentes, Orçamento, Agentes e Marcos; navegação por mês.
+- Lançado à mão, guardado no runner. Recorrentes viram lançamento no dia. Orçamento por categoria
+  avisa quando passa.
+- Marcos analisa o mês (resumo, alertas, sugestões) lendo só um JSON numa pasta sem repositório.
+- Falta: análise real com o Claude; HTTPS antes da VPS; editar lançamento; importar extrato.
+
+### Repositório novo pelo runner (2026-12-17, ADR-0017)
+- "+ Projeto" no 1º andar, com o runner conectado: **Criar repositório novo** (privado, com README).
+  O runner cria no GitHub com o token do 1º andar; o agente nunca recebe o token. 2º andar não cria.
+- Formulário de projeto enxuto: projeto = repositório (nome vem dele), cliente opcional, sem
+  Freela/Interno; "Adicionar projeto" (existente) ou "Criar projeto" (novo). Busca some no formulário.
+
+### Planos de projeto (2026-12-16, ADR-0016)
+- **+ Novo plano** na janela do projeto: o diretor escreve o objetivo e o limite em US$; o PO lê o
+  repositório e quebra em etapas. O diretor edita/reordena e aprova; cada etapa vira uma tarefa da
+  equipe (arquitetura aprovada por ele) e um PR. A próxima começa sozinha depois do merge.
+- Pausa e avisa: etapa que parou, PR fechado sem merge, limite atingido. Retomar, pular, cancelar.
+- Cartão do projeto mostra o plano ("Etapa 2/5 · PR #3 espera seu merge").
+- Sem replanejamento automático entre etapas (o diretor pula ou pede novo plano).
+
+### Janelas mais claras (2026-12-16)
+- Sala Desenvolvimento: só projetos **em andamento**, em cartões (nome, cliente, repositório,
+  linha da equipe). Busca acha projetos pausados/concluídos e repositórios do GitHub do andar.
+- **Tarefas da equipe** em janela própria, grande, 2 colunas: lista de tarefas à esquerda;
+  à direita o pedido, aprovação da arquitetura, PR e linha do tempo "Quem fez o quê" com
+  documentos. Projeto pode ser pausado, concluído e reaberto (comando `SetProjectStatus`).
+- Painel Equipe: nome, selo "IA" e etiqueta do que faz (Trabalhando, Parado, Andando, Em reunião,
+  Pausa, Fora). Filtro "Trabalhando". Cores de status saíram.
+- Tarefas simuladas de projeto saíram da interface (o motor ainda as tem).
+- Sala: cabeçalho com quem está lá agora (clique seleciona a pessoa).
+
 ### Agentes reais — etapa 4, avatar (2026-12-16, ADR-0014)
 - Runner `GET /activity`; app sincroniza a cada 5 s. Agente ocupado senta na mesa, digita e mostra
   balão (etapa · título + última ferramenta). Schema 9.

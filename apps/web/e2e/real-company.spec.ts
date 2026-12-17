@@ -144,11 +144,10 @@ test('agent teams show as AI and projects take a GitHub repository', async ({ pa
 
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
-  await page.getByTestId('project-name').fill('Loja virtual');
   await page.getByTestId('project-client').fill('Cliente X');
   await page.getByTestId('project-repository').fill('not a repo');
   await page.getByTestId('project-submit').click();
-  await expect(page.getByText(/repositório \(use dono\/nome do GitHub\)/)).toBeVisible();
+  await expect(page.getByTestId('project-form-error')).toContainText('dono/nome');
   await page.getByTestId('project-repository').fill('acme/loja');
   await page.getByTestId('project-submit').click();
   await expect(page.getByTestId('project-repo')).toHaveText('acme/loja');
@@ -240,7 +239,7 @@ test('the accountant reads what the agents spent from the runner', async ({ page
 
   await books.getByTestId('books-period-7').click();
   await expect(books.getByTestId('books-cost')).toContainText('1,00');
-  expect(seen.at(-1)).toContain('days=7');
+  expect(seen.filter((u) => u.includes('/ledger')).at(-1)).toContain('days=7');
 
   // The connection is remembered (floor-1 vault) and the books reload after a reload.
   await page.reload();
@@ -312,6 +311,7 @@ test('the director hands a task to the agent team and approves the architecture'
     if (url.pathname === '/flows' && req.method() === 'GET') {
       return route.fulfill({ json: { flows: flow ? [flow] : [] } });
     }
+    if (url.pathname === '/plans') return route.fulfill({ json: { plans: [] } });
     if (url.pathname === '/flows' && req.method() === 'POST') {
       posted = req.postDataJSON();
       flow = {
@@ -377,15 +377,13 @@ test('the director hands a task to the agent team and approves the architecture'
   // A project with a repository, before the runner is connected.
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
-  await page.getByTestId('project-name').fill('Loja virtual');
   await page.getByTestId('project-client').fill('Cliente X');
   await page.getByTestId('project-repository').fill('acme/loja');
   await page.getByTestId('project-submit').click();
-  const project = () => page.getByTestId('project-item').filter({ hasText: 'Loja virtual' });
-  await project()
-    .getByRole('button', { name: /Loja virtual/ })
-    .click();
+  const project = () => page.getByTestId('project-item').filter({ hasText: 'acme/loja' });
+  await expect(project()).toBeVisible();
   await expect(page.getByTestId('team-flows-offline')).toBeVisible();
+  await expect(project().getByTestId('project-new-task')).toHaveCount(0);
 
   // Connect the runner where it lives: the accountant's books (floor-1 vault).
   await page.getByTestId('cam-room').selectOption('room.finance');
@@ -394,10 +392,8 @@ test('the director hands a task to the agent team and approves the architecture'
   await expect(page.getByTestId('books-runs')).toHaveText('0');
 
   await page.getByTestId('cam-room').selectOption('room.engineering');
-  await project()
-    .getByRole('button', { name: /Loja virtual/ })
-    .click();
-  const flows = page.getByTestId('team-flows');
+  await project().getByTestId('project-open').click();
+  const flows = page.getByTestId('team-tasks');
   await expect(flows).toContainText('Nenhuma tarefa da equipe');
   await flows.getByTestId('team-flow-new').click();
   await flows.getByTestId('team-flow-submit').click();
@@ -439,6 +435,337 @@ test('the director hands a task to the agent team and approves the architecture'
   );
   await expect(item.getByTestId('team-flow-arch')).toHaveCount(0);
   await expect(item.getByTestId('team-flow-cancel')).toHaveCount(0);
+});
+
+test('the director asks for a plan, edits and approves it, and follows its steps', async ({
+  page,
+}) => {
+  test.slow();
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  const item = (title: string, status = 'PENDING', extra: Record<string, unknown> = {}) => ({
+    id: `item_${title.length}`,
+    title,
+    description: `Entregar ${title}.`,
+    status,
+    flowId: null,
+    pullRequestUrl: null,
+    pullRequestNumber: null,
+    startedAt: null,
+    finishedAt: null,
+    ...extra,
+  });
+  let plan: Record<string, unknown> | null = null;
+  let flow: Record<string, unknown> | null = null;
+  const bodies: Record<string, unknown> = {};
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: zero,
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows') return route.fulfill({ json: { flows: flow ? [flow] : [] } });
+    if (url.pathname === '/plans' && req.method() === 'GET') {
+      // The product owner "finishes" planning by the next poll.
+      if (plan?.status === 'PLANNING') {
+        plan = {
+          ...plan,
+          status: 'AWAITING_APPROVAL',
+          items: [item('Catálogo'), item('Carrinho e checkout')],
+          planning: [
+            {
+              runId: 'run_po',
+              agentName: 'Bruno Carvalho',
+              status: 'DONE',
+              startedAt: '2026-12-16T10:00:00Z',
+              finishedAt: '2026-12-16T10:01:00Z',
+              document: 'Hoje o repositório só tem o README.',
+            },
+          ],
+          spentUsd: 0.4,
+        };
+      }
+      return route.fulfill({ json: { plans: plan ? [plan] : [] } });
+    }
+    if (url.pathname === '/plans' && req.method() === 'POST') {
+      bodies.start = req.postDataJSON();
+      plan = {
+        id: 'plan_e2e',
+        request: bodies.start,
+        status: 'PLANNING',
+        items: [],
+        planning: [],
+        feedback: [],
+        approvedAt: null,
+        spentUsd: 0,
+        error: null,
+        createdAt: '2026-12-16T10:00:00Z',
+        finishedAt: null,
+      };
+      return route.fulfill({ status: 202, json: { plan } });
+    }
+    const action = /^\/plans\/plan_e2e\/(\w+)$/.exec(url.pathname)?.[1];
+    if (action && plan) {
+      bodies[action] = req.postData() ? req.postDataJSON() : null;
+      if (action === 'items') {
+        const list = (bodies.items as { items: Array<{ title: string }> }).items;
+        plan = { ...plan, items: list.map((i) => item(i.title)) };
+      }
+      if (action === 'approve') {
+        const [first, ...rest] = plan.items as Array<Record<string, unknown>>;
+        flow = {
+          id: 'flow_plan',
+          request: { ...(plan.request as object), title: 'Etapa 1/1: Catálogo', description: 'd' },
+          branch: 'agents/flow_plan',
+          status: 'AWAITING_APPROVAL',
+          steps: [],
+          feedback: [],
+          reworks: 0,
+          pullRequestUrl: null,
+          error: null,
+          createdAt: '2026-12-16T10:05:00Z',
+        };
+        plan = {
+          ...plan,
+          status: 'RUNNING',
+          approvedAt: 'x',
+          items: [{ ...first, status: 'IN_PROGRESS', flowId: 'flow_plan' }, ...rest],
+        };
+      }
+      if (action === 'budget') {
+        plan = {
+          ...plan,
+          request: {
+            ...(plan.request as object),
+            budgetUsd: (bodies.budget as { budgetUsd: number }).budgetUsd,
+          },
+        };
+      }
+      if (action === 'retry') {
+        flow = {
+          ...flow,
+          status: 'SUCCEEDED',
+          pullRequestUrl: 'https://github.com/acme/loja/pull/9',
+        };
+        const [first, ...rest] = plan.items as Array<Record<string, unknown>>;
+        plan = {
+          ...plan,
+          status: 'RUNNING',
+          error: null,
+          items: [
+            {
+              ...first,
+              status: 'WAITING_MERGE',
+              pullRequestUrl: 'https://github.com/acme/loja/pull/9',
+              pullRequestNumber: 9,
+            },
+            ...rest,
+          ],
+        };
+      }
+      return route.fulfill({ json: { plan } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  // Runner connected in the accountant's books; a project with a repository.
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-client').fill('Cliente X');
+  await page.getByTestId('project-repository').fill('acme/loja');
+  await page.getByTestId('project-submit').click();
+  const project = page.getByTestId('project-item').filter({ hasText: 'acme/loja' });
+  await project.getByTestId('project-open').click();
+  const modal = page.getByTestId('team-tasks');
+
+  // The goal goes to the product owner with the floor's team and the limit.
+  await modal.getByTestId('plan-new').click();
+  await modal.getByTestId('plan-submit').click();
+  await expect(modal.getByTestId('plan-form-error')).toContainText('objetivo');
+  await modal.getByTestId('plan-goal').fill('v1 da loja: catálogo, carrinho e checkout');
+  await modal.getByTestId('plan-budget').fill('3');
+  await modal.getByTestId('plan-submit').click();
+  // (Planning ends at the stand-in's next poll; the "Planejando" state may be too quick to see.)
+  await expect(modal.getByTestId('plan-detail')).toBeVisible();
+  const start = bodies.start as Record<string, unknown>;
+  expect(start).toMatchObject({ floorId: 'floor.1', repository: 'acme/loja', budgetUsd: 3 });
+  expect((start.team as Record<string, { agentName: string }>).PRODUCT_OWNER?.agentName).toBe(
+    'Bruno Carvalho',
+  );
+
+  // The director trims the plan and approves it.
+  await expect(modal.getByTestId('plan-status')).toHaveText('Aguardando sua aprovação', {
+    timeout: 15_000,
+  });
+  await expect(modal.getByTestId('plan-doc')).toContainText('só tem o README');
+  await expect(modal.getByTestId('plan-draft-item')).toHaveCount(2);
+  await modal.getByTestId('plan-draft-remove').nth(1).click();
+  await modal.getByTestId('plan-approve').click();
+  expect(bodies.items).toEqual({
+    items: [{ title: 'Catálogo', description: 'Entregar Catálogo.' }],
+  });
+  await expect(modal.getByTestId('plan-status')).toHaveText('Em execução');
+  await expect(modal.getByTestId('plan-item-status')).toHaveText('Arquitetura espera você');
+
+  // The step is a team task: its window leads back to the plan.
+  await modal.getByTestId('plan-item-open').click();
+  await expect(modal.getByTestId('team-flow-status')).toHaveText('Aguardando sua aprovação');
+  await modal.getByTestId('flow-back-plan').click();
+
+  // The limit pauses the plan; the director raises it and resumes.
+  // (The route handler changes `plan`; TypeScript does not see it.)
+  plan = {
+    ...(plan as unknown as Record<string, unknown>),
+    status: 'PAUSED',
+    error: 'limite de US$ 3.00 atingido',
+  };
+  await expect(modal.getByTestId('plan-error')).toContainText('limite de US$ 3.00', {
+    timeout: 15_000,
+  });
+  await modal.getByTestId('plan-budget-edit').click();
+  await modal.getByTestId('plan-budget-input').fill('10');
+  await modal.getByTestId('plan-budget-save').click();
+  await expect(modal.getByTestId('plan-spent')).toContainText('US$ 10,00');
+  expect(bodies.budget).toEqual({ budgetUsd: 10 });
+  await modal.getByTestId('plan-retry').click();
+  await expect(modal.getByTestId('plan-item-status')).toHaveText('Esperando seu merge');
+  await expect(modal.getByTestId('plan-item-pr')).toHaveAttribute(
+    'href',
+    'https://github.com/acme/loja/pull/9',
+  );
+
+  // The room's card says what the plan waits for.
+  await page.keyboard.press('Escape');
+  await expect(project.getByTestId('project-team')).toHaveText(
+    /Etapa 1\/1 · PR #9 espera seu merge/,
+  );
+});
+
+test('a new floor-1 project can get a brand-new repository from the runner', async ({ page }) => {
+  test.slow();
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  const created: unknown[] = [];
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: zero,
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows') return route.fulfill({ json: { flows: [] } });
+    if (url.pathname === '/plans') return route.fulfill({ json: { plans: [] } });
+    if (url.pathname === '/repos' && req.method() === 'POST') {
+      const body = req.postDataJSON() as { name: string };
+      created.push(body);
+      return route.fulfill({
+        status: 201,
+        json: {
+          repository: {
+            fullName: `gabriel/${body.name}`,
+            url: `https://github.com/gabriel/${body.name}`,
+          },
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  // Without the runner, only an existing repository can be given.
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await expect(page.getByTestId('project-repo-create')).toHaveCount(0);
+
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-repo-create').click();
+  // A missing name stops the form before anything is created on GitHub.
+  await page.getByTestId('project-submit').click();
+  await expect(page.getByTestId('project-form-error')).toHaveText('Informe o nome do repositório.');
+  expect(created).toHaveLength(0);
+  await page.getByTestId('project-new-repo-name').fill('Padaria Pão Quente');
+  await expect(page.getByText('Será criado como padaria-pao-quente')).toBeVisible();
+  await page.getByTestId('project-client').fill('Seu Zé');
+  await page.getByTestId('project-submit').click();
+  const project = page.getByTestId('project-item').filter({ hasText: 'padaria-pao-quente' });
+  await expect(project.getByTestId('project-repo')).toHaveText('gabriel/padaria-pao-quente');
+  expect(created).toEqual([
+    {
+      floorId: 'floor.1',
+      name: 'padaria-pao-quente',
+      description: 'Seu Zé',
+      private: true,
+    },
+  ]);
+
+  // Floor 2 never offers it.
+  await page.getByTestId('floor-floor.2').click();
+  await page.getByTestId('cam-room').selectOption('f2.room.engineering');
+  await page.getByTestId('project-new').click();
+  await expect(page.getByTestId('project-repo-create')).toHaveCount(0);
 });
 
 test('agents at work show a speech bubble and stay at their desk (stage 4)', async ({ page }) => {
@@ -532,4 +859,241 @@ test('agents at work show a speech bubble and stay at their desk (stage 4)', asy
   working = false;
   await expect(bubble).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByTestId('inspector-agent-activity')).toHaveCount(0);
+});
+
+test('the director keeps his month in the Financeiro window and asks Marcos for an analysis', async ({
+  page,
+}) => {
+  // Many steps, each paced by the 3D scene's frames (software WebGL in CI).
+  test.setTimeout(180_000);
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  // A tiny stand-in for the runner's finance book (the real one is tested in apps/runner).
+  type Entry = { id: string; date: string; kind: string; amountCents: number; category: string };
+  const entries: Array<Entry & { description: string; recurringId: null; createdAt: string }> = [];
+  const recurring: Array<Record<string, unknown>> = [];
+  const budgets: Record<string, number> = {};
+  const reports: Array<Record<string, unknown>> = [];
+  const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const months: string[] = [];
+  const cents = (n: unknown) => Math.round(Number(n) * 100);
+  const summary = (month: string) => {
+    const of = entries.filter((e) => e.date.startsWith(month));
+    const sum = (k: string) =>
+      of.filter((e) => e.kind === k).reduce((t, e) => t + e.amountCents, 0);
+    const cats = new Set([
+      ...of.filter((e) => e.kind === 'EXPENSE').map((e) => e.category),
+      ...Object.keys(budgets),
+    ]);
+    return {
+      month,
+      incomeCents: sum('INCOME'),
+      expenseCents: sum('EXPENSE'),
+      balanceCents: sum('INCOME') - sum('EXPENSE'),
+      byCategory: [...cats].map((category) => ({
+        category,
+        spentCents: of
+          .filter((e) => e.kind === 'EXPENSE' && e.category === category)
+          .reduce((t, e) => t + e.amountCents, 0),
+        budgetCents: budgets[category] ?? null,
+      })),
+    };
+  };
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: { ...zero, runs: 1, costUsd: 0.42 },
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows') return route.fulfill({ json: { flows: [] } });
+    if (url.pathname === '/plans') return route.fulfill({ json: { plans: [] } });
+    if (url.pathname === '/finance') {
+      const month = url.searchParams.get('month') ?? '';
+      months.push(month);
+      // Marcos finishes on the next look.
+      for (const r of reports) {
+        if (r.status === 'RUNNING' && r.seen) {
+          Object.assign(r, {
+            status: 'DONE',
+            document:
+              '## Resumo\nVocê gastou pouco com lazer.\n## Alertas\nLazer passou do orçamento.',
+            costUsd: 0.12,
+          });
+        }
+        r.seen = true;
+      }
+      const prev = (() => {
+        const [y, m] = month.split('-').map(Number) as [number, number];
+        return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+      })();
+      return route.fulfill({
+        json: {
+          month,
+          today: url.searchParams.get('today'),
+          summary: summary(month),
+          previous: summary(prev),
+          entries: entries.filter((e) => e.date.startsWith(month)),
+          recurring,
+          budgets,
+          reports: reports.filter((r) => r.month === month),
+          categories: {
+            expense: ['Moradia', 'Alimentação', 'Lazer', 'Ferramentas e IA', 'Outros'],
+            income: ['Salário', 'Freela', 'Outros'],
+          },
+        },
+      });
+    }
+    if (url.pathname.startsWith('/finance/') && req.method() === 'POST') {
+      const path = url.pathname.slice('/finance/'.length);
+      const body = req.postDataJSON() as Record<string, unknown>;
+      posts.push({ path, body });
+      if (path === 'entries') {
+        entries.push({
+          id: `ent_${entries.length}`,
+          date: String(body.date),
+          kind: String(body.kind),
+          amountCents: cents(body.amount),
+          category: String(body.category),
+          description: String(body.description),
+          recurringId: null,
+          createdAt: new Date().toISOString(),
+        });
+      } else if (path === 'budgets') {
+        budgets[String(body.category)] = cents(body.monthly);
+      } else if (path === 'recurring') {
+        recurring.push({
+          id: 'rec_1',
+          ...body,
+          amountCents: cents(body.amount),
+          startMonth: String(body.today).slice(0, 7),
+          active: true,
+          createdAt: 'x',
+        });
+      } else if (path === 'recurring/rec_1') {
+        Object.assign(recurring[0] ?? {}, { active: body.active });
+      } else if (path === 'reports') {
+        reports.push({
+          id: 'rep_1',
+          month: body.month,
+          status: 'RUNNING',
+          runId: 'run_1',
+          agentName: (body.accountant as { agentName: string }).agentName,
+          document: null,
+          error: null,
+          costUsd: null,
+          createdAt: new Date().toISOString(),
+          finishedAt: null,
+        });
+      }
+      return route.fulfill({ status: 201, json: { ok: true, value: null } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await expect(page.getByTestId('finance-open')).toHaveCount(0);
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await page.getByTestId('finance-open').click();
+  const fin = page.getByTestId('finance');
+  await expect(fin.getByTestId('finance-expense')).toHaveText(/R\$\s0,00/);
+  const thisMonth = months.at(-1) as string;
+
+  // Entries: a bad amount never leaves the browser.
+  await fin.getByTestId('finance-tab-entries').click();
+  await fin.getByTestId('finance-entry-amount').fill('abc');
+  await fin.getByTestId('finance-entry-submit').click();
+  await expect(fin.getByTestId('finance-entry-error')).toContainText('maior que zero');
+  expect(posts).toHaveLength(0);
+  await fin.getByTestId('finance-entry-amount').fill('45,90');
+  await fin.getByTestId('finance-entry-category').selectOption('Lazer');
+  await fin.getByTestId('finance-entry-description').fill('Cinema');
+  await fin.getByTestId('finance-entry-submit').click();
+  await expect(fin.getByTestId('finance-entry')).toHaveCount(1);
+  await fin.getByTestId('finance-kind-INCOME').click();
+  await fin.getByTestId('finance-entry-amount').fill('5.000');
+  await fin.getByTestId('finance-entry-category').selectOption('Freela');
+  await fin.getByTestId('finance-entry-submit').click();
+  await expect(fin.getByTestId('finance-entry')).toHaveCount(2);
+  expect(posts[0]).toMatchObject({
+    path: 'entries',
+    body: { kind: 'EXPENSE', amount: 45.9, category: 'Lazer', description: 'Cinema' },
+  });
+  expect(String(posts[0]?.body.date)).toMatch(new RegExp(`^${thisMonth}-\\d{2}$`));
+  expect(posts[1]?.body).toMatchObject({ kind: 'INCOME', amount: 5000, category: 'Freela' });
+
+  // Budget: Lazer at R$ 30 is already over.
+  await fin.getByTestId('finance-tab-budget').click();
+  await fin.getByTestId('finance-budget-Lazer').fill('30');
+  await fin.getByTestId('finance-budget-Lazer').press('Enter');
+  await expect.poll(() => budgets.Lazer).toBe(3000);
+  await fin.getByTestId('finance-tab-overview').click();
+  await expect(fin.getByTestId('finance-income')).toHaveText(/5\.000,00/);
+  await expect(fin.getByTestId('finance-expense')).toHaveText(/45,90/);
+  await expect(fin.getByTestId('finance-balance')).toHaveText(/4\.954,10/);
+  await expect(fin.getByTestId('finance-over')).toHaveCount(1);
+
+  // Recurring: added, then paused (the whole item goes back with active false).
+  await fin.getByTestId('finance-tab-recurring').click();
+  await fin.getByTestId('finance-recurring-name').fill('Claude Max');
+  await fin.getByTestId('finance-recurring-amount').fill('550');
+  await fin.getByTestId('finance-recurring-category').selectOption('Ferramentas e IA');
+  await fin.getByTestId('finance-recurring-day').selectOption('10');
+  await fin.getByTestId('finance-recurring-submit').click();
+  await expect(fin.getByTestId('finance-recurring-item')).toContainText('Claude Max');
+  await expect(fin.getByTestId('finance-recurring-total')).toHaveText(/550,00 por mês/);
+  await fin.getByTestId('finance-recurring-toggle').click();
+  await expect(fin.getByTestId('finance-recurring-item')).toContainText('pausado');
+  expect(posts.at(-1)).toMatchObject({
+    path: 'recurring/rec_1',
+    body: { name: 'Claude Max', amount: 550, dayOfMonth: 10, active: false },
+  });
+
+  // The agents' spend moved here too.
+  await fin.getByTestId('finance-tab-agents').click();
+  await expect(fin.getByTestId('books-cost')).toContainText('0,42');
+
+  // Marcos analyses the month.
+  await fin.getByTestId('finance-tab-marcos').click();
+  await fin.getByTestId('finance-report-ask').click();
+  await expect(fin.getByTestId('finance-report-doc')).toContainText('Lazer passou do orçamento', {
+    timeout: 15_000,
+  });
+  expect(posts.find((p) => p.path === 'reports')?.body).toMatchObject({
+    month: thisMonth,
+    accountant: { agentName: 'Marcos Oliveira' },
+  });
+
+  // Another month is another page of the book.
+  await fin.getByTestId('finance-next').click();
+  await expect.poll(() => months.at(-1)).not.toBe(thisMonth);
+  await expect(fin.getByTestId('finance-report')).toContainText('Nenhuma análise');
 });

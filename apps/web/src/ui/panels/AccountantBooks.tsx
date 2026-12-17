@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useUiStore } from '../../bridge/ui-store.ts';
 import type { Ledger, SpendLine } from '../../runner/runner-api.ts';
 import {
   connectRunner,
@@ -62,6 +63,16 @@ export function AccountantBooks() {
           </span>
         )}
       </div>
+      {connected && (
+        <button
+          type="button"
+          data-testid="finance-open"
+          className={`${btnPrimary} mt-2 w-full`}
+          onClick={() => useUiStore.getState().openModal({ kind: 'finance' })}
+        >
+          Abrir Financeiro
+        </button>
+      )}
       {!connected && <ConnectForm busy={conn.status === 'connecting'} />}
       {conn.error && (
         <p data-testid="books-error" className="mt-2 text-[11px] text-warn">
@@ -146,7 +157,7 @@ function ConnectForm({ busy }: { busy: boolean }) {
   );
 }
 
-function Books({ ledger }: { ledger: Ledger }) {
+export function Books({ ledger }: { ledger: Ledger }) {
   const t = ledger.totals;
   const maxDay = Math.max(...ledger.byDay.map((d) => allTokens(d)), 1);
   return (

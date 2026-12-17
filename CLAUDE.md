@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0015).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0018).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -34,7 +34,14 @@ Agentes reais (ADR-0014, diretor mandou em 2026-12-16): duas equipes de 6 (PO, A
 Revisor), uma por andar, marcadas `Employee.agent`; projeto tem `repository`. Motor = `claude -p` pela
 assinatura, num runner em Docker que vai para a VPS Hostinger do diretor. Etapas 1–3 feitas (runner em `apps/runner`, ver
 `docs/RUNNER.md`; etapa 3 = `/flows`: PO→Arquiteto→aprovação do diretor→TL→Dev→QA→Revisor→PR, UI mínima
-em `ui/panels/TeamFlows.tsx`); etapa 4 parte 1 = avatar trabalhando via `/activity` + `SetAgentActivity` (schema 9); "Tentar novamente" = `POST /flows/:id/retry`; próximo: painel ao vivo, deploy. Agente não recebe nem avança tarefa simulada.
+em `ui/modals/TeamTasksModal.tsx`, aberta pelo cartão do projeto); etapa 4 parte 1 = avatar trabalhando via `/activity` + `SetAgentActivity` (schema 9); "Tentar novamente" = `POST /flows/:id/retry`; próximo: painel ao vivo, deploy. Agente não recebe nem avança tarefa simulada.
+Planos (ADR-0016): objetivo grande → PO quebra em etapas → diretor aprova plano e cada arquitetura →
+cada etapa = fluxo + PR; a próxima só começa depois do merge dele (runner lê o PR a cada 60 s); limite em US$ por plano
+pausa. Código em `apps/runner/src/plan/` e `ui/modals/PlanView.tsx`.
+Repositório novo (ADR-0017): `POST /repos` do runner cria repo privado com README, só 1º andar; opção no "+ Projeto".
+Finanças pessoais (ADR-0018): livro do diretor no runner (`/finance`, `apps/runner/src/finance/`), janela
+`ui/modals/FinanceModal.tsx` (abas; botão "Abrir Financeiro" no Marcos); Marcos analisa o mês sem repositório (só `Read`).
+HTTPS obrigatório antes da VPS.
 Contabilidade (ADR-0015): Marcos Oliveira (IA) na sala Financeiro (`ws.finance`, 1º andar, tirada da Copa)
 lê o `/ledger` do runner — tokens e US$ estimado dos dois andares; conexão do runner no cofre do 1º andar.
 Google: diretor ainda libera a conta de teste no OAuth.
@@ -65,7 +72,7 @@ pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver
 docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (etapa 4 avatar + tentar novamente, 2026-12-16): `pnpm check` 268 testes OK; E2E 38/38 OK (37 na suíte + real-company reexecutado após correção); build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (finanças pessoais, 2026-12-17): `pnpm check` 300 testes OK; E2E 41/41 OK; build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote

@@ -29,6 +29,9 @@ class FakeHost implements PullRequestHost {
   async defaultBranch() {
     return 'main';
   }
+  async state() {
+    return 'OPEN' as const;
+  }
   async open(
     repository: string,
     token: string,

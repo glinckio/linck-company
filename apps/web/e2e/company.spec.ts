@@ -101,21 +101,33 @@ test("the assistant prepares the director's day and the director manages it", as
   await expect(page.getByTestId('agenda-item').filter({ hasText: 'Ligação e2e' })).toBeVisible();
 });
 
-test('the director creates a project and a task in it', async ({ page }) => {
+test('the director creates a project, concludes it and finds it by search', async ({ page }) => {
+  test.slow();
   // Projects live in the development room's inspector.
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
-  await page.getByTestId('project-name').fill('Loja virtual e2e');
+  // A project is a GitHub repository: it takes the repository's name; the client is optional.
+  await page.getByTestId('project-submit').click();
+  await expect(page.getByTestId('project-form-error')).toContainText('dono/nome');
+  await page.getByTestId('project-repository').fill('acme/loja-e2e');
   await page.getByTestId('project-client').fill('Cliente Teste');
   await page.getByTestId('project-submit').click();
-  const project = page.getByTestId('project-item').filter({ hasText: 'Loja virtual e2e' });
-  await expect(project).toBeVisible();
-  await project.getByRole('button').first().click();
-  await project.getByTestId('task-title').fill('Tela de checkout');
-  await project.getByTestId('task-submit').click();
-  await expect(
-    project.getByTestId('task-item').filter({ hasText: 'Tela de checkout' }),
-  ).toBeVisible();
+  const project = page.getByTestId('project-item').filter({ hasText: 'loja-e2e' });
+  await expect(project).toContainText('Cliente Teste');
+  // The project opens in its own window; concluding it takes it off the room's list.
+  await project.getByTestId('project-open').click();
+  const modal = page.getByTestId('team-tasks');
+  await expect(modal.getByTestId('project-status')).toHaveText('Em andamento');
+  await modal.getByTestId('project-finish').click();
+  await expect(modal.getByTestId('project-status')).toHaveText('Concluído');
+  await page.keyboard.press('Escape');
+  await expect(project).toHaveCount(0);
+  // A finished project is still found by search, and can be reopened.
+  await page.getByTestId('project-search').fill('loja');
+  await expect(project).toContainText('Concluído');
+  await project.getByTestId('project-open').click();
+  await modal.getByTestId('project-reopen').click();
+  await expect(modal.getByTestId('project-status')).toHaveText('Em andamento');
 });
 
 test('the engineering daily gathers its people in the meeting room', async ({ page }) => {

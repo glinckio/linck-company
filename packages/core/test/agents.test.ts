@@ -329,3 +329,30 @@ describe('agent at work (ADR-0014 stage 4)', () => {
     expect(withAgent.every((e) => e.agent?.activity === null)).toBe(true);
   });
 });
+
+describe('project status', () => {
+  it('finishes, pauses and reopens a project; unknown projects are refused', () => {
+    const engine = realCompany();
+    const id = createProject(engine);
+    const events: string[] = [];
+    engine.subscribeAll((e) => events.push(e.type));
+    expect(engine.dispatch({ type: 'SetProjectStatus', projectId: id, status: 'DONE' }).ok).toBe(
+      true,
+    );
+    expect(engine.getState().projects[id]?.status).toBe('DONE');
+    engine.dispatch({ type: 'SetProjectStatus', projectId: id, status: 'DONE' });
+    expect(events.filter((t) => t === 'ProjectStatusChanged')).toHaveLength(1);
+    engine.dispatch({ type: 'SetProjectStatus', projectId: id, status: 'ACTIVE' });
+    expect(engine.getState().projects[id]?.status).toBe('ACTIVE');
+    expect(
+      engine.dispatch({ type: 'SetProjectStatus', projectId: 'nope', status: 'DONE' }).ok,
+    ).toBe(false);
+    expect(
+      engine.dispatch({
+        type: 'SetProjectStatus',
+        projectId: id,
+        status: 'LOST' as unknown as 'DONE',
+      }),
+    ).toEqual({ ok: false, error: { code: 'INVALID_FIELD', field: 'status' } });
+  });
+});

@@ -12,11 +12,23 @@ export interface PullRequestHost {
     token: string,
     pr: { title: string; head: string; base: string; body: string },
   ): Promise<{ url: string; number: number }>;
+  /** Whether the director merged the PR (a plan's next step waits for it). */
+  state(repository: string, token: string, number: number): Promise<PullRequestState>;
+}
+
+export type PullRequestState = 'OPEN' | 'MERGED' | 'CLOSED';
+
+/** Creating a new project's repository (ADR-0017). The runner calls it; agents never do. */
+export interface RepositoryCreator {
+  create(
+    token: string,
+    repo: { name: string; description: string; private: boolean },
+  ): Promise<{ fullName: string; url: string }>;
 }
 
 export class GitHubError extends Error {}
 
-export class GitHubPullRequests implements PullRequestHost {
+export class GitHubPullRequests implements PullRequestHost, RepositoryCreator {
   private readonly apiUrl: string;
 
   constructor(apiUrl: string) {
@@ -55,6 +67,45 @@ export class GitHubPullRequests implements PullRequestHost {
       throw new GitHubError(`não consegui ler o repositório ${repository} (HTTP ${status})`);
     }
     return branch;
+  }
+
+  async create(
+    token: string,
+    repo: { name: string; description: string; private: boolean },
+  ): Promise<{ fullName: string; url: string }> {
+    // auto_init: one commit on the default branch, so the team has a base to branch from.
+    const { status, json } = await this.call(token, '/user/repos', {
+      method: 'POST',
+      body: { ...repo, auto_init: true },
+    });
+    const r = json as { full_name?: unknown; html_url?: unknown; message?: unknown } | null;
+    if (status === 201 && typeof r?.full_name === 'string' && typeof r.html_url === 'string') {
+      return { fullName: r.full_name, url: r.html_url };
+    }
+    if (status === 422) {
+      throw new GitHubError(`já existe um repositório chamado ${repo.name} nesta conta`);
+    }
+    if (status === 401 || status === 403 || status === 404) {
+      throw new GitHubError(
+        'o token do 1º andar não pode criar repositórios (precisa de Administration: escrita em All repositories)',
+      );
+    }
+    throw new GitHubError(
+      redact(
+        `o GitHub recusou criar o repositório (HTTP ${status}${typeof r?.message === 'string' ? `: ${r.message}` : ''})`,
+        token,
+      ),
+    );
+  }
+
+  async state(repository: string, token: string, number: number): Promise<PullRequestState> {
+    const { status, json } = await this.call(token, `/repos/${repository}/pulls/${number}`);
+    const pr = json as { state?: unknown; merged?: unknown } | null;
+    if (status !== 200 || !pr) {
+      throw new GitHubError(`não consegui ler o PR #${number} (HTTP ${status})`);
+    }
+    if (pr.merged === true) return 'MERGED';
+    return pr.state === 'closed' ? 'CLOSED' : 'OPEN';
   }
 
   async open(
