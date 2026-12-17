@@ -370,3 +370,163 @@ export const financePost = <T>(base: string, token: string, path: string, body: 
   call<{ ok: true; value: T }>(base, `/finance/${path}`, token, { method: 'POST', body }).then(
     (r) => r.value,
   );
+
+// --- Meetings (ADR-0019, floor 1) -------------------------------------------------------------
+
+export type MeetingKind = 'PROJECT' | 'LEAD';
+export type MeetingStatus = 'SCHEDULED' | 'LIVE' | 'ENDED' | 'CANCELLED';
+export type Speaker = 'ME' | 'CLIENT';
+
+export interface Segment {
+  id: string;
+  speaker: Speaker;
+  label: string | null;
+  text: string;
+  atMs: number;
+  receivedAt: string;
+}
+
+export interface NewMeeting {
+  floorId: FloorId;
+  kind: MeetingKind;
+  title: string;
+  projectId: string | null;
+  projectName: string | null;
+  repository: string | null;
+  clientName: string | null;
+  objective: string;
+  context: string;
+  agenda: string[];
+  /** ISO with offset. */
+  scheduledAt: string;
+  durationMinutes: number;
+}
+
+export interface MeetingCalendar {
+  source: 'GOOGLE' | 'LOCAL';
+  eventId: string | null;
+  link: string | null;
+}
+
+/** A live hint for the director (ADR-0019 part B). */
+export interface Insight {
+  id: string;
+  kind: 'question' | 'alert';
+  title: string;
+  body: string;
+  sourceIds: string[];
+  resolution: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface MeetingAssist {
+  cursor: number;
+  /** What the objective still needs; null before the helper's first run. */
+  pending: string[] | null;
+  objectiveReachedAt: string | null;
+  busy: boolean;
+  lastRunAt: string | null;
+  error: string | null;
+}
+
+export interface MeetingBriefing {
+  status: 'RUNNING' | 'READY' | 'FAILED';
+  text: string | null;
+  error: string | null;
+  at: string;
+}
+
+/** Written when the meeting ends (ADR-0019 part C). */
+export interface MeetingMinutes {
+  status: 'RUNNING' | 'READY' | 'FAILED';
+  text: string | null;
+  outcome: 'PLAN' | 'PROPOSAL' | null;
+  planGoal: string | null;
+  error: string | null;
+  at: string;
+}
+
+export interface MeetingSummary extends NewMeeting {
+  id: string;
+  status: MeetingStatus;
+  segmentCount: number;
+  calendar: MeetingCalendar | null;
+  /** Older runners leave these out. */
+  insights?: Insight[];
+  assist?: MeetingAssist;
+  briefing?: MeetingBriefing | null;
+  minutes?: MeetingMinutes | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface Meeting extends MeetingSummary {
+  segments: Segment[];
+}
+
+export const listMeetings = (base: string, token: string) =>
+  call<{ meetings: MeetingSummary[] }>(base, '/meetings?limit=100', token).then((r) => r.meetings);
+
+export const getMeeting = (base: string, token: string, id: string, after = 0) =>
+  call<{ meeting: Meeting }>(
+    base,
+    `/meetings/${encodeURIComponent(id)}?after=${after}`,
+    token,
+  ).then((r) => r.meeting);
+
+export const createMeeting = (base: string, token: string, body: NewMeeting) =>
+  call<{ meeting: MeetingSummary }>(base, '/meetings', token, { method: 'POST', body }).then(
+    (r) => r.meeting,
+  );
+
+export const meetingAction = (
+  base: string,
+  token: string,
+  id: string,
+  action: 'start' | 'end' | 'cancel' | 'briefing' | 'minutes',
+) =>
+  call<{ meeting: MeetingSummary }>(base, `/meetings/${encodeURIComponent(id)}/${action}`, token, {
+    method: 'POST',
+  }).then((r) => r.meeting);
+
+export const sendSegments = (
+  base: string,
+  token: string,
+  id: string,
+  segments: Array<{ speaker: Speaker; label: string | null; text: string; atMs: number }>,
+) =>
+  call<{ count: number | null }>(base, `/meetings/${encodeURIComponent(id)}/segments`, token, {
+    method: 'POST',
+    body: { segments },
+  });
+
+export const sttTicket = (base: string, token: string) =>
+  call<{ token: string; url: string; modelId: string }>(base, '/stt/token', token, {
+    method: 'POST',
+  });
+
+export const setMeetingCalendar = (
+  base: string,
+  token: string,
+  id: string,
+  body: MeetingCalendar,
+) =>
+  call<{ meeting: MeetingSummary }>(base, `/meetings/${encodeURIComponent(id)}/calendar`, token, {
+    method: 'POST',
+    body,
+  }).then((r) => r.meeting);
+
+export const suggestAgenda = (
+  base: string,
+  token: string,
+  body: Pick<
+    NewMeeting,
+    'kind' | 'objective' | 'context' | 'projectName' | 'repository' | 'clientName'
+  >,
+) =>
+  call<{ agenda: string[] }>(base, '/meetings/agenda', token, { method: 'POST', body }).then(
+    (r) => r.agenda,
+  );

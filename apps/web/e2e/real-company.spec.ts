@@ -11,6 +11,10 @@ type Sim = {
     company: { directorName: string } | null;
     employees: Record<string, { name: string; role: string; agent: { engine: string } | null }>;
     agenda: Record<string, { title: string; link: string | null; source: string }>;
+    projects: Record<
+      string,
+      { repository: string | null; client: string | null; kind: string; floorId: string }
+    >;
   };
   restored: boolean;
   save: () => boolean;
@@ -1096,4 +1100,336 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   await fin.getByTestId('finance-next').click();
   await expect.poll(() => months.at(-1)).not.toBe(thisMonth);
   await expect(fin.getByTestId('finance-report')).toContainText('Nenhuma análise');
+});
+
+test('the director prepares a client meeting and the system transcribes it live', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  // A stand-in runner keeping one meeting (the real one is tested in apps/runner).
+  type M = Record<string, unknown> & {
+    id: string;
+    status: string;
+    segments: Array<Record<string, unknown>>;
+  };
+  const meetings: M[] = [];
+  const posts: Array<{ path: string; body: unknown }> = [];
+  const summary = ({ segments, ...m }: M) => ({ ...m, segmentCount: segments.length });
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: zero,
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows') return route.fulfill({ json: { flows: [] } });
+    if (url.pathname === '/plans') return route.fulfill({ json: { plans: [] } });
+    if (url.pathname === '/repos') {
+      const body = req.postDataJSON() as { name: string };
+      posts.push({ path: '/repos', body });
+      return route.fulfill({
+        status: 201,
+        json: {
+          repository: {
+            fullName: `gabriel/${body.name}`,
+            url: `https://github.com/gabriel/${body.name}`,
+          },
+        },
+      });
+    }
+    if (url.pathname === '/stt/token') {
+      posts.push({ path: '/stt/token', body: null });
+      return route.fulfill({
+        status: 503,
+        json: { error: 'ELEVENLABS_API_KEY não configurada no runner' },
+      });
+    }
+    if (url.pathname === '/meetings/agenda') {
+      posts.push({ path: '/meetings/agenda', body: req.postDataJSON() });
+      return route.fulfill({
+        json: { agenda: ['Entender como os pedidos chegam', 'Prazo', 'Próximos passos'] },
+      });
+    }
+    if (url.pathname === '/meetings' && req.method() === 'GET') {
+      return route.fulfill({ json: { meetings: meetings.map(summary) } });
+    }
+    if (url.pathname === '/meetings' && req.method() === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      posts.push({ path: '/meetings', body });
+      const m: M = {
+        ...body,
+        id: 'mtg_e2e1',
+        status: 'SCHEDULED',
+        segments: [],
+        calendar: null,
+        insights: [],
+        assist: {
+          cursor: 0,
+          pending: null,
+          objectiveReachedAt: null,
+          busy: false,
+          lastRunAt: null,
+          error: null,
+        },
+        briefing: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        startedAt: null,
+        endedAt: null,
+      };
+      meetings.unshift(m);
+      return route.fulfill({ status: 201, json: { meeting: summary(m) } });
+    }
+    const hit = /^\/meetings\/(mtg_\w+)(?:\/(\w+))?$/.exec(url.pathname);
+    const m = hit ? meetings.find((x) => x.id === hit[1]) : undefined;
+    if (hit && m) {
+      const action = hit[2];
+      if (!action) {
+        const after = Number(url.searchParams.get('after') ?? 0);
+        return route.fulfill({
+          json: { meeting: { ...summary(m), segments: m.segments.slice(after) } },
+        });
+      }
+      const body = req.postDataJSON() as { segments?: Array<Record<string, unknown>> } | null;
+      posts.push({ path: `/meetings/${action}`, body });
+      if (action === 'start') m.status = 'LIVE';
+      if (action === 'end') {
+        m.status = 'ENDED';
+        // The minutes start by themselves (Sonnet on the real runner).
+        const at = new Date().toISOString();
+        const base = { error: null, at };
+        m.minutes = { ...base, status: 'RUNNING', text: null, outcome: null, planGoal: null };
+        setTimeout(() => {
+          m.minutes = {
+            ...base,
+            status: 'READY',
+            text: '## O que foi acordado\n- Site com pedidos pelo WhatsApp\n- Entrega em março',
+            outcome: 'PLAN',
+            planGoal:
+              'Site da Padaria do Zé com cardápio e pedidos pelo WhatsApp, pronto em março.',
+          };
+        }, 1500);
+      }
+      if (action === 'calendar') m.calendar = body;
+      if (action === 'briefing') {
+        const at = new Date().toISOString();
+        m.briefing = { status: 'RUNNING', text: null, error: null, at };
+        // The helper (Sonnet on the real runner) finishes a moment later.
+        setTimeout(() => {
+          m.briefing = {
+            status: 'READY',
+            text: '## Em uma frase\nPadaria quer pedidos pelo WhatsApp.\n- Pergunte o volume',
+            error: null,
+            at,
+          };
+        }, 1500);
+        return route.fulfill({ status: 202, json: { meeting: summary(m) } });
+      }
+      if (action === 'segments') {
+        for (const s of body?.segments ?? []) {
+          m.segments.push({ ...s, id: `S${m.segments.length + 1}`, receivedAt: 'x' });
+        }
+        // The live helper (Haiku on the real runner) reads the new lines.
+        const insight = {
+          id: 'I1',
+          kind: 'alert',
+          title: 'Não prometa prazo ainda',
+          body: 'O escopo do WhatsApp não está claro.',
+          sourceIds: ['S2'],
+          resolution: null as string | null,
+          createdAt: 'x',
+          resolvedAt: null,
+        };
+        const assist = m.assist as Record<string, unknown>;
+        if (m.segments.length >= 3) {
+          m.insights = [{ ...insight, resolution: 'Prazo combinado: março' }];
+          Object.assign(assist, { cursor: 3, pending: [], objectiveReachedAt: 'x' });
+        } else if (m.segments.length >= 2) {
+          m.insights = [insight];
+          Object.assign(assist, { cursor: 2, pending: ['Orçamento', 'Prazo de entrega'] });
+        }
+        return route.fulfill({ json: { count: m.segments.length } });
+      }
+      return route.fulfill({ json: { meeting: summary(m) } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  // Without the runner the room only explains.
+  await page.getByTestId('cam-room').selectOption('room.meeting');
+  await expect(page.getByTestId('meetings-offline')).toBeVisible();
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await page.getByTestId('cam-room').selectOption('room.meeting');
+  await page.getByTestId('meeting-new').click();
+
+  const dlg = page.getByTestId('meeting');
+  // No project chosen = a possible new client.
+  await expect(dlg.getByTestId('meeting-project')).toHaveValue('');
+  await dlg.getByTestId('meeting-submit').click();
+  await expect(dlg.getByTestId('meeting-form-error')).toHaveText('Diga com quem é a reunião.');
+  await dlg.getByTestId('meeting-client').fill('Padaria do Zé');
+  await dlg.getByTestId('meeting-agenda-suggest').click();
+  await expect(dlg.getByTestId('meeting-form-error')).toContainText('Escreva o objetivo');
+  await dlg.getByTestId('meeting-objective').fill('Apresentar o site e sair com o sim.');
+  await dlg.getByTestId('meeting-context').fill('Hoje anota pedidos no caderno.');
+  // The helper suggests topics from the objective; the director edits them.
+  await dlg.getByTestId('meeting-agenda-suggest').click();
+  await expect(dlg.getByTestId('meeting-agenda')).toHaveValue(
+    'Entender como os pedidos chegam\nPrazo\nPróximos passos',
+  );
+  expect(posts.find((p) => p.path === '/meetings/agenda')?.body).toEqual({
+    kind: 'LEAD',
+    objective: 'Apresentar o site e sair com o sim.',
+    context: 'Hoje anota pedidos no caderno.',
+    projectName: null,
+    repository: null,
+    clientName: 'Padaria do Zé',
+  });
+  await dlg.getByTestId('meeting-agenda').fill('Prazo\nPreço\n');
+  await dlg.getByTestId('meeting-date').fill('2026-12-18');
+  await dlg.getByTestId('meeting-time').fill('14:30');
+  await dlg.getByTestId('meeting-duration').selectOption('45');
+  await dlg.getByTestId('meeting-submit').click();
+  await expect(dlg.getByTestId('meeting-view-status')).toHaveText('Marcada');
+  const created = posts.find((p) => p.path === '/meetings')?.body as Record<string, unknown>;
+  expect(created).toMatchObject({
+    floorId: 'floor.1',
+    kind: 'LEAD',
+    title: 'Reunião · Padaria do Zé',
+    clientName: 'Padaria do Zé',
+    projectId: null,
+    agenda: ['Prazo', 'Preço'],
+    durationMinutes: 45,
+  });
+  const at = new Date(String(created.scheduledAt));
+  expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([18, 14, 30]);
+  // Google is not connected here: the receptionist books it in the office agenda.
+  await expect(dlg.getByTestId('meeting-view-calendar')).toHaveText('Na agenda do escritório');
+  expect(posts.find((p) => p.path === '/meetings/calendar')?.body).toEqual({
+    source: 'LOCAL',
+    eventId: null,
+    link: null,
+  });
+  const booked = await sim(page, (s) =>
+    Object.values(s.getState().agenda).filter((a) => a.title === 'Reunião · Padaria do Zé'),
+  );
+  expect(booked).toHaveLength(1);
+
+  // Before the call, the helper writes a briefing (in the background on the runner).
+  const assist = dlg.getByTestId('meeting-assist');
+  await expect(assist.getByTestId('meeting-objective-done')).toHaveCount(0);
+  await assist.getByTestId('meeting-briefing-ask').click();
+  await expect(assist.getByTestId('meeting-briefing-running')).toBeVisible();
+  await expect(assist.getByTestId('meeting-briefing')).toContainText(
+    'Padaria quer pedidos pelo WhatsApp.',
+  );
+  expect(posts.some((p) => p.path === '/meetings/briefing')).toBe(true);
+
+  // No ElevenLabs key: it says so before asking for the microphone.
+  await dlg.getByTestId('meeting-listen').click();
+  await expect(dlg.getByTestId('meeting-error')).toContainText('ELEVENLABS_API_KEY');
+  expect(posts.some((p) => p.path === '/meetings/start')).toBe(false);
+
+  // Listening with the test capture (no microphone, tab or ElevenLabs in E2E).
+  await page.evaluate(() => {
+    (window as unknown as { __meetingTest: object }).__meetingTest = { fakeCapture: true };
+  });
+  await dlg.getByTestId('meeting-listen').click();
+  await expect(dlg.getByTestId('meeting-view-status')).toHaveText('Escutando');
+  await page.evaluate(() => {
+    const hook = (window as unknown as { __meetingTest: { emit: (s: string, t: string) => void } })
+      .__meetingTest;
+    hook.emit('ME', 'Bom dia, Zé! Vamos ver o site?');
+    hook.emit('CLIENT', 'Bom dia. Quero receber pedidos pelo WhatsApp.');
+  });
+  await expect(dlg.getByTestId('meeting-line')).toHaveCount(2);
+  await expect(dlg.getByTestId('meeting-line').nth(1)).toContainText(
+    'Cliente: Bom dia. Quero receber pedidos pelo WhatsApp.',
+  );
+  const sent = posts.find((p) => p.path === '/meetings/segments')?.body as {
+    segments: Array<{ speaker: string; text: string }>;
+  };
+  expect(sent.segments.map((s) => [s.speaker, s.text])).toEqual([
+    ['ME', 'Bom dia, Zé! Vamos ver o site?'],
+    ['CLIENT', 'Bom dia. Quero receber pedidos pelo WhatsApp.'],
+  ]);
+  // Live hints: an alert tied to the client's line, and what the objective still needs.
+  const hint = assist.getByTestId('meeting-insight');
+  await expect(hint).toHaveCount(1);
+  await expect(hint).toHaveAttribute('data-kind', 'alert');
+  await expect(hint).toContainText('Não prometa prazo ainda');
+  await expect(hint).toContainText('Quero receber pedidos pelo WhatsApp.');
+  await expect(assist.getByTestId('meeting-pending')).toContainText('Orçamento');
+  // The conversation settles it and reaches the objective.
+  await page.evaluate(() => {
+    const hook = (window as unknown as { __meetingTest: { emit: (s: string, t: string) => void } })
+      .__meetingTest;
+    hook.emit('CLIENT', 'Pode ser para março, fechado.');
+  });
+  await expect(assist.getByTestId('meeting-objective-done')).toHaveText(
+    'Objetivo da chamada cumprido',
+  );
+  await expect(assist.getByTestId('meeting-insight')).toHaveCount(0);
+  await expect(assist.getByTestId('meeting-insight-resolved')).toHaveCount(1);
+
+  await dlg.getByTestId('meeting-end').click();
+  await expect(dlg.getByTestId('meeting-view-status')).toHaveText('Encerrada');
+  // Ending writes the minutes; the scope was agreed, so the next step is a plan.
+  await expect(assist.getByTestId('meeting-minutes-running')).toBeVisible();
+  await expect(assist.getByTestId('meeting-minutes')).toContainText('Entrega em março');
+  await expect(assist.getByTestId('meeting-outcome')).toHaveText('Próximo passo: plano');
+  await expect(assist.getByTestId('meeting-plan-repo')).toHaveValue('padaria-do-ze');
+  await assist.getByTestId('meeting-plan-create').click();
+  // New client: private repository + project, then "Novo plano" already filled in.
+  const team = page.getByTestId('team-tasks');
+  await expect(team.getByTestId('plan-goal')).toHaveValue(
+    'Site da Padaria do Zé com cardápio e pedidos pelo WhatsApp, pronto em março.',
+  );
+  expect(posts.find((p) => p.path === '/repos')?.body).toMatchObject({
+    floorId: 'floor.1',
+    name: 'padaria-do-ze',
+    private: true,
+  });
+  const project = await sim(page, (s) =>
+    Object.values(s.getState().projects).find((p) => p.repository === 'gabriel/padaria-do-ze'),
+  );
+  expect(project).toMatchObject({ client: 'Padaria do Zé', kind: 'FREELANCE', floorId: 'floor.1' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('meeting-item')).toContainText('Encerrada');
+  // The browser logs the deliberate missing-key 503s; nothing else may fail.
+  const errors = consoleErrors.get(page) ?? [];
+  const rest = errors.filter((e) => !e.includes('status of 503'));
+  errors.splice(0, errors.length, ...rest);
 });

@@ -20,10 +20,15 @@ export type Modal =
   | { kind: 'event'; day: number | null }
   /** Connections of one floor (defaults to the floor being viewed). */
   | { kind: 'connections'; floor?: FloorId }
-  /** A project's agent-team tasks (ADR-0014); `create` opens the new-task form. */
-  | { kind: 'team-tasks'; projectId: string; create?: boolean }
+  /**
+   * A project's agent-team tasks (ADR-0014); `create` opens the new-task form, `planGoal` the
+   * new-plan form already filled (a meeting's minutes, ADR-0019).
+   */
+  | { kind: 'team-tasks'; projectId: string; create?: boolean; planGoal?: string }
   /** The director's finances and the agents' spend (ADR-0018). */
   | { kind: 'finance' }
+  /** A client meeting (ADR-0019); without an id, the new-meeting form. */
+  | { kind: 'meeting'; meetingId?: string }
   | null;
 
 interface UiState {

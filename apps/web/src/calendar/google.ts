@@ -1,18 +1,20 @@
 import {
   type CalendarProvider,
   NeedsReconnect,
+  NeedsWriteAccess,
   plainText,
   type RawCalendarEvent,
   safeLink,
 } from './types.ts';
 
 /**
- * Google Calendar, read-only, through Google Identity Services (token model). The GIS
+ * Google Calendar through Google Identity Services (token model). Reads the agenda and, since
+ * ADR-0019, lets the receptionist create (and remove) the meetings the director schedules. The GIS
  * script is loaded from Google only when the director connects. The access token lives in
  * memory (about 1 h); after that a click on "sincronizar" asks Google again (usually
  * without a prompt).
  */
-const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const API = 'https://www.googleapis.com/calendar/v3';
 
@@ -139,6 +141,39 @@ export function createGoogleProvider(clientId: string | undefined): CalendarProv
         pageToken = typeof page.nextPageToken === 'string' ? page.nextPageToken : null;
       } while (pageToken && out.length < 500);
       return out;
+    },
+    async createEvent(event) {
+      const accessToken = await validToken(true);
+      const res = await fetch(`${API}/calendars/primary/events`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          summary: event.title,
+          description: event.description,
+          start: { dateTime: event.start.toISOString() },
+          end: { dateTime: event.end.toISOString() },
+        }),
+      });
+      if (res.status === 401) {
+        token = null;
+        throw new NeedsReconnect();
+      }
+      if (res.status === 403) throw new NeedsWriteAccess();
+      if (!res.ok) throw new Error(`Google Calendar respondeu ${res.status}.`);
+      const body = (await res.json()) as { id?: unknown; htmlLink?: unknown };
+      if (typeof body.id !== 'string') throw new Error('O Google não devolveu o evento.');
+      return { id: body.id, link: safeLink(body.htmlLink) };
+    },
+    async deleteEvent(id) {
+      const accessToken = await validToken(true);
+      const res = await fetch(`${API}/calendars/primary/events/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (res.status === 403) throw new NeedsWriteAccess();
+      if (!res.ok && res.status !== 404 && res.status !== 410) {
+        throw new Error(`Google Calendar respondeu ${res.status}.`);
+      }
     },
     async disconnect() {
       const current = token;

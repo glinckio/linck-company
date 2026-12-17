@@ -76,6 +76,16 @@ Todas as rotas, menos `/health`, pedem `Authorization: Bearer <RUNNER_API_TOKEN>
 | `POST /finance/recurring` | `{ name, kind, amount, category, dayOfMonth (1–28), active?, startMonth? }`; `/:id` troca, `/:id/delete` apaga (lançamentos feitos ficam) |
 | `POST /finance/budgets` | `{ category, monthly }`: limite mensal (0 tira) |
 | `POST /finance/reports` | `{ month, today, accountant: { employeeId, agentName } }`: o Marcos analisa o mês (só `Read`, sem repositório; 409 se já tem uma rodando) |
+| `POST /meetings` | `{ floorId: "floor.1", kind: "PROJECT"\|"LEAD", title, objective, scheduledAt (ISO), durationMinutes?, context?, agenda?, projectId/projectName/repository (PROJECT), clientName (LEAD) }` (ADR-0019) |
+| `POST /meetings/agenda` | `{ kind, objective, context?, projectName?, repository?, clientName? }`: sugere a pauta (`claude -p` Haiku, fila própria) |
+| `POST /meetings/:id/calendar` | `{ source: "GOOGLE"\|"LOCAL", eventId?, link? }`: onde a recepcionista marcou |
+| `GET /meetings?limit=50` | reuniões sem a transcrição (`segmentCount`) |
+| `GET /meetings/:id?after=N` | uma reunião com as falas depois das N primeiras |
+| `POST /meetings/:id/start` · `/end` · `/cancel` | começa a escutar, encerra, cancela (só preparada) |
+| `POST /meetings/:id/segments` | `{ segments: [{ speaker: "ME"\|"CLIENT", label?, text, atMs }] }` (até 50): falas transcritas |
+| `POST /meetings/:id/briefing` | 202: o assistente escreve o briefing em segundo plano (Sonnet; lê o repositório em reunião de projeto). `briefing.status` vai de `RUNNING` a `READY`/`FAILED` |
+| `POST /meetings/:id/minutes` | 202: refaz a ata (Sonnet, só `Read`). Ela já começa sozinha ao encerrar uma reunião com conversa. `minutes.outcome` = `PLAN` (com `planGoal`) ou `PROPOSAL` |
+| `POST /stt/token` | token de uso único do ElevenLabs para o navegador transcrever (503 sem `ELEVENLABS_API_KEY`) |
 | `GET /activity` | quem está trabalhando agora (etapa · título, última ferramenta), para os avatares |
 | `GET /ledger?days=30&tzOffset=-180` | gastos (tokens e US$ estimado) das execuções terminadas, por andar, agente, dia e modelo (ADR-0015) |
 
@@ -124,6 +134,12 @@ requests** com escrita, e o repositório precisa ter pelo menos um commit.
 As **finanças pessoais** (ADR-0018) ficam no mesmo runner (`data/finance.json`): no Marcos,
 **Abrir Financeiro**. Antes de levar o runner para a VPS, ponha HTTPS na frente: esses dados
 passam a viajar pela internet.
+
+As **reuniões com clientes** (ADR-0019) usam `ELEVENLABS_API_KEY` no `.env`: o runner só
+entrega tokens de uso único; o áudio vai do navegador direto para o ElevenLabs e não é gravado.
+Enquanto uma reunião está sendo escutada, o runner roda `claude -p --model haiku` (sem
+ferramentas, fila própria de até 2) a cada ~20 s com fala nova, para as dicas ao vivo. Cada rodada
+gasta da assinatura e aparece no Financeiro como "Assistente de reuniões".
 
 ## Travas de segurança
 

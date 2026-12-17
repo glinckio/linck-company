@@ -57,8 +57,10 @@ export function ConnectionsModal({ floor: asked }: { floor?: FloorId | undefined
             Agenda da recepcionista
           </h3>
           <p className="mb-2 text-xs text-ink-soft">
-            Só leitura. Os eventos de hoje até 31 dias entram na sua agenda e a Danielly organiza
-            seu dia com eles. Atualiza sozinho a cada 15 min.
+            Os eventos de hoje até 31 dias entram na sua agenda e a Danielly organiza seu dia com
+            eles. Ela só cria (e cancela) os eventos das reuniões que você marca na sala de
+            Reuniões. Atualiza sozinho a cada 15 min. Conectou antes? Reconecte para dar essa
+            permissão.
           </p>
           <div className="space-y-2">
             <ProviderCard source="GOOGLE" />

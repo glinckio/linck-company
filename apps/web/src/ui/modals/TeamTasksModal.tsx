@@ -71,7 +71,15 @@ const sectionTitle = 'text-[10px] font-semibold tracking-widest text-ink-soft up
  * A project's agent team (ADR-0014, ADR-0016): plans and one-off tasks on the left; on the
  * right the chosen plan (its steps, PRs and pauses) or task (timeline, documents, approvals).
  */
-export function TeamTasksModal({ projectId, create }: { projectId: string; create?: boolean }) {
+export function TeamTasksModal({
+  projectId,
+  create,
+  planGoal,
+}: {
+  projectId: string;
+  create?: boolean;
+  planGoal?: string;
+}) {
   useFlowsPolling();
   const project = useSimStore((s) => s.projects.find((p) => p.id === projectId));
   const allFlows = useFlowsStore((s) => s.flows);
@@ -80,7 +88,9 @@ export function TeamTasksModal({ projectId, create }: { projectId: string; creat
   const connected = useRunnerStore((s) => s.url !== null);
   const flows = flowsOf(allFlows, projectId);
   const plans = plansOf(allPlans, projectId);
-  const [selection, setSelection] = useState<Selection>(create ? { kind: 'new-flow' } : null);
+  const [selection, setSelection] = useState<Selection>(
+    planGoal ? { kind: 'new-plan' } : create ? { kind: 'new-flow' } : null,
+  );
   if (!project) return null;
 
   const planOfFlow = new Map<string, Plan>();
@@ -193,6 +203,7 @@ export function TeamTasksModal({ projectId, create }: { projectId: string; creat
             {shown?.kind === 'new-plan' ? (
               <PlanForm
                 project={project}
+                {...(planGoal ? { initialGoal: planGoal } : {})}
                 onCancel={nothing ? null : () => setSelection(null)}
                 onStarted={(p) => setSelection({ kind: 'plan', id: p.id })}
               />

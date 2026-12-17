@@ -56,6 +56,31 @@ Plano e escopo detalhado: [PLANO-FASE-3-4.md](PLANO-FASE-3-4.md). Decisões: ADR
   pausas e agora). Detalhes e Gestão ficam recolhidos. Saíram Histórico, "Enviar para",
   "Voltar à mesa" e Aparência.
 
+### Reuniões com clientes — parte A (2026-12-17, ADR-0019)
+- Sala de Reuniões (1º andar) → **+ Reunião**: projeto escolhido = projeto existente; nenhum =
+  cliente novo. Dia, horário, duração, objetivo, contexto e pauta (botão **Sugerir pauta**).
+- A recepcionista marca no Google Agenda (escopo `calendar.events`; reconectar) ou na agenda do
+  escritório; cancelar tira do Google.
+- **Começar a escutar**: microfone + aba do Meet/Teams; ElevenLabs transcreve ao vivo (falas
+  "Você" e "Cliente"); a transcrição fica no runner. Áudio não é gravado.
+- Falta testar com a chave real do ElevenLabs e uma chamada de verdade.
+
+### Reuniões com clientes — parte B (2026-12-17, ADR-0019)
+- Coluna **Assistente** na janela da reunião: **Briefing** (botão Preparar: Sonnet lê objetivo,
+  contexto e, se houver, o repositório), **Falta para o objetivo** e **Dicas ao vivo**.
+- Durante a escuta, o runner roda Haiku (fila própria) quando há ≥120 caracteres novos ou 8 s de
+  pausa, no máximo a cada 20 s: até 3 perguntas/alertas novos por vez, sem repetir; resolve os
+  antigos; "Objetivo da chamada cumprido" quando não falta nada.
+- Falta testar com o Claude de verdade (prompt e ritmo podem precisar de ajuste).
+
+### Reuniões com clientes — parte C (2026-12-17, ADR-0019)
+- **Encerrar** gera a **Ata** (Sonnet, coluna do assistente): resumo, acordado, pendências,
+  próximos passos.
+- Projeto existente: **Criar plano com isto** abre o Novo plano preenchido. Cliente novo com escopo:
+  **Criar projeto e plano** (repositório privado + projeto + plano preenchido). Sem escopo: como
+  fechar o cliente + rascunho de proposta (**Copiar ata**).
+- Falta testar a ata com o Claude de verdade.
+
 ### Finanças pessoais (2026-12-17, ADR-0018)
 - **Abrir Financeiro** (Marcos / sala Financeiro, runner conectado): janela com abas Visão geral,
   Lançamentos, Recorrentes, Orçamento, Agentes e Marcos; navegação por mês.
