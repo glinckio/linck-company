@@ -10,6 +10,7 @@ import { useSimStore } from '../bridge/sim-store.ts';
 import { simulationHost } from '../bridge/simulation-host.ts';
 import {
   addEntry,
+  deleteBalance,
   deleteEntry,
   deleteRecurring,
   localToday,
@@ -45,6 +46,8 @@ const entryText = (e: FinanceEntry) =>
 
 export function describeAction(a: CallAction): string {
   switch (a.kind) {
+    case 'balance_set':
+      return `Saldo em conta anotado: ${money(a.balance.amountCents)} (${day(a.balance.date)})`;
     case 'entry_added':
       return `${a.entry.kind === 'INCOME' ? 'Receita' : 'Gasto'} ${a.entry.date > localToday() ? 'planejado' : 'lançado'}: ${money(a.entry.amountCents)} · ${a.entry.category}${a.entry.description ? ` · ${a.entry.description}` : ''} (${day(a.entry.date)})`;
     case 'entry_removed':
@@ -87,6 +90,7 @@ export function describeAction(a: CallAction): string {
 }
 
 const UNDO: Partial<Record<CallAction['kind'], string>> = {
+  balance_set: 'Desfazer',
   entry_added: 'Desfazer',
   entry_removed: 'Desfazer',
   entry_changed: 'Desfazer',
@@ -297,6 +301,8 @@ export async function confirmAction(a: CallAction): Promise<CallAction | string>
 /** Reverts one action. Returns an error message, or null. */
 export async function undoAction(a: CallAction): Promise<string | null> {
   switch (a.kind) {
+    case 'balance_set':
+      return deleteBalance(a.balance.id);
     case 'entry_added':
       return deleteEntry(a.entry.id);
     case 'entry_removed': {

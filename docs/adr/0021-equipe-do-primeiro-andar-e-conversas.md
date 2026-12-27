@@ -40,7 +40,7 @@ Respostas dele:
   - o disponível é dividido pelos dias que faltam (hoje incluído), por dia e por semana;
   - o ritmo dos gastos avulsos (média por dia) define a situação: **ok**, **apertado** (nesse
     ritmo não chega) ou **estourado** (já saiu mais do que entrou);
-  - o livro não sabe o saldo do banco: só conta o que foi lançado.
+  - sem saldo informado, só conta o que foi lançado no ciclo (ver ampliação abaixo).
 - A previsão aparece na **Visão geral** do Financeiro (cartão "Até o salário", só no mês atual)
   e vai para o Marcos em cada turno.
 - **Chamada:**
@@ -63,7 +63,10 @@ Respostas dele:
 - até 20 ações por fala (antes 5, com descarte silencioso); o que passar volta como `rejected`;
 - lançamento de recorrente apagado ou movido de mês não é recriado (`skippedMonths`, opcional: o
   livro atual vale sem migração). Desfazer um recorrente apaga também o que ele já lançou;
-- dinheiro incerto não é lançado. O livro segue sem saldo do banco e sem parcelas.
+- dinheiro incerto não é lançado. O livro segue sem parcelas;
+- **saldo na conta** (`balances`, opcional): o diretor informa por voz (`saldo`) ou na Visão geral. O
+  saldo de hoje = último informado ± lançamentos posteriores; os anteriores, e os do mesmo dia já
+  lançados, estão dentro dele. Com saldo, o disponível parte dele. Não há ligação com o banco.
 
 ### Balcões dos perfis (`runner/src/conversation/desk.ts`)
 

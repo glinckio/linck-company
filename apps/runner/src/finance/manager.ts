@@ -3,6 +3,7 @@ import type { RunManager } from '../manager.ts';
 import type { RunStore } from '../store.ts';
 import { FINAL_STATUSES } from '../types.ts';
 import {
+  type AccountBalance,
   addMonths,
   EXPENSE_CATEGORIES,
   emptyBook,
@@ -27,6 +28,7 @@ export interface Accountant {
 }
 
 const MAX_REPORTS = 50;
+const MAX_BALANCES = 100;
 
 /**
  * The finance book (ADR-0018), one JSON file in `<dataDir>/finance`. Every change goes through
@@ -179,6 +181,31 @@ export class FinanceManager {
     });
   }
 
+  /** The account balance as of now: what is already entered for today is part of it. */
+  setBalance(amountCents: number, today: string) {
+    return this.change((book): AccountBalance => {
+      materialize(book, today);
+      const balance = {
+        id: newId('bal'),
+        date: today,
+        amountCents,
+        includedIds: book.entries.filter((e) => e.date === today).map((e) => e.id),
+        createdAt: new Date().toISOString(),
+      };
+      book.balances = [...(book.balances ?? []), balance].slice(-MAX_BALANCES);
+      return balance;
+    });
+  }
+
+  /** Takes one back (undo): the one before it counts again. */
+  deleteBalance(id: string) {
+    return this.change((book) => {
+      const before = book.balances ?? [];
+      book.balances = before.filter((b) => b.id !== id);
+      return book.balances.length < before.length ? null : ('NOT_FOUND' as const);
+    });
+  }
+
   setBudget(category: string, monthlyCents: number) {
     return this.change((book) => {
       if (monthlyCents === 0) delete book.budgets[category];
@@ -217,6 +244,7 @@ export class FinanceManager {
       mes: month,
       hoje: today,
       moeda: 'BRL (valores em centavos)',
+      saldoEmContaHoje: page.forecast.accountCents,
       resumoDoMes: page.summary,
       mesAnterior: page.previous,
       lancamentos: page.entries.map(({ date, kind, amountCents, category, description }) => ({

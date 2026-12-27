@@ -1,4 +1,4 @@
-import type { DeepReadonly, Employee, FloorId } from '@empresa/core';
+import type { DeepReadonly, Employee, FloorId, Project } from '@empresa/core';
 import { floorOfWorkstation } from '../world3d/floors.ts';
 import {
   type EpicTask,
@@ -235,4 +235,41 @@ export function repoSlug(name: string): string {
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
     .slice(0, 100);
+}
+
+/**
+ * The project behind the team window. Projects live in each browser while the team's work lives
+ * on the runner, so a plan or task may belong to a project this browser does not have (or whose
+ * id is another project here): then the project is described from the work itself.
+ */
+export function teamProject(
+  saved: DeepReadonly<Project> | undefined,
+  projectId: string,
+  flows: readonly Flow[],
+  plans: readonly Plan[],
+  focusId?: string,
+): { project: DeepReadonly<Project> | null; local: boolean } {
+  const all = [...plans, ...flows].filter((w) => w.request.projectId === projectId);
+  const focused = all.find((w) => w.id === focusId)?.request;
+  if (saved && (!focused?.repository || focused.repository === saved.repository)) {
+    return { project: saved, local: true };
+  }
+  const work = focused ?? all[0]?.request;
+  if (!work) return { project: null, local: false };
+  return {
+    local: false,
+    project: {
+      id: projectId,
+      name: work.projectName ?? 'Projeto',
+      client: null,
+      kind: 'INTERNAL',
+      floorId: work.floorId,
+      status: 'ACTIVE',
+      description: '',
+      createdAtMinute: 0,
+      deadlineMinute: null,
+      budget: null,
+      repository: work.repository ?? null,
+    },
+  };
 }

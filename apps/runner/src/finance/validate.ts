@@ -79,6 +79,15 @@ export function validateRecurring(
   };
 }
 
+/** The account balance in reais; zero and negative (overdraft) are fine. */
+export function validateBalance(body: unknown): { ok: true; value: number } | Fail {
+  const { amount } = obj(body);
+  if (amount === 0) return { ok: true, value: 0 };
+  const cents = typeof amount === 'number' ? toCents(Math.abs(amount)) : null;
+  if (cents === null) return fail('amount');
+  return { ok: true, value: (amount as number) < 0 ? -cents : cents };
+}
+
 /** A monthly budget for a category; 0 removes it. */
 export function validateBudget(
   body: unknown,

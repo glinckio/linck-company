@@ -50,6 +50,16 @@ export interface FinanceReport {
   finishedAt: string | null;
 }
 
+/** What the director said he had in his account on a day. May be negative (overdraft). */
+export interface AccountBalance {
+  id: string;
+  date: string;
+  amountCents: number;
+  /** Entries of that same day already reflected in the amount. */
+  includedIds: string[];
+  createdAt: string;
+}
+
 export interface FinanceBook {
   id: 'book';
   entries: FinanceEntry[];
@@ -57,6 +67,8 @@ export interface FinanceBook {
   /** Monthly limit per expense category, in centavos. */
   budgets: Record<string, number>;
   reports: FinanceReport[];
+  /** Oldest first; the last one counts. Missing in books from before it existed. */
+  balances?: AccountBalance[];
   createdAt: string;
   updatedAt: string;
 }
@@ -155,6 +167,24 @@ export function materialize(book: FinanceBook, today: string): number {
     }
   }
   return created;
+}
+
+/**
+ * Money in the account on `today`: the last amount he gave, plus and minus what was entered
+ * after it. Older entries are already in that amount; future ones have not happened. Null when
+ * he never gave one.
+ */
+export function accountBalance(book: FinanceBook, today: string): number | null {
+  const last = book.balances?.at(-1);
+  if (!last) return null;
+  const included = new Set(last.includedIds);
+  let cents = last.amountCents;
+  for (const e of book.entries) {
+    if (e.date > today || e.date < last.date) continue;
+    if (e.date === last.date && included.has(e.id)) continue;
+    cents += e.kind === 'INCOME' ? e.amountCents : -e.amountCents;
+  }
+  return cents;
 }
 
 export interface MonthSummary {

@@ -14,7 +14,12 @@ import { type ElevenLabsSpeech, MAX_SPEECH_TEXT, SpeechError } from './conversat
 import { validateTurn } from './conversation/validate.ts';
 import { isDay, isMonth } from './finance/book.ts';
 import type { FinanceManager } from './finance/manager.ts';
-import { validateBudget, validateEntry, validateRecurring } from './finance/validate.ts';
+import {
+  validateBalance,
+  validateBudget,
+  validateEntry,
+  validateRecurring,
+} from './finance/validate.ts';
 import type { FlowManager } from './flow/manager.ts';
 import type { FlowStore } from './flow/store.ts';
 import { validateFlowRequest } from './flow/validate.ts';
@@ -870,6 +875,17 @@ export function createRunnerServer(
       if (!checked.ok) return send(res, 400, { error: checked.error });
       if (id) reply(await finance.updateRecurring(id, checked.value, today));
       else reply(await finance.addRecurring(checked.value, today), 201);
+      return;
+    }
+    if (path === '/finance/balance') {
+      const checked = validateBalance(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      reply(await finance.setBalance(checked.value, today), 201);
+      return;
+    }
+    const undo = /^\/finance\/balance\/([A-Za-z0-9_-]{1,40})\/delete$/.exec(path);
+    if (undo?.[1]) {
+      reply(await finance.deleteBalance(undo[1]));
       return;
     }
     if (path === '/finance/budgets') {

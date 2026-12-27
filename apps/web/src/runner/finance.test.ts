@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { change, localToday, money, monthLabel, parseAmount, shiftMonth } from './finance.ts';
+import {
+  change,
+  localToday,
+  money,
+  monthLabel,
+  parseAmount,
+  parseBalance,
+  shiftMonth,
+} from './finance.ts';
 
 describe('finance helpers (ADR-0018)', () => {
   it('reads amounts the way people type them in Brazil', () => {
+    expect(parseBalance('686,47')).toBe(686.47);
+    expect(parseBalance('-1.050,00')).toBe(-1050);
+    expect(parseBalance('R$ 0,00')).toBe(0);
+    expect(parseBalance('-')).toBeNull();
     expect(parseAmount('45,90')).toBe(45.9);
     expect(parseAmount('1.234,56')).toBe(1234.56);
     expect(parseAmount('R$ 1.200')).toBe(1200);

@@ -1,7 +1,7 @@
 import type { FinanceEntry } from '../finance/book.ts';
 import { type Forecast, forecast } from '../finance/forecast.ts';
 import type { FinanceManager } from '../finance/manager.ts';
-import { validateEntry, validateRecurring } from '../finance/validate.ts';
+import { validateBalance, validateEntry, validateRecurring } from '../finance/validate.ts';
 import type { TurnAction, TurnDesk } from './desk.ts';
 import type { TurnRequest } from './validate.ts';
 
@@ -20,7 +20,7 @@ export const reais = (cents: number) => brl.format(cents / 100);
 const STATUS: Record<Forecast['status'], string> = {
   ok: 'no ritmo atual, o dinheiro chega até lá',
   tight: 'no ritmo atual, NÃO chega até lá: precisa segurar os gastos',
-  over: 'já gastou mais do que entrou neste ciclo',
+  over: 'falta dinheiro para cobrir o que está previsto até lá',
 };
 
 export function forecastText(f: Forecast): string {
@@ -29,6 +29,9 @@ export function forecastText(f: Forecast): string {
       ? `próximo salário em ${f.nextPayday}`
       : `fim do mês (nenhum salário recorrente cadastrado; ciclo = mês)`;
   return [
+    f.accountCents === null
+      ? 'Saldo em conta: ele ainda não informou (as contas abaixo usam só o que foi lançado no ciclo).'
+      : `Saldo em conta hoje: ${reais(f.accountCents)} (o último que ele informou, atualizado pelos lançamentos feitos depois).`,
     `Ciclo desde ${f.cycleStart}; ${until}; faltam ${f.daysLeft} dia(s), contando hoje.`,
     `Entrou no ciclo: ${reais(f.incomeCents)}. Gasto no ciclo: ${reais(f.spentCents)}.`,
     `Planejado com data futura antes do salário: gastos ${reais(f.plannedExpenseCents)}, receitas ${reais(f.plannedIncomeCents)}.`,
@@ -38,7 +41,6 @@ export function forecastText(f: Forecast): string {
     `Pode gastar por dia: ${reais(f.perDayCents)}; por semana: ${reais(f.perWeekCents)}.`,
     `Média diária de gastos avulsos no ciclo: ${reais(f.avgDailyCents)}; nesse ritmo o resto do ciclo custaria ${reais(f.projectedCents)}.`,
     `Situação: ${STATUS[f.status]}.`,
-    'Observação: o livro não sabe o saldo em conta; só conta o que foi lançado.',
   ].join('\n');
 }
 
@@ -81,7 +83,7 @@ export class FinanceDesk implements TurnDesk {
     return [
       `Hoje: ${today}.`,
       `## Até o próximo salário (calculado pelo sistema; use estes números)\n${forecastText(f)}`,
-      `## Mês ${s.month} (inclui o planejado do mês)\nReceitas ${reais(s.incomeCents)}, gastos ${reais(s.expenseCents)}, saldo ${reais(s.balanceCents)}.`,
+      `## Mês ${s.month} (inclui o planejado do mês)\nReceitas ${reais(s.incomeCents)}, gastos ${reais(s.expenseCents)}, receitas menos gastos ${reais(s.balanceCents)}.`,
       budgets.length ? `## Orçamentos\n${budgets.join('\n')}` : '## Orçamentos\nNenhum.',
       recurring.length
         ? `## Recorrentes ativos\n${recurring.join('\n')}`
@@ -124,6 +126,11 @@ export class FinanceDesk implements TurnDesk {
       });
       if (!v.ok) return { kind: 'rejected', reason: `lançamento não feito (${v.error})` };
       return { kind: 'entry_added', entry: await this.finance.addEntry(v.value) };
+    }
+    if (a.tipo === 'saldo') {
+      const v = validateBalance({ amount: pick(a, 'valor') });
+      if (!v.ok) return { kind: 'rejected', reason: `saldo não anotado (${v.error})` };
+      return { kind: 'balance_set', balance: await this.finance.setBalance(v.value, today) };
     }
     if (a.tipo === 'corrigir') return this.changeEntry(a);
     if (a.tipo === 'mudar_recorrente') return this.changeRecurring(a, today);

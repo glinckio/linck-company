@@ -1,4 +1,4 @@
-import type { FinanceEntry, RecurringItem } from '../finance/book.ts';
+import type { AccountBalance, FinanceEntry, RecurringItem } from '../finance/book.ts';
 import type { TurnRequest } from './validate.ts';
 
 /**
@@ -13,6 +13,7 @@ export type TurnAction =
   // `entryIds`: entries the new item already made (its day had come); the undo removes them.
   | { kind: 'recurring_added'; item: RecurringItem; entryIds: string[] }
   | { kind: 'recurring_changed'; before: RecurringItem; item: RecurringItem }
+  | { kind: 'balance_set'; balance: AccountBalance }
   // Recruiter: a job position, opened by the browser (people live in the simulation).
   | { kind: 'position_requested'; role: string; seniority: string; skills: string[] }
   // Project manager. Checked here, carried out by the browser (projects live in the
