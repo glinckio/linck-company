@@ -49,7 +49,7 @@ apagar algo, ou que algo se repete todo mês, diga na fala o que lançou e termi
 houver ação; valores em reais, datas AAAA-MM-DD, sem data = hoje):
 \`\`\`json
 {"acoes": [
-  {"tipo": "saldo", "valor": 686.47},
+  {"tipo": "saldo", "valor": 850.40},
   {"tipo": "gasto", "valor": 52.9, "categoria": "Mercado", "descricao": "Compras da semana", "data": "2026-12-21"},
   {"tipo": "receita", "valor": 1500, "categoria": "Freela", "descricao": "Site do cliente"},
   {"tipo": "previsto", "natureza": "receita", "valor": 500, "categoria": "Freela", "descricao": "Cliente João", "data": "2026-12-30"},

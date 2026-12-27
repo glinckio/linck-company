@@ -191,22 +191,22 @@ describe('Marcos on the phone (ADR-0021)', () => {
     const [, told] = await desk.apply(
       [
         { tipo: 'gasto', valor: 80, categoria: 'Mercado' }, // already out of the balance
-        { tipo: 'saldo', valor: 686.47 },
+        { tipo: 'saldo', valor: 850.4 },
         { tipo: 'gasto', valor: 100, categoria: 'Lazer' }, // same day, after it
         { tipo: 'gasto', valor: 50, categoria: 'Lazer', data: '2026-12-10' }, // before it
         { tipo: 'gasto', valor: 200, categoria: 'Saúde', data: '2026-12-28' }, // planned
       ],
       call,
     );
-    expect(told).toMatchObject({ kind: 'balance_set', balance: { amountCents: 68_647 } });
+    expect(told).toMatchObject({ kind: 'balance_set', balance: { amountCents: 85_040 } });
     const f = forecast(await finance.snapshot(), call.today);
-    expect(f.accountCents).toBe(58_647);
-    expect(f.availableCents).toBe(38_647);
+    expect(f.accountCents).toBe(75_040);
+    expect(f.availableCents).toBe(55_040);
     expect((await desk.context(call)).replace(/\s/g, ' ')).toContain(
-      'Saldo em conta hoje: R$ 586,47',
+      'Saldo em conta hoje: R$ 750,40',
     );
     // The planned day comes: it leaves the account.
-    expect(forecast(await finance.snapshot(), '2026-12-28').accountCents).toBe(38_647);
+    expect(forecast(await finance.snapshot(), '2026-12-28').accountCents).toBe(55_040);
 
     const [red, bad] = await desk.apply(
       [
@@ -219,7 +219,7 @@ describe('Marcos on the phone (ADR-0021)', () => {
     expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(-5_000);
     if (red?.kind !== 'balance_set') throw new Error('not set');
     expect(await finance.deleteBalance(red.balance.id)).toBeNull(); // undo
-    expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(58_647);
+    expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(75_040);
   });
 
   it('takes expected money, gives the margin and adapts when it comes or not', async () => {

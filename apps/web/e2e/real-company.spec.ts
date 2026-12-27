@@ -1283,8 +1283,8 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
               leftCents: -6_000,
               expectedIncomeCents: 0,
               expectedExpenseCents: 0,
-              endCents: 62_647,
-              endIfExpectedCents: 112_647,
+              endCents: 79_040,
+              endIfExpectedCents: 129_040,
             },
           ],
           forecast: {
@@ -1302,7 +1302,7 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
             accountCents,
             expectedIncomeCents: expected.reduce((t, x) => t + Number(x.amountCents), 0),
             expectedExpenseCents: 0,
-            ifExpectedCents: 118_647,
+            ifExpectedCents: 135_040,
             ifExpectedPerDayCents: 23_729,
             availableCents: accountCents ?? 0,
             perDayCents: 0,
@@ -1386,12 +1386,12 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   // The account balance: told by the director, never read from a bank.
   await expect(fin.getByTestId('finance-account-value')).toHaveText('Não informado');
   await fin.getByTestId('finance-account-edit').click();
-  await fin.getByTestId('finance-account-input').fill('686,47');
+  await fin.getByTestId('finance-account-input').fill('850,40');
   await fin.getByTestId('finance-account-save').click();
-  await expect(fin.getByTestId('finance-account-value')).toHaveText(/686,47/);
-  expect(posts.pop()).toMatchObject({ path: 'balance', body: { amount: 686.47 } });
+  await expect(fin.getByTestId('finance-account-value')).toHaveText(/850,40/);
+  expect(posts.pop()).toMatchObject({ path: 'balance', body: { amount: 850.4 } });
 
-  await expect(fin.getByTestId('finance-outlook-month')).toContainText('626,47');
+  await expect(fin.getByTestId('finance-outlook-month')).toContainText('790,40');
   await expect(fin.getByTestId('finance-usuals')).toContainText('Fraldas');
   await expect(fin.getByTestId('finance-notes')).toContainText('Praia em janeiro');
   if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/finance-overview.png' });
@@ -1405,7 +1405,7 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   await expect(fin.getByTestId('finance-entry-uncertain')).not.toBeChecked();
   await fin.getByTestId('finance-tab-overview').click();
   await expect(fin.getByTestId('finance-expected-item')).toContainText('500,00');
-  await expect(fin.getByTestId('finance-if-expected')).toContainText('1.186,47');
+  await expect(fin.getByTestId('finance-if-expected')).toContainText('1.350,40');
   await fin.getByTestId('finance-expected-yes').click();
   await expect(fin.getByTestId('finance-expected')).toHaveCount(0);
   expect(posts.splice(0).map((p) => p.path)).toEqual(['expected', 'expected/exp_1/confirm']);

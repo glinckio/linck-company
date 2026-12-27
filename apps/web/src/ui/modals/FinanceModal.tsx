@@ -404,7 +404,7 @@ function Account({ cents }: { cents: number | null }) {
           onSubmit={(ev) => {
             ev.preventDefault();
             const value = parseBalance(amount);
-            if (value === null) return setErr('Informe o saldo, como 686,47 ou -50,00.');
+            if (value === null) return setErr('Informe o saldo, como 850,40 ou -50,00.');
             void setBalance(value).then((e) => {
               setErr(e);
               if (!e) {
@@ -418,7 +418,7 @@ function Account({ cents }: { cents: number | null }) {
             data-testid="finance-account-input"
             aria-label="Saldo na conta"
             className={input}
-            placeholder="686,47"
+            placeholder="850,40"
             value={amount}
             onChange={(ev) => setAmount(ev.target.value)}
           />
