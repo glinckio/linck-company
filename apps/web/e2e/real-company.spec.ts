@@ -737,7 +737,7 @@ test('the director asks for a plan, edits and approves it, and follows its steps
 test('epics: the director approves the tech lead breakdown and follows tasks and PRs on the board', async ({
   page,
 }) => {
-  test.slow();
+  test.setTimeout(240_000);
   const RUNNER = 'http://127.0.0.1:8787';
   const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
   const zero = {
@@ -951,6 +951,19 @@ test('epics: the director approves the tech lead breakdown and follows tasks and
   const conn = page.getByTestId('connections-modal');
   await expect(conn.getByTestId('github-floor.1-via-runner')).toBeVisible();
   await expect(conn.getByTestId('github-floor.1-token')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // A plan of a project created in another browser: both alerts still open it.
+  plan = makePlan('prj_de_outro_navegador');
+  await expect(bar).toContainText('épico "Carrinho" para aprovar', { timeout: 40_000 });
+  await bar.getByTestId('attention-open').click();
+  await expect(modal.getByTestId('team-other-browser')).toContainText('acme/loja');
+  await expect(modal.getByTestId('epic-approve')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  // It bounces, so the click does not wait for it to stand still.
+  await page.getByTestId('room-attention').dispatchEvent('click');
+  await expect(modal.getByTestId('epic-approve')).toBeVisible();
 });
 
 test('a new floor-1 project can get a brand-new repository from the runner', async ({ page }) => {
@@ -1166,6 +1179,7 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   const recurring: Array<Record<string, unknown>> = [];
   const budgets: Record<string, number> = {};
   const reports: Array<Record<string, unknown>> = [];
+  let accountCents: number | null = null;
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const months: string[] = [];
   const cents = (n: unknown) => Math.round(Number(n) * 100);
@@ -1247,6 +1261,26 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
           recurring,
           budgets,
           reports: reports.filter((r) => r.month === month),
+          forecast: {
+            today: url.searchParams.get('today'),
+            basis: 'month',
+            cycleStart: `${month}-01`,
+            nextPayday: `${month}-28`,
+            daysLeft: 5,
+            incomeCents: 0,
+            spentCents: 0,
+            plannedExpenseCents: 0,
+            plannedIncomeCents: 0,
+            pendingExpenseCents: 0,
+            pendingIncomeCents: 0,
+            accountCents,
+            availableCents: accountCents ?? 0,
+            perDayCents: 0,
+            perWeekCents: 0,
+            avgDailyCents: 0,
+            projectedCents: 0,
+            status: 'ok',
+          },
           categories: {
             expense: ['Moradia', 'Alimentação', 'Lazer', 'Ferramentas e IA', 'Outros'],
             income: ['Salário', 'Freela', 'Outros'],
@@ -1269,6 +1303,8 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
           recurringId: null,
           createdAt: new Date().toISOString(),
         });
+      } else if (path === 'balance') {
+        accountCents = cents(body.amount);
       } else if (path === 'budgets') {
         budgets[String(body.category)] = cents(body.monthly);
       } else if (path === 'recurring') {
@@ -1312,6 +1348,14 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   const fin = page.getByTestId('finance');
   await expect(fin.getByTestId('finance-expense')).toHaveText(/R\$\s0,00/);
   const thisMonth = months.at(-1) as string;
+
+  // The account balance: told by the director, never read from a bank.
+  await expect(fin.getByTestId('finance-account-value')).toHaveText('Não informado');
+  await fin.getByTestId('finance-account-edit').click();
+  await fin.getByTestId('finance-account-input').fill('686,47');
+  await fin.getByTestId('finance-account-save').click();
+  await expect(fin.getByTestId('finance-account-value')).toHaveText(/686,47/);
+  expect(posts.pop()).toMatchObject({ path: 'balance', body: { amount: 686.47 } });
 
   // Entries: a bad amount never leaves the browser.
   await fin.getByTestId('finance-tab-entries').click();

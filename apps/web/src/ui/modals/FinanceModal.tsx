@@ -12,7 +12,9 @@ import {
   money,
   monthLabel,
   parseAmount,
+  parseBalance,
   reportsNewestFirst,
+  setBalance,
   setBudget,
   shiftMonth,
   updateRecurring,
@@ -168,7 +170,7 @@ function Stat({
 const PAYDAY_STATUS: Record<Forecast['status'], { text: string; cls: string }> = {
   ok: { text: 'No ritmo atual, o dinheiro chega até lá.', cls: 'text-ok' },
   tight: { text: 'No ritmo atual não chega: segure os gastos.', cls: 'text-warn' },
-  over: { text: 'Já saiu mais do que entrou neste ciclo.', cls: 'text-danger' },
+  over: { text: 'Falta dinheiro para o que está previsto até lá.', cls: 'text-danger' },
 };
 
 /** Will the money last until payday? (ADR-0021, numbers from the runner.) */
@@ -211,7 +213,72 @@ function Payday({ f }: { f: Forecast }) {
         Média de gastos avulsos: {money(f.avgDailyCents)}/dia.{' '}
         {f.basis === 'month' &&
           'Cadastre o salário como recorrente (categoria Salário) para contar até o pagamento. '}
-        Conta só o que foi lançado, não o saldo do banco.
+        {f.accountCents == null
+          ? 'Conta só o que foi lançado: informe o saldo da conta para partir dele.'
+          : 'O disponível parte do saldo da conta e desconta o que falta pagar.'}
+      </p>
+    </div>
+  );
+}
+
+/** What the director says he has in the bank; entries made afterwards move it. */
+function Account({ cents }: { cents: number | null }) {
+  const [editing, setEditing] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div data-testid="finance-account" className={card}>
+      <h3 className={title}>Saldo na conta</h3>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <div data-testid="finance-account-value" className="font-mono text-lg font-semibold">
+          {cents === null ? 'Não informado' : money(cents)}
+        </div>
+        {!editing && (
+          <button
+            type="button"
+            data-testid="finance-account-edit"
+            className={btn}
+            onClick={() => setEditing(true)}
+          >
+            {cents === null ? 'Informar saldo' : 'Atualizar saldo'}
+          </button>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="mt-2 flex items-center gap-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const value = parseBalance(amount);
+            if (value === null) return setErr('Informe o saldo, como 686,47 ou -50,00.');
+            void setBalance(value).then((e) => {
+              setErr(e);
+              if (!e) {
+                setAmount('');
+                setEditing(false);
+              }
+            });
+          }}
+        >
+          <input
+            data-testid="finance-account-input"
+            aria-label="Saldo na conta"
+            className={input}
+            placeholder="686,47"
+            value={amount}
+            onChange={(ev) => setAmount(ev.target.value)}
+          />
+          <button type="submit" data-testid="finance-account-save" className={btnPrimary}>
+            Salvar
+          </button>
+          <button type="button" className={btn} onClick={() => setEditing(false)}>
+            Cancelar
+          </button>
+        </form>
+      )}
+      {err && <p className="mt-1 text-danger">{err}</p>}
+      <p className="mt-1 text-[10px] text-ink-soft">
+        Você informa; o que for lançado depois soma ou desconta sozinho. Não há ligação com o banco.
       </p>
     </div>
   );
@@ -235,8 +302,11 @@ function Overview({ view }: { view: FinanceView }) {
           before={view.previous.expenseCents}
           testId="finance-expense"
         />
-        <Stat label="Saldo do mês" cents={s.balanceCents} testId="finance-balance" />
+        <Stat label="Entradas − gastos" cents={s.balanceCents} testId="finance-balance" />
       </div>
+      {view.forecast?.accountCents !== undefined && view.month === view.today.slice(0, 7) && (
+        <Account cents={view.forecast.accountCents} />
+      )}
       {view.forecast && view.month === view.today.slice(0, 7) && <Payday f={view.forecast} />}
       <div className={card}>
         <h3 className={title}>Gastos por categoria</h3>

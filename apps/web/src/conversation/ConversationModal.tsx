@@ -60,7 +60,12 @@ async function ask(body: TurnBody, signal: AbortSignal) {
     (answer.actions ?? []).map((x) => settleAction(x, body.employeeId)),
   );
   // The accountant already changed the book: the Finance window shows it at once.
-  if (actions.some((x) => x.kind.startsWith('entry_') || x.kind.startsWith('recurring_'))) {
+  if (
+    actions.some(
+      (x) =>
+        x.kind.startsWith('entry_') || x.kind.startsWith('recurring_') || x.kind === 'balance_set',
+    )
+  ) {
     void loadFinance();
   }
   return { ...answer, actions };

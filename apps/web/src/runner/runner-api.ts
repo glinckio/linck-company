@@ -460,6 +460,8 @@ export interface Forecast {
   plannedIncomeCents?: number;
   pendingExpenseCents: number;
   pendingIncomeCents: number;
+  /** Money in the account today; null = never told. Missing on older runners. */
+  accountCents?: number | null;
   availableCents: number;
   perDayCents: number;
   perWeekCents: number;
@@ -691,6 +693,7 @@ export interface TurnBody {
 export type CallAction =
   | { kind: 'entry_added'; entry: FinanceEntry }
   | { kind: 'entry_removed'; entry: FinanceEntry }
+  | { kind: 'balance_set'; balance: { id: string; date: string; amountCents: number } }
   | { kind: 'entry_changed'; before: FinanceEntry; entry: FinanceEntry }
   // `entryIds`: entries it already made this month; missing on older runners.
   | { kind: 'recurring_added'; item: RecurringItem; entryIds?: string[] }

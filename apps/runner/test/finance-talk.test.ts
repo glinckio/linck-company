@@ -184,6 +184,43 @@ describe('Marcos on the phone (ADR-0021)', () => {
     expect(planned).toContain('IPVA');
   });
 
+  it('keeps the account balance he tells and moves it with later entries', async () => {
+    const { finance, desk } = await setup('ok');
+    expect(await desk.context(call)).toContain('ele ainda não informou');
+    const [, told] = await desk.apply(
+      [
+        { tipo: 'gasto', valor: 80, categoria: 'Mercado' }, // already out of the balance
+        { tipo: 'saldo', valor: 686.47 },
+        { tipo: 'gasto', valor: 100, categoria: 'Lazer' }, // same day, after it
+        { tipo: 'gasto', valor: 50, categoria: 'Lazer', data: '2026-12-10' }, // before it
+        { tipo: 'gasto', valor: 200, categoria: 'Saúde', data: '2026-12-28' }, // planned
+      ],
+      call,
+    );
+    expect(told).toMatchObject({ kind: 'balance_set', balance: { amountCents: 68_647 } });
+    const f = forecast(await finance.snapshot(), call.today);
+    expect(f.accountCents).toBe(58_647);
+    expect(f.availableCents).toBe(38_647);
+    expect((await desk.context(call)).replace(/\s/g, ' ')).toContain(
+      'Saldo em conta hoje: R$ 586,47',
+    );
+    // The planned day comes: it leaves the account.
+    expect(forecast(await finance.snapshot(), '2026-12-28').accountCents).toBe(38_647);
+
+    const [red, bad] = await desk.apply(
+      [
+        { tipo: 'saldo', valor: -50 },
+        { tipo: 'saldo', valor: 'muito' },
+      ],
+      call,
+    );
+    expect(bad?.kind).toBe('rejected');
+    expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(-5_000);
+    if (red?.kind !== 'balance_set') throw new Error('not set');
+    expect(await finance.deleteBalance(red.balance.id)).toBeNull(); // undo
+    expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(58_647);
+  });
+
   it('books many items said at once and tells what did not fit', async () => {
     const items = Array.from({ length: 22 }, (_, i) => ({
       tipo: 'gasto',

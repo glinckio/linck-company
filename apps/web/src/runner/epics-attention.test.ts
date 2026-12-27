@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boardLanes } from '../ui/modals/BoardView.tsx';
 import { attentionItems } from './attention.ts';
 import type { EpicTask, Plan } from './runner-api.ts';
-import { blockedBy, boardColumn } from './team-flow.ts';
+import { blockedBy, boardColumn, teamProject } from './team-flow.ts';
 
 const task = (id: string, status: EpicTask['status'], extra: Partial<EpicTask> = {}): EpicTask => ({
   id,
@@ -97,5 +97,34 @@ describe('epics on the board and in attention (ADR-0023)', () => {
     expect(lane?.cards[0]?.prUrl).toBe('https://github.com/acme/loja/pull/3');
     expect(lane?.cards[0]?.who).toBe('Natália');
     expect(lane?.cards[1]?.note).toBe('espera o merge de: Tarefa a');
+  });
+});
+
+describe('work whose project is not in this browser', () => {
+  const p = plan([item('AWAITING_APPROVAL', [])]);
+  const saved = {
+    id: 'p1',
+    name: 'Outro',
+    client: null,
+    kind: 'INTERNAL' as const,
+    floorId: p.request.floorId,
+    status: 'ACTIVE' as const,
+    description: '',
+    createdAtMinute: 0,
+    deadlineMinute: null,
+    budget: null,
+    repository: 'acme/loja',
+  };
+
+  it('uses the browser project when it is the same one', () => {
+    expect(teamProject(saved, 'p1', [], [p], 'plan_1')).toEqual({ project: saved, local: true });
+  });
+
+  it('describes the project from the plan when missing or when the id is another project', () => {
+    const expected = { local: false, project: { name: 'Loja', repository: 'acme/loja' } };
+    expect(teamProject(undefined, 'p1', [], [p], 'plan_1')).toMatchObject(expected);
+    const other = { ...saved, repository: 'acme/outro' };
+    expect(teamProject(other, 'p1', [], [p], 'plan_1')).toMatchObject(expected);
+    expect(teamProject(undefined, 'p1', [], [], 'plan_1').project).toBeNull();
   });
 });

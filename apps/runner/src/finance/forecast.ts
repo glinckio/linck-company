@@ -1,10 +1,11 @@
-import { addMonths, type FinanceBook, isSettled } from './book.ts';
+import { accountBalance, addMonths, type FinanceBook, isSettled } from './book.ts';
 
 /**
  * "Will the money last until payday?" (ADR-0021). Pure arithmetic on the book, so the
  * accountant never has to add numbers in his head: the cycle runs from the last salary to the
  * next one (the active recurring income of category "Salário"); without one, the calendar
- * month. The book does not know the bank balance: only what was entered counts.
+ * month. With an account balance given by the director, what is left starts from it; without one,
+ * only what was entered in the cycle counts.
  */
 export interface Forecast {
   today: string;
@@ -24,6 +25,8 @@ export interface Forecast {
   /** Recurring items still to come before payday (not entered yet). */
   pendingExpenseCents: number;
   pendingIncomeCents: number;
+  /** Money in the account today; null when he never told it. */
+  accountCents: number | null;
   /** What is left for the rest of the cycle (may be negative). */
   availableCents: number;
   perDayCents: number;
@@ -96,11 +99,11 @@ export function forecast(book: FinanceBook, today: string): Forecast {
     }
   }
 
+  const accountCents = accountBalance(book, today);
   const availableCents =
-    incomeCents +
+    (accountCents ?? incomeCents - spentCents) +
     plannedIncomeCents +
     pendingIncomeCents -
-    spentCents -
     plannedExpenseCents -
     pendingExpenseCents;
   const perDayCents = availableCents > 0 ? Math.floor(availableCents / daysLeft) : 0;
@@ -119,6 +122,7 @@ export function forecast(book: FinanceBook, today: string): Forecast {
     plannedIncomeCents,
     pendingExpenseCents,
     pendingIncomeCents,
+    accountCents,
     availableCents,
     perDayCents,
     perWeekCents: perDayCents * 7,

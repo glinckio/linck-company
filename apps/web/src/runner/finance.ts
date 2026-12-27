@@ -59,6 +59,16 @@ export function parseAmount(raw: string): number | null {
   return n > 0 ? n : null;
 }
 
+/** Like `parseAmount`, but a balance may be zero or negative ("-120,50"). */
+export function parseBalance(raw: string): number | null {
+  const s = raw.trim();
+  const negative = /^[-−]/.test(s);
+  const digits = negative ? s.slice(1) : s;
+  if (/^(r\$)?\s*0+([.,]0{1,2})?$/i.test(digits.trim())) return 0;
+  const n = parseAmount(digits);
+  return n === null ? null : negative ? -n : n;
+}
+
 /** Change against last month, for the overview ("+12%"); null when there is no base. */
 export function change(now: number, before: number): string | null {
   if (before === 0) return null;
@@ -127,6 +137,8 @@ export const deleteEntry = (id: string) => send(`entries/${id}/delete`, {});
 export const addRecurring = (item: NewRecurring) => send('recurring', item);
 export const updateRecurring = (id: string, item: NewRecurring) => send(`recurring/${id}`, item);
 export const deleteRecurring = (id: string) => send(`recurring/${id}/delete`, {});
+export const setBalance = (amount: number) => send('balance', { amount });
+export const deleteBalance = (id: string) => send(`balance/${id}/delete`, {});
 export const setBudget = (category: string, monthly: number) =>
   send('budgets', { category, monthly });
 export const askAccountant = (accountant: { employeeId: string; agentName: string }) =>

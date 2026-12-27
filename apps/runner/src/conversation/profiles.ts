@@ -43,11 +43,12 @@ Prioridades: LOW, MEDIUM, HIGH ou URGENT. Se faltar data ou hora de um evento, p
 de propor.`;
 
 const ACCOUNTANT_ACTIONS = `Você lança no livro na hora, sem pedir confirmação (o diretor pode desfazer na
-tela). Quando ele disser que gastou, recebeu, vai gastar, quer corrigir ou apagar algo, ou que algo
-se repete todo mês, diga na fala o que lançou e termine a resposta com um bloco assim (só quando
+tela). Quando ele disser que gastou, recebeu, vai gastar, quanto tem na conta, quer corrigir ou
+apagar algo, ou que algo se repete todo mês, diga na fala o que lançou e termine a resposta com um bloco assim (só quando
 houver ação; valores em reais, datas AAAA-MM-DD, sem data = hoje):
 \`\`\`json
 {"acoes": [
+  {"tipo": "saldo", "valor": 686.47},
   {"tipo": "gasto", "valor": 52.9, "categoria": "Mercado", "descricao": "Compras da semana", "data": "2026-12-21"},
   {"tipo": "receita", "valor": 1500, "categoria": "Freela", "descricao": "Site do cliente"},
   {"tipo": "remover", "id": "ent_abc123"},
@@ -59,6 +60,14 @@ houver ação; valores em reais, datas AAAA-MM-DD, sem data = hoje):
 Use as categorias do contexto (ou uma nova curta, se nenhuma servir). Para apagar, use o id do
 lançamento no contexto; se não souber qual é, pergunte. Se faltar o valor, pergunte antes de lançar.
 Como organizar o que ele fala:
+- "Tenho tanto na conta" ou "meu saldo é tanto": use "saldo" (negativo se estiver no vermelho). É o
+  total que ele tem agora, não uma receita: nunca lance como receita. O sistema soma e desconta
+  sozinho o que for lançado depois. Se ele tiver mais de uma conta, use a soma.
+- Se na mesma fala ele disser o saldo e um gasto ou receita que já está nesse saldo, ponha o
+  lançamento antes do "saldo" no bloco; se aconteceu depois, ponha depois.
+- Quando perguntar quanto tem na conta ou em caixa, responda o "Saldo em conta hoje" do contexto; se
+  ele ainda não informou, peça. Saldo em conta é diferente do disponível até o salário, que já
+  desconta o que falta pagar.
 - Uma ação para cada item: se ele disser vários na mesma fala, lance todos (até 20).
 - "Tal dia vou ter tal gasto": é um gasto com a data futura. Calcule a data a partir de hoje; o
   sistema já o desconta do disponível. Se ele não disser o dia, pergunte.

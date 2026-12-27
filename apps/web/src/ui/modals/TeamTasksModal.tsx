@@ -23,6 +23,7 @@ import {
   planDone,
   STEP_LABEL,
   teamFor,
+  teamProject,
 } from '../../runner/team-flow.ts';
 import { useFlowsPolling } from '../panels/ProjectsPanel.tsx';
 import { Modal } from '../shared/Modal.tsx';
@@ -86,13 +87,17 @@ export function TeamTasksModal({
   focus?: { kind: 'plan' | 'flow' | 'board'; id: string };
 }) {
   useFlowsPolling();
-  const project = useSimStore((s) => s.projects.find((p) => p.id === projectId));
   const allFlows = useFlowsStore((s) => s.flows);
   const allPlans = useFlowsStore((s) => s.plans);
   const loadError = useFlowsStore((s) => s.error);
   const connected = useRunnerStore((s) => s.url !== null);
-  const flows = flowsOf(allFlows, projectId);
-  const plans = plansOf(allPlans, projectId);
+  const saved = useSimStore((s) => s.projects.find((p) => p.id === projectId));
+  const { project, local } = teamProject(saved, projectId, allFlows, allPlans, focus?.id);
+  // Another browser's project may share the id with one of this browser: only the same repository.
+  const same = (r: { repository?: string }) =>
+    local || !r.repository || r.repository === project?.repository;
+  const flows = flowsOf(allFlows, projectId).filter((f) => same(f.request));
+  const plans = plansOf(allPlans, projectId).filter((p) => same(p.request));
   const planOfFlow = new Map<string, Plan>();
   for (const p of plans) {
     for (const i of p.items) {
@@ -124,7 +129,15 @@ export function TeamTasksModal({
     if (focus?.kind === 'board') return 'board';
     return plans.length > 0 || oneOff.length === 0 ? 'plans' : 'tasks';
   });
-  if (!project) return null;
+  if (!project) {
+    return (
+      <Modal title="Equipe de agentes" onClose={close} testId="team-tasks">
+        <p data-testid="team-missing" className="text-sm">
+          Este trabalho não está mais no runner, e o projeto dele não existe neste navegador.
+        </p>
+      </Modal>
+    );
+  }
 
   const attention = attentionItems(flows, plans);
   const waits = (kind: 'plan' | 'flow', id: string) =>
@@ -189,7 +202,14 @@ export function TeamTasksModal({
   return (
     <Modal title={`${project.name} · Equipe de agentes`} onClose={close} testId="team-tasks" fill>
       <div className="shrink-0">
-        <ProjectHeader project={project} />
+        {local ? (
+          <ProjectHeader project={project} />
+        ) : (
+          <p data-testid="team-other-browser" className="text-xs text-ink-soft">
+            {project.repository} · Projeto criado em outro navegador ou endereço: ele não aparece na
+            lista daqui, mas você acompanha e aprova o trabalho normalmente.
+          </p>
+        )}
         {!connected && (
           <p data-testid="team-flows-offline" className="mt-3 text-xs text-ink-soft">
             Conecte o runner na Contabilidade (Marcos, 1º andar) para a equipe trabalhar.

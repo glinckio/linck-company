@@ -318,6 +318,13 @@ describe('runner HTTP API', () => {
       200,
     );
     expect((await post('/finance/entries/nada/delete', {})).status).toBe(404);
+    expect((await post('/finance/balance', { amount: 'x' })).status).toBe(400);
+    const told = await post('/finance/balance', { amount: -12.5, today: '2026-12-17' });
+    expect(told.status).toBe(201);
+    const balance = ((await told.json()) as { value: { id: string; amountCents: number } }).value;
+    expect(balance.amountCents).toBe(-1250);
+    expect((await post(`/finance/balance/${balance.id}/delete`, {})).status).toBe(200);
+    expect((await post(`/finance/balance/${balance.id}/delete`, {})).status).toBe(404);
     expect(
       (
         await post('/finance/recurring', {
