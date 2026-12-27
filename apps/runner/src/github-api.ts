@@ -26,9 +26,40 @@ export interface RepositoryCreator {
   ): Promise<{ fullName: string; url: string }>;
 }
 
+/** A repository the floor's token can see (ADR-0022: the project manager counts and names them). */
+export interface RepositorySummary {
+  fullName: string;
+  private: boolean;
+  description: string | null;
+  language: string | null;
+  pushedAt: string | null;
+  id?: number;
+  url?: string;
+  defaultBranch?: string;
+}
+
+/** The account behind a floor's token, for the browser's Connections (no token leaves). */
+export interface GitHubAccountInfo {
+  login: string;
+  name: string | null;
+  repos: RepositorySummary[];
+}
+
+export interface AccountReader {
+  account(token: string): Promise<GitHubAccountInfo>;
+}
+
+export interface RepositoryLister {
+  list(token: string): Promise<RepositorySummary[]>;
+}
+
 export class GitHubError extends Error {}
 
-export class GitHubPullRequests implements PullRequestHost, RepositoryCreator {
+const MAX_LIST_PAGES = 5;
+
+export class GitHubPullRequests
+  implements PullRequestHost, RepositoryCreator, RepositoryLister, AccountReader
+{
   private readonly apiUrl: string;
 
   constructor(apiUrl: string) {
@@ -67,6 +98,48 @@ export class GitHubPullRequests implements PullRequestHost, RepositoryCreator {
       throw new GitHubError(`não consegui ler o repositório ${repository} (HTTP ${status})`);
     }
     return branch;
+  }
+
+  /** Repositories of the token's account, most recently pushed first (up to 500). */
+  async list(token: string): Promise<RepositorySummary[]> {
+    const out: RepositorySummary[] = [];
+    for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+      const { status, json } = await this.call(
+        token,
+        `/user/repos?per_page=100&sort=pushed&page=${page}`,
+      );
+      if (status !== 200 || !Array.isArray(json)) {
+        throw new GitHubError(`não consegui listar os repositórios (HTTP ${status})`);
+      }
+      for (const r of json as Array<Record<string, unknown>>) {
+        if (typeof r.full_name !== 'string') continue;
+        out.push({
+          fullName: r.full_name,
+          private: r.private === true,
+          description: typeof r.description === 'string' ? r.description : null,
+          language: typeof r.language === 'string' ? r.language : null,
+          pushedAt: typeof r.pushed_at === 'string' ? r.pushed_at : null,
+          ...(typeof r.id === 'number' ? { id: r.id } : {}),
+          ...(typeof r.html_url === 'string' ? { url: r.html_url } : {}),
+          ...(typeof r.default_branch === 'string' ? { defaultBranch: r.default_branch } : {}),
+        });
+      }
+      if (json.length < 100) break;
+    }
+    return out;
+  }
+
+  async account(token: string): Promise<GitHubAccountInfo> {
+    const { status, json } = await this.call(token, '/user');
+    const u = json as { login?: unknown; name?: unknown } | null;
+    if (status !== 200 || typeof u?.login !== 'string') {
+      throw new GitHubError(`o GitHub recusou o token deste andar (HTTP ${status})`);
+    }
+    return {
+      login: u.login,
+      name: typeof u.name === 'string' ? u.name : null,
+      repos: await this.list(token),
+    };
   }
 
   async create(

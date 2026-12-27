@@ -1,0 +1,31 @@
+{
+  "audio": "ts7-voz.mp3",
+  "out": "src/ts7/timings.ts",
+  "spoken": {
+    "10x": "dez vezes",
+    "6": "seis",
+    "7": "sete",
+    "1,5": "um e meio",
+    "78": "setenta e oito",
+    "VS": "vê ésse",
+    "Go": "gô",
+    "tsc": "tê ésse cê",
+    "API": "a pê i"
+  },
+  "segments": [
+    { "scene": "hook", "text": "O TypeScript ficou 10x mais rápido." },
+    { "scene": "hook", "text": "E não foi otimização." },
+    { "scene": "rewrite", "text": "Até a versão 6, o compilador do TypeScript era escrito em TypeScript." },
+    { "scene": "rewrite", "text": "Na versão 7, a Microsoft reescreveu tudo em Go." },
+    { "scene": "bench", "text": "No código do VS Code, com 1,5 milhão de linhas," },
+    { "scene": "bench", "text": "a checagem caiu de quase 78 segundos para 7 e meio." },
+    { "scene": "why", "text": "Por quê?" },
+    { "scene": "why", "text": "Go vira código nativo e roda em vários núcleos do processador ao mesmo tempo." },
+    { "scene": "why", "text": "O compilador antigo usava praticamente um só." },
+    { "scene": "howto", "text": "Pra usar, é só atualizar o pacote typescript." },
+    { "scene": "howto", "text": "O comando continua o mesmo:" },
+    { "scene": "howto", "text": "tsc." },
+    { "scene": "howto", "text": "Só cuidado com plugins que usam a API do compilador." },
+    { "scene": "cta", "text": "Segue pra mais programação explicada em menos de um minuto." }
+  ]
+}

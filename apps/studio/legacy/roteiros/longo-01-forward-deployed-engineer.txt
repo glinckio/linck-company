@@ -1,0 +1,115 @@
+VÍDEO LONGO #1 — Forward Deployed Engineer: o cargo de dev que mais cresce com IA
+Formato: horizontal 1920x1080, ~8 a 9 minutos, voz feminina (a mesma do IA por Dentro)
+
+COMO GERAR NO ELEVENLABS
+- Gere uma parte por vez (são 8) e salve como fde-01.mp3, fde-02.mp3 ... fde-08.mp3
+- Cole só o texto de cada parte, sem o título "PARTE X"
+- Use a mesma voz e as mesmas configurações em todas, pra não mudar o tom no meio
+
+
+==================== PARTE 1 — Abertura ====================
+
+Em abril de 2025, o Indeed tinha pouco mais de seiscentas vagas com um nome de cargo bem estranho: Forward Deployed Engineer. Um ano depois, em abril de 2026, eram mais de cinco mil.
+
+Enquanto isso, o número de vagas de programador no geral continua abaixo do que era antes da pandemia.
+
+Então, ao mesmo tempo que muita gente diz que a IA vai acabar com o trabalho de dev, tem um cargo de dev crescendo mais rápido que quase qualquer outro. E ele existe justamente por causa da IA.
+
+Neste vídeo, eu vou te explicar o que esse profissional faz, por que as empresas de IA estão desesperadas atrás dele, quanto paga, e o que você precisa saber pra chegar lá.
+
+
+==================== PARTE 2 — O que é ====================
+
+Forward Deployed Engineer, ou FDE, quer dizer algo como engenheiro implantado na linha de frente. O nome vem do vocabulário militar, e faz sentido.
+
+Um dev comum trabalha dentro da empresa, construindo o produto pra todo mundo. O FDE vai pra dentro do cliente. Ele senta junto com a equipe do cliente, entende o problema de verdade, e escreve o código que faz o produto funcionar naquele lugar específico.
+
+Não é vendedor, e não é suporte. É programador. Só que um programador que escreve código no meio da bagunça real de uma empresa: sistema antigo, banco de dados sem documentação, planilha que ninguém sabe quem criou, e uma regra de negócio que só existe na cabeça de um funcionário.
+
+Quem inventou esse cargo foi a Palantir, uns quinze anos atrás. Ela vendia software de análise de dados pra governos e grandes empresas, e percebeu que o software sozinho não resolvia nada. Precisava de alguém lá dentro, adaptando tudo.
+
+Por muito tempo, isso foi meio que uma esquisitice da Palantir. Até a IA generativa aparecer.
+
+
+==================== PARTE 3 — Por que explodiu agora ====================
+
+Toda empresa grande quer usar IA. Elas compram acesso aos modelos, montam um projeto piloto, fazem uma demonstração bonita pra diretoria... e param por aí.
+
+Em 2025, um estudo do MIT chamou bastante atenção ao dizer que a grande maioria dos projetos piloto de IA generativa nas empresas não estava gerando resultado nenhum. O número que circulou foi noventa e cinco por cento.
+
+O problema quase nunca é o modelo. O modelo é bom. O problema é tudo em volta dele.
+
+A IA precisa acessar os dados certos da empresa, e esses dados estão espalhados em dez sistemas diferentes. Ela precisa respeitar permissão: o estagiário não pode ver o salário do diretor. Ela precisa ser testada com casos reais, não com três perguntas de exemplo. E alguém precisa medir se ela está acertando ou não.
+
+Isso não se resolve com um tutorial. Resolve com alguém que entende de IA e de software, sentado do lado de quem vai usar.
+
+Por isso a OpenAI, a Anthropic, o Google e a Meta montaram times inteiros de FDE. A Amazon criou uma organização só pra isso no meio de 2026, com um bilhão de dólares de investimento. E a Salesforce falou em chegar perto de mil FDEs.
+
+A lógica é simples: a empresa de IA só ganha dinheiro de verdade quando o cliente usa o produto todo dia. E quem leva o cliente do piloto até o uso diário é o FDE.
+
+
+==================== PARTE 4 — Um dia de trabalho ====================
+
+Pra ficar mais concreto, imagina o seguinte.
+
+Um banco quer um assistente de IA que ajude os atendentes a responder dúvidas sobre os produtos do banco. Eles já testaram, e o resultado foi ruim: a IA respondia coisa genérica, às vezes errada, e ninguém confiava.
+
+O FDE chega e a primeira coisa que ele faz não é programar. É ouvir. Ele passa uns dias acompanhando os atendentes, vendo quais perguntas aparecem de verdade e onde ficam as respostas certas.
+
+Aí ele descobre que metade das regras está num sistema antigo que só tem uma API de dez anos atrás. Ele escreve a integração. Descobre que tem documento desatualizado misturado com documento novo. Ele cria um filtro. Descobre que o atendente precisa ver de onde veio a resposta, senão não confia. Ele muda a interface pra mostrar a fonte.
+
+Depois ele monta uma bateria de testes com centenas de perguntas reais, e roda toda vez que muda alguma coisa, pra saber se melhorou ou piorou.
+
+E tem uma parte que pouca gente fala: tudo que ele aprende ali volta pra empresa de IA. Se ele teve que construir a mesma gambiarra em três clientes diferentes, isso vira uma funcionalidade do produto. O FDE é o sensor da empresa no mundo real.
+
+
+==================== PARTE 5 — Quanto paga ====================
+
+Agora, a parte que todo mundo quer saber.
+
+Os números mais confiáveis são os que aparecem nas próprias vagas. Nos Estados Unidos, a OpenAI anuncia salário base entre cento e oitenta e cinco mil e trezentos mil dólares por ano pra maioria das vagas de FDE. A Anthropic, em vagas mais sêniores, anuncia entre duzentos e oitenta e trezentos e vinte mil.
+
+E isso é só o salário base. Nessas empresas, as ações podem quase dobrar o valor total.
+
+Você vai ver por aí manchete falando em FDE ganhando um milhão de dólares por ano. Desconfia. Isso existe pra pouquíssima gente, em cargo muito sênior, e muitas vezes nem tem vaga publicada que comprove.
+
+Olhando o mercado inteiro, e não só as empresas famosas, a mediana fica por volta de duzentos e vinte e cinco mil dólares por ano no total.
+
+E sim, a maior parte dessas vagas ainda está lá fora. Mas o problema que o FDE resolve existe em qualquer empresa que está tentando colocar IA pra funcionar, inclusive aqui no Brasil. O nome do cargo pode até mudar, mas a função vai chegar.
+
+
+==================== PARTE 6 — O que precisa saber ====================
+
+Então, o que uma pessoa precisa saber pra ser FDE?
+
+Primeiro, programar bem, de verdade. Não é cargo de quem só sabe montar prompt. Python aparece em dois terços das vagas. E você precisa ser o tipo de dev que consegue entrar num código que não é seu e entender rápido o que está acontecendo.
+
+Segundo, saber construir coisas com modelos de IA. Conectar um modelo aos dados de uma empresa, dar ferramentas pra ele, controlar o que ele pode e não pode acessar. Isso aparece cada vez mais nas vagas.
+
+Terceiro, e esse é o que mais pega: saber medir. Saber montar um conjunto de testes e provar com número se o sistema está bom. Quem só diz que achou que ficou melhor não dura muito nesse cargo.
+
+E quarto, uma coisa que não é técnica: conversar com gente. Você vai explicar coisa complicada pra quem não é da área, vai ouvir reclamação, vai negociar o que dá pra fazer no prazo. E vai viajar. Em boa parte das vagas, tem viagem pra visitar cliente.
+
+
+==================== PARTE 7 — O lado ruim ====================
+
+Mas não é só coisa boa, e vale falar disso.
+
+Tem gente que diz que FDE é só consultoria com nome bonito. E tem um pouco de verdade nisso. Muito do trabalho é específico de um cliente, e quando você vai pra outro, começa quase do zero.
+
+O ritmo também é puxado. Você está na frente do cliente, com prazo, com expectativa alta, e muitas vezes com o próprio produto ainda imaturo. Quando algo dá errado, você está lá.
+
+E como todo cargo que vira moda, tem empresa usando o nome FDE pra vaga que, no fundo, é suporte técnico ou pré-venda. Lê a descrição da vaga com calma antes de se animar.
+
+Mesmo assim, o motivo pelo qual esse cargo existe é real. A IA ficou muito boa, mas colocar ela pra funcionar dentro de uma empresa de verdade continua sendo trabalho de gente.
+
+
+==================== PARTE 8 — Fechamento ====================
+
+No fim das contas, o FDE mostra uma coisa interessante sobre o futuro da programação.
+
+O valor está menos em escrever cada linha de código e mais em entender o problema, juntar as peças e garantir que funciona no mundo real. A IA ajuda a escrever o código. Mas alguém ainda precisa saber qual código escrever, onde, e por quê.
+
+Se você é dev e está preocupado com o que a IA vai fazer com a sua carreira, talvez a pergunta certa seja outra: quais problemas só alguém como você consegue resolver?
+
+Se esse vídeo te ajudou, se inscreve no canal. Aqui a gente fala de programação e IA de um jeito que faz sentido. E me conta nos comentários: você toparia trabalhar como FDE?

@@ -1,5 +1,5 @@
 import { sumUsage } from './engine/claude-code.ts';
-import { FINAL_STATUSES, type Floor, type Run, type TokenUsage } from './types.ts';
+import { FINAL_STATUSES, type Run, type RunFloor, type TokenUsage } from './types.ts';
 
 /**
  * The accountant's books (ADR-0015): what the agents spent, from the runs the runner kept.
@@ -19,9 +19,9 @@ export interface Ledger {
   estimate: true;
   currency: 'USD';
   totals: SpendLine;
-  byFloor: Array<SpendLine & { floorId: Floor }>;
+  byFloor: Array<SpendLine & { floorId: RunFloor }>;
   byAgent: Array<
-    SpendLine & { employeeId: string; agentName: string; role: string; floorId: Floor }
+    SpendLine & { employeeId: string; agentName: string; role: string; floorId: RunFloor }
   >;
   /** Local day (`YYYY-MM-DD`, shifted by `tzOffsetMinutes`), oldest first. */
   byDay: Array<SpendLine & { day: string }>;
@@ -63,7 +63,7 @@ export function buildLedger(runs: readonly Run[], opts: LedgerOptions): Ledger {
   const until = opts.now;
   const since = new Date(until.getTime() - opts.days * 86_400_000);
   const totals = emptyLine();
-  const floors = new Map<Floor, SpendLine & { floorId: Floor }>();
+  const floors = new Map<RunFloor, SpendLine & { floorId: RunFloor }>();
   const agents = new Map<string, Ledger['byAgent'][number]>();
   const days = new Map<string, SpendLine & { day: string }>();
   const models = new Map<string, SpendLine & { model: string }>();

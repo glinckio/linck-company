@@ -44,6 +44,22 @@ describe('RunManager', () => {
     expect(store.eventsOf(run.id).at(-1)?.event).toEqual({ kind: 'status', status: 'SUCCEEDED' });
   });
 
+  it('commits what the agent left uncommitted and pushes it, as the agent', async () => {
+    const { gh, manager, store } = await setup(new FakeEngine({ commit: true, editOnly: true }));
+    const run = await manager.submit({ ...baseRequest, push: true });
+    const done = await manager.settled(run.id);
+    expect(done?.result).toMatchObject({ commits: 1, pushedBranch: run.branch });
+    expect(sh(['log', '-1', '--format=%an|%s', run.branch], gh.bare)).toBe(
+      'Natália Freitas (IA)|chore: changes left uncommitted by Natália Freitas',
+    );
+    expect(sh(['show', `${run.branch}:README.md`], gh.bare)).toContain('Editado sem commit');
+    const logs = store.eventsOf(run.id).map((e) => e.event);
+    expect(logs).toContainEqual({
+      kind: 'log',
+      text: 'O runner commitou as alterações que o agente deixou sem commit.',
+    });
+  });
+
   it('does not push when not asked or when there is nothing new', async () => {
     const { gh, manager } = await setup(new FakeEngine({ commit: false }));
     const run = await manager.submit({ ...baseRequest, push: true });

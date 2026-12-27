@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { type PanelKey, useUiStore } from '../bridge/ui-store.ts';
 import { startCalendarAutoSync } from '../calendar/calendar-store.ts';
+import { followRunnerGitHub } from '../github/github-store.ts';
 import { startAgentActivitySync } from '../runner/agent-activity.ts';
 import { THEME_IDS } from '../theme/themes.ts';
 import { CameraPanel } from '../ui/controls/CameraPanel.tsx';
@@ -8,7 +9,9 @@ import { ConnectionsModal } from '../ui/modals/ConnectionsModal.tsx';
 import { EventModal } from '../ui/modals/EventModal.tsx';
 import { FinanceModal } from '../ui/modals/FinanceModal.tsx';
 import { MeetingModal } from '../ui/modals/MeetingModal.tsx';
+import { StudioModal } from '../ui/modals/StudioModal.tsx';
 import { TeamTasksModal } from '../ui/modals/TeamTasksModal.tsx';
+import { AttentionBar } from '../ui/overlays/AttentionBar.tsx';
 import { EventLog } from '../ui/panels/EventLog.tsx';
 import { Inspector } from '../ui/panels/Inspector.tsx';
 import { SidePanel } from '../ui/panels/SidePanel.tsx';
@@ -20,6 +23,11 @@ import { FLOORS } from '../world3d/floors.ts';
 const OfficeScene = lazy(() => import('../world3d/scene/OfficeScene.tsx'));
 const SceneLabels = lazy(() =>
   import('../ui/overlays/SceneLabels.tsx').then((m) => ({ default: m.SceneLabels })),
+);
+
+// The call window (2D avatar, speech) loads only when a call starts (ADR-0020).
+const ConversationModal = lazy(() =>
+  import('../conversation/ConversationModal.tsx').then((m) => ({ default: m.ConversationModal })),
 );
 
 const PANEL_KEYS: Record<string, PanelKey> = { p: 'side', e: 'events', c: 'camera' };
@@ -34,6 +42,8 @@ export function App() {
   const panels = useUiStore((s) => s.panels);
   const focusMode = useUiStore((s) => s.focusMode);
   const modal = useUiStore((s) => s.modal);
+
+  useEffect(() => followRunnerGitHub(), []);
 
   useEffect(() => {
     startCalendarAutoSync();
@@ -91,6 +101,9 @@ export function App() {
       ) : (
         <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-4">
           <TopBar />
+          <div className="flex justify-center">
+            <AttentionBar />
+          </div>
           <div className="flex min-h-0 flex-1 items-start justify-between gap-3">
             <div className="flex max-h-full min-h-0 flex-col gap-3">
               <SidePanel />
@@ -110,6 +123,12 @@ export function App() {
       {modal?.kind === 'event' && <EventModal day={modal.day} />}
       {modal?.kind === 'connections' && <ConnectionsModal floor={modal.floor} />}
       {modal?.kind === 'finance' && <FinanceModal />}
+      {modal?.kind === 'studio' && <StudioModal />}
+      {modal?.kind === 'call' && (
+        <Suspense fallback={null}>
+          <ConversationModal key={modal.employeeId} employeeId={modal.employeeId} />
+        </Suspense>
+      )}
       {modal?.kind === 'meeting' && (
         <MeetingModal
           key={modal.meetingId ?? 'new'}
@@ -118,10 +137,11 @@ export function App() {
       )}
       {modal?.kind === 'team-tasks' && (
         <TeamTasksModal
-          key={modal.projectId}
+          key={`${modal.projectId}:${modal.focus?.id ?? ''}`}
           projectId={modal.projectId}
           {...(modal.create ? { create: true } : {})}
           {...(modal.planGoal ? { planGoal: modal.planGoal } : {})}
+          {...(modal.focus ? { focus: modal.focus } : {})}
         />
       )}
     </div>

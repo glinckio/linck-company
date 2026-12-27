@@ -31,6 +31,8 @@ export interface RecurringItem {
   active: boolean;
   /** First month it applies (`YYYY-MM`). */
   startMonth: string;
+  /** Months whose entry was deleted or moved away: it is not created again. */
+  skippedMonths?: string[];
   createdAt: string;
 }
 
@@ -114,6 +116,18 @@ export function toCents(v: unknown): number | null {
   return cents;
 }
 
+/** The item's entry of `month` exists, or was deleted on purpose. */
+export const isSettled = (book: FinanceBook, item: RecurringItem, month: string) =>
+  (item.skippedMonths ?? []).includes(month) ||
+  book.entries.some((e) => e.recurringId === item.id && e.date.slice(0, 7) === month);
+
+/** The director removed (or moved to another month) this entry: do not create it again. */
+export function skipMonth(book: FinanceBook, entry: FinanceEntry): void {
+  const item = book.recurring.find((r) => r.id === entry.recurringId);
+  if (!item) return;
+  item.skippedMonths = [...new Set([...(item.skippedMonths ?? []), entry.date.slice(0, 7)])];
+}
+
 /**
  * Creates the entries of recurring items whose day has come (up to `today`, `YYYY-MM-DD`).
  * Idempotent: one entry per item and month. Returns how many were created.
@@ -126,10 +140,7 @@ export function materialize(book: FinanceBook, today: string): number {
     if (!item.active) continue;
     for (let month = item.startMonth; month <= thisMonth; month = addMonths(month, 1)) {
       if (month === thisMonth && item.dayOfMonth > day) break;
-      const exists = book.entries.some(
-        (e) => e.recurringId === item.id && e.date.slice(0, 7) === month,
-      );
-      if (exists) continue;
+      if (isSettled(book, item, month)) continue;
       book.entries.push({
         id: newId('ent'),
         date: `${month}-${String(item.dayOfMonth).padStart(2, '0')}`,

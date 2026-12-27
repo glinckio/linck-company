@@ -178,6 +178,23 @@ function ProjectCard({
         {p.repository && connected && (
           <button
             type="button"
+            data-testid="project-board"
+            title="Épicos e tarefas da equipe, com os PRs"
+            className={btn}
+            onClick={() =>
+              useUiStore.getState().openModal({
+                kind: 'team-tasks',
+                projectId: p.id,
+                focus: { kind: 'board', id: '' },
+              })
+            }
+          >
+            Board
+          </button>
+        )}
+        {p.repository && connected && (
+          <button
+            type="button"
             data-testid="project-new-task"
             title="Nova tarefa para a equipe"
             className={btnPrimary}

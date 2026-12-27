@@ -1,0 +1,134 @@
+/*
+ * 2D call avatar (ADR-0020). State and mouth come from data attributes set by
+ * SvgAvatarRenderer; motion is CSS only (no AI, no per-frame React work).
+ */
+.av-root {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.av-root .av-breathe {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: av-breathe 4.6s ease-in-out infinite;
+}
+
+.av-root .av-head {
+  transform-box: view-box;
+  transform-origin: 320px 205px;
+  transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.av-root .av-sway {
+  transform-box: view-box;
+  transform-origin: 320px 205px;
+  animation: av-sway 7s ease-in-out infinite;
+}
+
+.av-root[data-state="speaking"] .av-sway {
+  animation-duration: 3.4s;
+}
+
+.av-root[data-state="listening"] .av-head {
+  transform: rotate(-2.2deg) translateY(-1px);
+}
+
+.av-root[data-state="thinking"] .av-head {
+  transform: rotate(2.4deg) translateY(1px);
+}
+
+.av-root .av-iris {
+  transition: transform 0.5s ease;
+}
+
+.av-root[data-state="thinking"] .av-iris {
+  transform: translate(2.4px, -2px);
+}
+
+.av-root[data-state="listening"] .av-iris {
+  transform: translate(0, 0.6px);
+}
+
+.av-root .av-brows {
+  transition: transform 0.4s ease;
+}
+
+.av-root[data-state="listening"] .av-brows {
+  transform: translateY(-2px);
+}
+
+.av-root .av-brow-l,
+.av-root .av-brow-r {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.4s ease;
+}
+
+.av-root[data-state="thinking"] .av-brow-l {
+  transform: translate(1px, 1.4px) rotate(5deg);
+}
+
+.av-root[data-state="thinking"] .av-brow-r {
+  transform: translate(-1px, 0.2px) rotate(-3deg);
+}
+
+/* Eyelids: closed for a blink only. */
+.av-root .av-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  transform: scaleY(0);
+  transition: transform 0.07s ease-in;
+}
+
+.av-root.av-blink .av-lid {
+  transform: scaleY(1);
+}
+
+/* Mouth poses: one visible at a time. */
+.av-root .av-mouth > g {
+  display: none;
+}
+
+.av-root[data-mouth="closed"] .av-m-closed,
+.av-root[data-mouth="small"] .av-m-small,
+.av-root[data-mouth="open"] .av-m-open {
+  display: inline;
+}
+
+@keyframes av-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.012);
+  }
+}
+
+@keyframes av-sway {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  30% {
+    transform: rotate(0.8deg) translateY(0.5px);
+  }
+  70% {
+    transform: rotate(-0.7deg) translateY(-0.3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-root .av-breathe,
+  .av-root .av-sway {
+    animation: none;
+  }
+  .av-root .av-head,
+  .av-root .av-iris,
+  .av-root .av-brows,
+  .av-root .av-brow-l,
+  .av-root .av-brow-r {
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-import type { ExternalAgendaSource, FloorId } from '@empresa/core';
+import type { ExternalAgendaSource, FloorId, ProjectFloorId } from '@empresa/core';
 import { useState } from 'react';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import {
@@ -16,9 +16,11 @@ import {
   syncGitHub,
   useGitHubStore,
 } from '../../github/github-store.ts';
+import { useRunnerStore } from '../../runner/runner-store.ts';
 import { floorName } from '../../world3d/floors.ts';
 import { Modal } from '../shared/Modal.tsx';
 import { btn, btnPrimary, input } from '../shared/ui.tsx';
+import { YouTubeCard } from './YouTubeCard.tsx';
 
 const SETUP: Record<ExternalAgendaSource, { env: string; steps: string }> = {
   GOOGLE: {
@@ -36,7 +38,7 @@ const STATUS: Record<Connection['status'] | GitHubStatus, string> = {
   error: 'Erro',
 };
 
-const GITHUB_TITLE: Record<FloorId, string> = {
+const GITHUB_TITLE: Record<ProjectFloorId, string> = {
   'floor.1': 'GitHub pessoal · freelas e projetos pessoais',
   'floor.2': 'GitHub do trabalho',
 };
@@ -49,6 +51,16 @@ export function ConnectionsModal({ floor: asked }: { floor?: FloorId | undefined
   const close = () => useUiStore.getState().openModal(null);
   const viewed = useUiStore((s) => s.floor);
   const floor = asked ?? viewed;
+  if (floor === 'floor.3') {
+    return (
+      <Modal title={`Conexões · ${floorName(floor)}`} onClose={close} testId="connections-modal">
+        <p data-testid="floor3-connections-note" className="mb-3 text-xs text-ink-soft">
+          O 3º andar usa o runner (a conexão fica com o Marcos, no 1º andar) e o YouTube do canal.
+        </p>
+        <YouTubeCard />
+      </Modal>
+    );
+  }
   return (
     <Modal title={`Conexões · ${floorName(floor)}`} onClose={close} testId="connections-modal">
       {floor === 'floor.1' ? (
@@ -82,6 +94,8 @@ export function ConnectionsModal({ floor: asked }: { floor?: FloorId | undefined
 
 function GitHubCard({ floorId }: { floorId: FloorId }) {
   const conn = useGitHubStore((s) => s[floorId]);
+  const runner = useRunnerStore((s) => s.url !== null);
+  const viaRunner = conn.via === 'runner';
   const [token, setToken] = useState('');
   const busy = conn.status === 'connecting' || conn.status === 'syncing';
   const dot =
@@ -104,6 +118,7 @@ function GitHubCard({ floorId }: { floorId: FloorId }) {
       {conn.login && (
         <p className="mt-1 text-[11px] text-ink-soft">
           @{conn.login} · {conn.repos.length} repositório(s)
+          {viaRunner && <span data-testid={`github-${floorId}-via-runner`}> · pelo runner</span>}
           {conn.lastSync &&
             ` · atualizado ${new Date(conn.lastSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
         </p>
@@ -123,16 +138,23 @@ function GitHubCard({ floorId }: { floorId: FloorId }) {
           >
             Atualizar
           </button>
-          <button
-            type="button"
-            data-testid={`github-${floorId}-disconnect`}
-            className={btn}
-            disabled={busy}
-            onClick={() => disconnectGitHub(floorId)}
-          >
-            Desconectar
-          </button>
+          {!viaRunner && (
+            <button
+              type="button"
+              data-testid={`github-${floorId}-disconnect`}
+              className={btn}
+              disabled={busy}
+              onClick={() => disconnectGitHub(floorId)}
+            >
+              Desconectar
+            </button>
+          )}
         </div>
+      ) : runner ? (
+        <p data-testid={`github-${floorId}-runner-note`} className="mt-2 text-[11px] text-ink-soft">
+          O GitHub deste andar vem do runner, com o token do <code>.env</code> dele. Sem token deste
+          andar lá: coloque no <code>.env</code> do runner e suba de novo.
+        </p>
       ) : (
         <form
           className="mt-2 space-y-2"
@@ -164,7 +186,8 @@ function GitHubCard({ floorId }: { floorId: FloorId }) {
             Crie um <b>fine-grained token</b> em GitHub → Settings → Developer settings → Personal
             access tokens, com acesso aos repositórios deste andar e permissão{' '}
             <b>Contents: Read-only</b> (Metadata entra sozinho). O token fica só neste navegador, no
-            cofre deste andar.
+            cofre deste andar. Com o runner conectado (Marcos), não precisa: ele usa o token do{' '}
+            <code>.env</code> dele.
           </p>
         </form>
       )}

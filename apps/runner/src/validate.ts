@@ -39,7 +39,9 @@ export function isWorkBranch(value: string): boolean {
   return WORK_BRANCH.test(value) && !value.includes('..') && !value.endsWith('/');
 }
 
-export type ValidationResult = { ok: true; value: RunRequest } | { ok: false; error: string };
+/** A run asked over HTTP always works on a repository of the 1st or 2nd floor. */
+export type HttpRunRequest = RunRequest & { floorId: Floor };
+export type ValidationResult = { ok: true; value: HttpRunRequest } | { ok: false; error: string };
 
 const str = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim().length > 0 && v.length <= max;
@@ -94,7 +96,7 @@ export function validateRunRequest(body: unknown, maxTimeoutMinutes: number): Va
     return fail('timeoutMinutes');
   }
 
-  const value: RunRequest = {
+  const value: HttpRunRequest = {
     floorId: b.floorId as Floor,
     repository: b.repository,
     employeeId: b.employeeId.trim(),

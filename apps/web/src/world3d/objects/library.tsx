@@ -347,6 +347,115 @@ function Elevator() {
   );
 }
 
+/** Film camera on a tripod (lens towards +Z). */
+function FilmCamera() {
+  return (
+    <>
+      {[0, 1, 2].map((i) => {
+        const a = (i * Math.PI * 2) / 3;
+        return (
+          <Part
+            key={i}
+            geo="cylinder"
+            color={P.ink}
+            size={[0.05, 1.2, 0.05]}
+            position={[Math.sin(a) * 0.2, 0.58, Math.cos(a) * 0.2]}
+            rotation={[-Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3]}
+          />
+        );
+      })}
+      <Part color={P.charcoal} size={[0.3, 0.32, 0.55]} position={[0, 1.36, -0.02]} />
+      <Part color={P.ink} size={[0.12, 0.12, 0.34]} position={[0, 1.6, -0.04]} />
+      <Part
+        geo="cylinder"
+        color={P.ink}
+        size={[0.22, 0.24, 0.22]}
+        position={[0, 1.36, 0.36]}
+        rotation={[Math.PI / 2, 0, 0]}
+      />
+      <Part
+        geo="cylinder"
+        color={P.screen}
+        emissive={P.screenGlow}
+        emissiveIntensity={0.6}
+        size={[0.16, 0.02, 0.16]}
+        position={[0, 1.36, 0.485]}
+        rotation={[Math.PI / 2, 0, 0]}
+        castShadow={false}
+      />
+      {/* recording light */}
+      <Part
+        geo="sphere"
+        color="#f43f5e"
+        emissive="#f43f5e"
+        emissiveIntensity={1.6}
+        size={[0.06, 0.06, 0.06]}
+        position={[0.1, 1.55, 0.24]}
+        castShadow={false}
+      />
+    </>
+  );
+}
+
+/** Softbox on a stand (light towards +Z). */
+function StudioLight() {
+  return (
+    <>
+      <Part geo="cylinder" color={P.ink} size={[0.55, 0.04, 0.55]} position={[0, 0.02, 0]} />
+      <Part geo="cylinder" color={P.metal} size={[0.05, 1.8, 0.05]} position={[0, 0.92, 0]} />
+      <group position={[0, 1.9, 0]} rotation={[0.25, 0, 0]}>
+        <Part color={P.ink} size={[0.8, 0.8, 0.2]} />
+        <Part
+          color="#fff7e0"
+          emissive="#ffe9b0"
+          emissiveIntensity={1.1}
+          size={[0.72, 0.72, 0.02]}
+          position={[0, 0, 0.11]}
+          castShadow={false}
+        />
+      </group>
+    </>
+  );
+}
+
+/** Recording set: a dark wall with the channel's code block and a stool (front = +Z). */
+function StudioBackdrop() {
+  // The channel's lime over near-black (apps/studio theme); not a scene palette color.
+  const lime = '#9cf51c';
+  return (
+    <>
+      <Part color="#0d1117" size={[3.6, 2.3, 0.1]} position={[0, 1.15, 0]} />
+      <Part color="#161b22" size={[3.6, 0.03, 1.8]} position={[0, 0.015, 0.9]} />
+      {[
+        [-0.7, 1.75, 1.1],
+        [-0.45, 1.45, 1.4],
+        [-0.55, 1.15, 0.8],
+      ].map(([x = 0, y = 0, w = 1], i) => (
+        <Part
+          key={y}
+          color={i === 1 ? lime : '#8b949e'}
+          emissive={i === 1 ? lime : '#8b949e'}
+          emissiveIntensity={i === 1 ? 0.9 : 0.3}
+          size={[w, 0.1, 0.02]}
+          position={[x, y, 0.06]}
+          castShadow={false}
+        />
+      ))}
+      <Part
+        color={lime}
+        emissive={lime}
+        emissiveIntensity={1.2}
+        size={[3.6, 0.04, 0.04]}
+        position={[0, 2.32, 0.04]}
+        castShadow={false}
+      />
+      <Part geo="cylinder" color={P.wood} size={[0.42, 0.05, 0.42]} position={[0.7, 0.7, 1]} />
+      <Part geo="cylinder" color={P.ink} size={[0.07, 0.68, 0.07]} position={[0.7, 0.35, 1]} />
+      <Part geo="cylinder" color={P.ink} size={[0.4, 0.03, 0.4]} position={[0.7, 0.045, 1]} />
+    </>
+  );
+}
+
 export const FURNITURE: Record<ObjectKind, () => ReactElement> = {
   DESK: Desk,
   CHAIR: Chair,
@@ -362,4 +471,7 @@ export const FURNITURE: Record<ObjectKind, () => ReactElement> = {
   DOOR: Door,
   BOOKSHELF: Bookshelf,
   ELEVATOR: Elevator,
+  FILM_CAMERA: FilmCamera,
+  STUDIO_LIGHT: StudioLight,
+  STUDIO_BACKDROP: StudioBackdrop,
 };

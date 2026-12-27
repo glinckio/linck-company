@@ -471,7 +471,7 @@ describe('hiring and team management (Phase 4)', () => {
       }),
     ).toMatchObject({ ok: false, error: { code: 'WORKSTATION_TAKEN' } });
     const free = freeWorkstationIds(engine.getState(), INITIAL_LAYOUT);
-    expect(free.filter((id) => !id.startsWith('f2.'))).toEqual([
+    expect(free.filter((id) => !/^f[23]\./.test(id))).toEqual([
       'ws.prd.5',
       'ws.people',
       'ws.finance',
@@ -602,10 +602,10 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(migrated.value.company?.directorName).toBe('Diretor');
     expect(Object.values(migrated.value.agenda).every((a) => a.source === 'MANUAL')).toBe(true);
-    expect(migrated.value.layoutId).toBe('office.v3');
+    expect(migrated.value.layoutId).toBe('office.v4');
     expect(Object.values(migrated.value.projects).every((p) => p.floorId === 'floor.1')).toBe(true);
     expect(
       Object.values(migrated.value.employees).every((e) => e.employment === 'STAFF' && e.routine),
@@ -648,7 +648,7 @@ describe('persistence', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(Object.keys(migrated.value.agenda)).toEqual(['gg']);
   });
 
@@ -685,8 +685,8 @@ describe("the director's real company", () => {
     expect(s.company?.directorName).toBe('Gabriel Linck');
     const people = Object.values(s.employees).filter((e) => !e.agent);
     expect(people.map((e) => e.name)).toEqual(['Danielly Laise', 'Luana Lima']);
-    // 12 in the two dev teams + the accountant (ADR-0015).
-    expect(Object.values(s.employees).filter((e) => e.agent)).toHaveLength(13);
+    // 12 in the two dev teams + the accountant (ADR-0015) + 9 in the content house (ADR-0025).
+    expect(Object.values(s.employees).filter((e) => e.agent)).toHaveLength(22);
     expect(people[0]?.role).toBe('EXECUTIVE_ASSISTANT');
     expect(people[0]?.workstationId).toBe('ws.reception');
     expect(people[1]?.role).toBe('RECRUITER');
@@ -696,7 +696,7 @@ describe("the director's real company", () => {
     expect(Object.keys(s.recurringMeetings)).toHaveLength(0);
     // A full day runs without anyone else and the agents invent no work.
     engine.step(24 * 60);
-    expect(Object.keys(engine.getState().employees)).toHaveLength(15);
+    expect(Object.keys(engine.getState().employees)).toHaveLength(24);
     expect(Object.keys(engine.getState().tasks)).toHaveLength(0);
   });
 

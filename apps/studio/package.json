@@ -1,0 +1,26 @@
+{
+  "name": "@empresa/studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Video studio of the 3rd floor: Remotion compositions and visual library (ADR-0025).",
+  "scripts": {
+    "start": "node server/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "sfx": "node scripts/make-sfx.ts",
+    "check:video": "node scripts/check-video.ts",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts",
+    "render:legacy": "remotion render legacy/src/index.ts --public-dir=legacy/public"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.544",
+    "@remotion/google-fonts": "4.0.544",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.544"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0"
+  }
+}

@@ -1,0 +1,21 @@
+/** Channel identity (NaN Sentido): near-black green and lime; paper is the light contrast. */
+export const INK = {
+  bg: '#070b0a',
+  lime: '#9cf51c',
+  limeSide: '#5e9a0c',
+  limeTop: '#c8ff6b',
+  red: '#ff5c5c',
+  redSide: '#a02f35',
+  redTop: '#ff9a94',
+  text: '#f1f4ef',
+  dim: '#7d877f',
+  keyword: '#a78bfa',
+  number: '#f5b462',
+  func: '#7dd3fc',
+  paper: '#efe6d0',
+  paperSide: '#c7b98f',
+  paperLine: '#cbbf9f',
+  print: '#1d2a14',
+  printDim: '#7a7355',
+  printAccent: '#3f7a05',
+};

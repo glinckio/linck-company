@@ -24,11 +24,22 @@ export type Modal =
    * A project's agent-team tasks (ADR-0014); `create` opens the new-task form, `planGoal` the
    * new-plan form already filled (a meeting's minutes, ADR-0019).
    */
-  | { kind: 'team-tasks'; projectId: string; create?: boolean; planGoal?: string }
+  | {
+      kind: 'team-tasks';
+      projectId: string;
+      create?: boolean;
+      planGoal?: string;
+      /** Opens right on a plan or task (what waits for the director). */
+      focus?: { kind: 'plan' | 'flow' | 'board'; id: string };
+    }
   /** The director's finances and the agents' spend (ADR-0018). */
   | { kind: 'finance' }
   /** A client meeting (ADR-0019); without an id, the new-meeting form. */
   | { kind: 'meeting'; meetingId?: string }
+  /** The channel's studio (ADR-0025): the video in progress, decisions and schedule. */
+  | { kind: 'studio' }
+  /** Voice call with an employee (ADR-0020). */
+  | { kind: 'call'; employeeId: string }
   | null;
 
 interface UiState {

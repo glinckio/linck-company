@@ -73,6 +73,72 @@ async function setup(verdicts: { QA?: string[]; REV?: string[] } = {}) {
 
 const kinds = (f: Flow | undefined) => f?.steps.map((s) => `${s.kind}:${s.status}`) ?? [];
 
+describe('1st-floor product pipeline (ADR-0021)', () => {
+  it('runs PO → TL → approval → designer → design review → TL → Dev → TL review → PR', async () => {
+    const gh = fakeGitHub();
+    const config = testConfig(gh);
+    const runStore = new RunStore(config.dataDir);
+    await runStore.load();
+    const verdicts = ['MUDANÇAS']; // the design reviewer sends the first design back
+    const engine = new FakeEngine({
+      commit: (job) => job.allowedTools.includes('Edit'),
+      summary: (job) =>
+        job.prompt.includes('VEREDITO:')
+          ? `Revisão.\n\nVEREDITO: ${verdicts.shift() ?? 'APROVADO'}`
+          : `Documento: ${/Seu papel: ([^.]+)/.exec(job.prompt)?.[1] ?? '?'}`,
+    });
+    const runs = new RunManager(config, runStore, engine);
+    const store = new FlowStore(config.dataDir);
+    await store.load();
+    const host = new FakeHost();
+    const flows = new FlowManager(config, store, runs, host);
+    const request = validateFlowRequest(flowRequest);
+    if (!request.ok) throw new Error(request.error);
+    const { id } = await flows.start(request.value);
+    let flow = await flows.idle(id);
+    expect(flow?.status).toBe('AWAITING_APPROVAL');
+    expect(flow?.steps.map((s) => s.agentName)).toEqual(['Bruno Carvalho', 'Igor Batista']);
+    await flows.approve(id);
+    flow = await flows.idle(id);
+    expect(flow?.error).toBeNull();
+    expect(flow?.status).toBe('SUCCEEDED');
+    expect(kinds(flow)).toEqual([
+      'REQUIREMENTS:DONE',
+      'ARCHITECTURE:DONE',
+      'DESIGN:DONE',
+      'DESIGN_REVIEW:DONE',
+      'DESIGN:DONE',
+      'DESIGN_REVIEW:DONE',
+      'PLAN:DONE',
+      'IMPLEMENTATION:DONE',
+      'REVIEW:DONE',
+      'PULL_REQUEST:DONE',
+    ]);
+    expect(flow?.steps.map((s) => s.agentName)).toEqual([
+      'Bruno Carvalho',
+      'Igor Batista',
+      'Aline Moraes',
+      'Gustavo Reis',
+      'Aline Moraes',
+      'Gustavo Reis',
+      'Igor Batista',
+      'Natália Freitas',
+      'Igor Batista',
+      null,
+    ]);
+    // The second design got the reviewer's notes; the dev got the approved design.
+    expect(engine.jobs[4]?.prompt).toContain('Ajustes pedidos pelo revisor de UI/UX');
+    expect(engine.jobs[7]?.prompt).toContain('Design aprovado (UI/UX)');
+    // The tech lead may run the tests only when reviewing code.
+    expect(engine.jobs[6]?.allowedTools.some((t) => t.includes('npm'))).toBe(false);
+    expect(engine.jobs[8]?.allowedTools).toContain('Bash(npm test)');
+    // Designers never write files.
+    for (const j of [engine.jobs[2], engine.jobs[3]]) expect(j?.allowedTools).not.toContain('Edit');
+    expect(host.opened[0]?.body).toContain('Design (UI/UX)');
+    expect(flow?.reworks).toBe(0);
+  });
+});
+
 describe('team flow (ADR-0014, stage 3)', () => {
   it('runs PO → architect, waits for the director, then goes all the way to a PR', async () => {
     const { flows, host, gh, engine } = await setup();
@@ -303,10 +369,28 @@ describe('flow input', () => {
     }
   });
 
-  it('validates the request and the whole team', () => {
-    expect(validateFlowRequest(flowRequest).ok).toBe(true);
+  it('validates the request and the whole team of the floor pipeline (ADR-0021)', () => {
+    const ok = validateFlowRequest(flowRequest);
+    expect(ok.ok && ok.value.pipeline).toBe('product');
+    // The 1st floor needs the design roles, not the architect, QA or code reviewer.
+    expect(ok.ok && Object.keys(ok.value.team).sort()).toEqual([
+      'DESIGN_REVIEWER',
+      'FULLSTACK_DEVELOPER',
+      'PRODUCT_OWNER',
+      'TECH_LEAD',
+      'UI_DESIGNER',
+    ]);
+    const { DESIGN_REVIEWER: _d, ...noDesignReviewer } = flowRequest.team;
+    expect(validateFlowRequest({ ...flowRequest, team: noDesignReviewer })).toEqual({
+      ok: false,
+      error: 'campo inválido: team.DESIGN_REVIEWER',
+    });
     const { CODE_REVIEWER: _, ...noReviewer } = flowRequest.team;
-    expect(validateFlowRequest({ ...flowRequest, team: noReviewer })).toEqual({
+    expect(validateFlowRequest({ ...flowRequest, team: noReviewer }).ok).toBe(true);
+    const second = { ...flowRequest, floorId: 'floor.2' as const };
+    const classic = validateFlowRequest(second);
+    expect(classic.ok && classic.value.pipeline).toBe('classic');
+    expect(validateFlowRequest({ ...second, team: noReviewer })).toEqual({
       ok: false,
       error: 'campo inválido: team.CODE_REVIEWER',
     });

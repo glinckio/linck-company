@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { simulationHost } from '../bridge/simulation-host.ts';
 import { activityCommands } from './activity-commands.ts';
+import { setContentBrief, setVoiceAlert } from './content-store.ts';
 import { type AgentActivityLine, readActivity } from './runner-api.ts';
 import { runnerAuth } from './runner-store.ts';
 
@@ -31,10 +32,15 @@ export async function syncAgentActivity(): Promise<void> {
   const auth = runnerAuth();
   if (!auth) {
     apply(null);
+    setContentBrief(null);
+    setVoiceAlert(null);
     return;
   }
   try {
-    apply(await readActivity(auth.url, auth.token));
+    const { agents, content, voiceAlert } = await readActivity(auth.url, auth.token);
+    apply(agents);
+    setContentBrief(content ?? null);
+    setVoiceAlert(voiceAlert ?? null);
     failures = 0;
   } catch {
     failures += 1;

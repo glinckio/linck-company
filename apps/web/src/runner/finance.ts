@@ -122,6 +122,7 @@ async function send(path: string, body: unknown): Promise<string | null> {
 }
 
 export const addEntry = (entry: NewEntry) => send('entries', entry);
+export const updateEntry = (id: string, entry: NewEntry) => send(`entries/${id}`, entry);
 export const deleteEntry = (id: string) => send(`entries/${id}/delete`, {});
 export const addRecurring = (item: NewRecurring) => send('recurring', item);
 export const updateRecurring = (id: string, item: NewRecurring) => send(`recurring/${id}`, item);

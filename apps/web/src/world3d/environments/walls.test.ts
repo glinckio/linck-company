@@ -35,7 +35,7 @@ describe('interval helpers', () => {
   });
 });
 
-describe.each(['floor.1', 'floor.2'] as const)('computeWalls (%s)', (floorId) => {
+describe.each(['floor.1', 'floor.2', 'floor.3'] as const)('computeWalls (%s)', (floorId) => {
   const layout = FLOOR_LAYOUTS[floorId];
   const walls = computeWalls(layout);
 
@@ -65,8 +65,8 @@ describe.each(['floor.1', 'floor.2'] as const)('computeWalls (%s)', (floorId) =>
 
   it('openings have the configured door width', () => {
     const north = walls.filter((w) => w.axis === 'x' && w.line === -1);
-    // engineering door (x=-1 on floor 1, x=-6 on floor 2)
-    const doorX = floorId === 'floor.1' ? -1 : -6;
+    // engineering door (x=-1 on floor 1, x=-6 on floor 2), newsroom door on floor 3
+    const doorX = { 'floor.1': -1, 'floor.2': -6, 'floor.3': -11 }[floorId];
     const gapEnd = north.find((w) => Math.abs(w.from - (doorX + DOOR_WIDTH / 2)) < 1e-6);
     expect(gapEnd).toBeDefined();
   });

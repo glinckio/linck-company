@@ -10,7 +10,7 @@ import {
   type Task,
   type TaskStatus,
 } from '../../domain/work/work.ts';
-import { type FloorId, isFloorId } from '../../domain/world/layout.ts';
+import { type FloorId, isProjectFloorId } from '../../domain/world/layout.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { EngineContext } from '../../simulation/engine/engine-context.ts';
 import type { Command, CommandError } from '../commands/commands.ts';
@@ -119,7 +119,7 @@ export function createProject(
     return err({ code: 'INVALID_FIELD', field: 'repository' });
   }
   const floorId = cmd.floorId ?? 'floor.1';
-  if (!isFloorId(floorId) || !ctx.layout.layout.floors.some((f) => f.id === floorId)) {
+  if (!isProjectFloorId(floorId) || !ctx.layout.layout.floors.some((f) => f.id === floorId)) {
     return err({ code: 'INVALID_FIELD', field: 'floorId' });
   }
   const id = ctx.nextId('prj');

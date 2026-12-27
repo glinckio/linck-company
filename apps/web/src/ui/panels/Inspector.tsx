@@ -1,10 +1,12 @@
-import { INITIAL_LAYOUT } from '@empresa/core';
+import { INITIAL_LAYOUT, type RoomKind } from '@empresa/core';
 import type { ReactNode } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
+import { canCall } from '../../conversation/profiles.ts';
 import { cameraApi } from '../../world3d/camera/camera-api.ts';
 import { OBJECT_LABEL, ROLE_LABEL, STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
 import { AccountantBooks } from './AccountantBooks.tsx';
+import { ContentPanel } from './ContentPanel.tsx';
 import { EmployeeDetails, EmployeeManagement, RoomSchedule } from './EmployeeDetails.tsx';
 import { MeetingActions } from './MeetingActions.tsx';
 import { MeetingsPanel } from './MeetingsPanel.tsx';
@@ -12,6 +14,9 @@ import { ProjectsPanel } from './ProjectsPanel.tsx';
 import { RecruiterHiring } from './RecruiterHiring.tsx';
 
 const action = 'rounded-full border border-line px-2.5 py-1 text-xs hover:bg-paper-2';
+
+/** 3rd-floor rooms that show the channel's video (ADR-0025). */
+const CONTENT_ROOMS: readonly RoomKind[] = ['NEWSROOM', 'STUDIO', 'REVIEW', 'SCREENING'];
 
 export function Inspector() {
   const selection = useUiStore((s) => s.selection);
@@ -102,16 +107,29 @@ export function Inspector() {
               </span>
             ) : (
               <span className="block text-ink-soft">
-                {e.role === 'ACCOUNTANT'
-                  ? 'Cuida dos livros: lê no runner quanto os agentes dos dois andares gastaram.'
-                  : 'Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora disso, segue a rotina da empresa.'}
+                {dept?.kind === 'CONTENT'
+                  ? 'Faz a sua etapa do vídeo do canal. Só trabalha quando há um vídeo em produção.'
+                  : e.role === 'ACCOUNTANT'
+                    ? 'Cuida dos livros: lê no runner quanto os agentes gastaram.'
+                    : 'Trabalha de verdade só quando recebe uma tarefa de um projeto com repositório. Fora disso, segue a rotina da empresa.'}
               </span>
             )}
           </p>
         )}
+        {canCall(e) && (
+          <button
+            type="button"
+            data-testid="inspector-call"
+            className="mt-3 w-full rounded-full bg-accent px-3 py-2 text-sm font-semibold text-night hover:brightness-110"
+            onClick={() => useUiStore.getState().openModal({ kind: 'call', employeeId: e.id })}
+          >
+            Iniciar conversa
+          </button>
+        )}
         {!visitor && <EmployeeDetails employee={e} />}
         {!visitor && e.role === 'RECRUITER' && <RecruiterHiring recruiterId={e.id} />}
         {!visitor && e.role === 'ACCOUNTANT' && <AccountantBooks />}
+        {dept?.kind === 'CONTENT' && <ContentPanel />}
         <details data-testid="inspector-more" className="mt-3 text-xs">
           <summary className="cursor-pointer text-ink-soft">Mais detalhes</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -137,7 +155,8 @@ export function Inspector() {
       .flatMap((o) => o.slots);
     title = 'Sala';
     const clientMeetings = room.kind === 'MEETING' && !room.id.startsWith('f2.');
-    wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE' || clientMeetings;
+    const contentRoom = CONTENT_ROOMS.includes(room.kind);
+    wide = room.kind === 'DEVELOPMENT' || room.kind === 'FINANCE' || clientMeetings || contentRoom;
     body = (
       <>
         <div className="flex items-start justify-between gap-2">
@@ -176,6 +195,7 @@ export function Inspector() {
         {room.kind === 'DEVELOPMENT' && <ProjectsPanel />}
         {room.kind === 'FINANCE' && <AccountantBooks />}
         {clientMeetings && <MeetingsPanel />}
+        {contentRoom && <ContentPanel />}
         {(room.kind === 'MEETING' || room.kind === 'CAFE') && <MeetingActions roomId={room.id} />}
       </>
     );

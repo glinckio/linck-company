@@ -9,6 +9,7 @@ import { FLOOR_LAYOUTS, floorOfRoomId } from '../../world3d/floors.ts';
 import { labelRegistry } from '../../world3d/labels/label-registry.ts';
 import { entityPositions } from '../../world3d/registry.ts';
 import { STATUS_COLOR, STATUS_LABEL } from '../theme/labels.ts';
+import { openAttention, useAttention } from './AttentionBar.tsx';
 
 const NAME_HEIGHT = 2.45;
 /** Agents at work: speech bubble above the name (ADR-0014 stage 4). */
@@ -23,6 +24,7 @@ export function SceneLabels() {
   const employees = useSimStore((s) => s.employees);
   const floor = useUiStore((s) => s.floor);
   const details = useAgentDetail((s) => s.detail);
+  const attention = useAttention().filter((a) => a.floorId === floor);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -37,6 +39,31 @@ export function SceneLabels() {
                 <span className="whitespace-nowrap rounded-full bg-paper/80 px-2 py-0.5 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
                   {r.name}
                 </span>
+              </Label>
+            );
+          })}
+      {/* The development room (or the screening room) says when someone waits for the director. */}
+      {attention.length > 0 &&
+        FLOOR_LAYOUTS[floor].rooms
+          .filter((r) => r.kind === 'DEVELOPMENT' || r.kind === 'SCREENING')
+          .map((r) => {
+            const c = boundsCenter(r.bounds);
+            const p = new Vector3(c.x, FLOOR_Y + 2.6, c.z);
+            const [first] = attention;
+            return (
+              <Label key={`attn-${r.id}`} id={`attention:${r.id}`} anchor={() => p}>
+                <button
+                  type="button"
+                  data-testid="room-attention"
+                  title={attention.map((a) => `${a.projectName}: ${a.text}`).join('\n')}
+                  className="pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-accent bg-night/90 px-3 py-1 text-xs font-semibold text-accent shadow-lg shadow-accent/40 animate-bounce"
+                  onClick={() => first && openAttention(first)}
+                >
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-night">
+                    {attention.length}
+                  </span>
+                  Precisa de atenção
+                </button>
               </Label>
             );
           })}

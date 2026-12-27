@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import type { Ledger, SpendLine } from '../../runner/runner-api.ts';
 import {
@@ -30,36 +30,20 @@ export const allTokens = (l: SpendLine) =>
   l.inputTokens + l.outputTokens + l.cacheReadTokens + l.cacheCreationTokens;
 
 /**
- * The accountant's books (ADR-0015), inside Marcos's inspector: what the AI agents of both
- * floors spent, read from the runner. Dollars are Claude Code's API-price estimate.
+ * Marcos's card in his inspector (ADR-0015/0018): the runner connection and the way into the
+ * Finance window, where the director's money and the agents' spend live.
  */
 export function AccountantBooks() {
   const conn = useRunnerStore();
   const connected = conn.status === 'connected' || conn.status === 'syncing';
-  // A saved connection reads the books the first time the card opens.
-  useEffect(() => {
-    if (useRunnerStore.getState().status === 'connected' && !useRunnerStore.getState().ledger) {
-      void refreshLedger();
-    }
-  }, []);
 
   return (
     <section data-testid="books" className={card}>
       <div className="flex items-center justify-between">
-        <h4 className={title}>Gastos dos agentes</h4>
+        <h4 className={title}>Financeiro</h4>
         {connected && (
-          <span className="flex gap-1">
-            {LEDGER_PERIODS.map((d) => (
-              <button
-                key={d}
-                type="button"
-                data-testid={`books-period-${d}`}
-                className={d === conn.days ? `${btn} bg-accent text-night` : btn}
-                onClick={() => void refreshLedger(d)}
-              >
-                {d} d
-              </button>
-            ))}
+          <span data-testid="books-connected" className="text-[10px] text-ok">
+            runner conectado
           </span>
         )}
       </div>
@@ -79,8 +63,6 @@ export function AccountantBooks() {
           {conn.error}
         </p>
       )}
-      {connected && conn.ledger && <Books ledger={conn.ledger} />}
-      {connected && !conn.ledger && <p className="mt-2 text-xs text-ink-soft">Lendo os livros…</p>}
       {(connected || conn.status === 'error') && conn.url && (
         <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-ink-soft">
           <span className="truncate font-mono">{conn.url}</span>
@@ -121,7 +103,8 @@ function ConnectForm({ busy }: { busy: boolean }) {
       }}
     >
       <p className="text-[11px] leading-relaxed text-ink-soft">
-        Conecte o runner dos agentes para o Marcos ler o que eles gastaram nos dois andares.
+        Conecte o runner dos agentes: o livro financeiro, os gastos dos agentes e as conversas moram
+        nele.
       </p>
       <input
         data-testid="books-url"
@@ -157,6 +140,26 @@ function ConnectForm({ busy }: { busy: boolean }) {
   );
 }
 
+/** Period picker of the agents' spend (Finance window, Agentes tab). */
+export function LedgerPeriods() {
+  const days = useRunnerStore((s) => s.days);
+  return (
+    <span className="flex gap-1">
+      {LEDGER_PERIODS.map((d) => (
+        <button
+          key={d}
+          type="button"
+          data-testid={`books-period-${d}`}
+          className={d === days ? `${btn} bg-accent text-night` : btn}
+          onClick={() => void refreshLedger(d)}
+        >
+          {d} d
+        </button>
+      ))}
+    </span>
+  );
+}
+
 export function Books({ ledger }: { ledger: Ledger }) {
   const t = ledger.totals;
   const maxDay = Math.max(...ledger.byDay.map((d) => allTokens(d)), 1);
@@ -176,7 +179,7 @@ export function Books({ ledger }: { ledger: Ledger }) {
       <div>
         <h5 className={title}>Por andar</h5>
         <ul className="mt-1 space-y-1">
-          {(['floor.1', 'floor.2'] as const).map((f) => {
+          {(['floor.1', 'floor.2', 'floor.3'] as const).map((f) => {
             const line = ledger.byFloor.find((l) => l.floorId === f);
             return (
               <li key={f} data-testid={`books-floor-${f}`} className="flex justify-between gap-2">

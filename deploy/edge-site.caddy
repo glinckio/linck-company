@@ -1,0 +1,15 @@
+# Copied to /srv/edge-sites/linck-company.caddy (imported by the S2T Caddy).
+# Fixed login (basic auth): the hash lives only on the VPS, in /srv/edge-sites/linck-company.auth
+# (not *.caddy, so the S2T Caddy does not load it on its own). New password: see ADR-0024.
+empresa.2-29-32-232.sslip.io {
+	import /etc/caddy/sites/linck-company.auth
+	encode zstd gzip
+	reverse_proxy linck-web:80
+}
+
+# The runner keeps its own bearer token; events stream (SSE), so no buffering.
+runner-empresa.2-29-32-232.sslip.io {
+	reverse_proxy linck-runner:8787 {
+		flush_interval -1
+	}
+}

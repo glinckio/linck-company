@@ -1,14 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { RunnerConfig } from './config.ts';
 import type { AgentEngine } from './engine/engine.ts';
-import { countCommitsSince, prepareWorkspace, pushWorkBranch, redact } from './git.ts';
+import {
+  commitLeftovers,
+  countCommitsSince,
+  prepareWorkspace,
+  pushWorkBranch,
+  redact,
+} from './git.ts';
 import type { RunStore } from './store.ts';
 import {
   type AgentEvent,
   FINAL_STATUSES,
   type Run,
+  type RunFloor,
   type RunRequest,
   type RunStatus,
 } from './types.ts';
@@ -32,6 +39,10 @@ export class RunManager {
   private readonly queue: string[] = [];
   private readonly active = new Map<string, Active>();
   private readonly done = new Map<string, Promise<void>>();
+  /** Real requests of ephemeral runs (the stored run keeps a redacted copy). */
+  private readonly hidden = new Map<string, RunRequest>();
+  /** Final text of ephemeral runs, until the caller takes it. */
+  private readonly outputs = new Map<string, string>();
   /** Length of a "minute" for timeouts (tests shrink it). */
   private readonly minuteMs: number;
 
@@ -60,9 +71,10 @@ export class RunManager {
 
   async submit(request: RunRequest): Promise<Run> {
     const id = `run_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
+    if (request.ephemeral) this.hidden.set(id, request);
     const run: Run = {
       id,
-      request,
+      request: request.ephemeral ? redactRequest(request) : request,
       branch: request.branch ?? `agents/${id}`,
       status: 'QUEUED',
       createdAt: new Date().toISOString(),
@@ -105,6 +117,7 @@ export class RunManager {
     const queued = this.queue.indexOf(id);
     if (queued >= 0) {
       this.queue.splice(queued, 1);
+      this.hidden.delete(id);
       await this.finish(run, 'CANCELLED', null);
       return run;
     }
@@ -117,8 +130,20 @@ export class RunManager {
     return run;
   }
 
+  /** The final text of an ephemeral run (once; null when it did not succeed). */
+  takeOutput(id: string): string | null {
+    const out = this.outputs.get(id) ?? null;
+    this.outputs.delete(id);
+    return out;
+  }
+
   get running(): number {
     return this.active.size;
+  }
+
+  /** The 3rd floor never touches GitHub. */
+  private gitToken(floor: RunFloor): string | null {
+    return floor === 'floor.3' ? null : this.config.githubTokens[floor];
   }
 
   private pump(): void {
@@ -130,12 +155,13 @@ export class RunManager {
       this.active.set(id, entry);
       const work = this.execute(run, entry)
         .catch(async (e: unknown) => {
-          const token = this.config.githubTokens[run.request.floorId];
+          const token = this.gitToken(run.request.floorId);
           const message = redact(e instanceof Error ? e.message : String(e), token);
           await this.finish(run, 'FAILED', message);
         })
         .finally(() => {
           this.active.delete(id);
+          this.hidden.delete(id);
           this.pump();
         });
       this.done.set(id, work);
@@ -161,8 +187,8 @@ export class RunManager {
   }
 
   private async execute(run: Run, entry: Active): Promise<void> {
-    const { request } = run;
-    const auth = { token: this.config.githubTokens[request.floorId] };
+    const request = this.hidden.get(run.id) ?? run.request;
+    const auth = { token: this.gitToken(request.floorId) };
     const workDir = join(this.config.dataDir, 'workspaces', run.id);
     run.startedAt = new Date().toISOString();
     await this.setStatus(
@@ -188,7 +214,7 @@ export class RunManager {
             baseBranch: request.baseBranch,
             auth,
           })
-        : await plainFolder(workDir, request.files ?? {});
+        : await plainFolder(workDir, request.files ?? {}, request.images ?? {});
       if (entry.reason) {
         await this.finish(run, entry.reason === 'cancel' ? 'CANCELLED' : 'TIMED_OUT', null);
         return;
@@ -218,11 +244,32 @@ export class RunManager {
       const outcome = await this.engine.run(
         job,
         (event) => {
+          // What an ephemeral agent says is never written down.
+          if (request.ephemeral && (event.kind === 'text' || event.kind === 'tool')) return;
           void this.store.append(run.id, event);
         },
         entry.controller.signal,
       );
 
+      // A run that publishes its branch keeps every edit: the runner commits what is left.
+      if (outcome.ok && !entry.reason && request.push && ws.baseSha) {
+        const made = await commitLeftovers(
+          ws.dir,
+          `chore: changes left uncommitted by ${request.agentName}`.slice(0, 120),
+          {
+            GIT_AUTHOR_NAME: author,
+            GIT_AUTHOR_EMAIL: email,
+            GIT_COMMITTER_NAME: author,
+            GIT_COMMITTER_EMAIL: email,
+          },
+        );
+        if (made) {
+          await this.store.append(run.id, {
+            kind: 'log',
+            text: 'O runner commitou as alterações que o agente deixou sem commit.',
+          });
+        }
+      }
       const commits = ws.baseSha ? await countCommitsSince(ws.dir, ws.baseSha) : 0;
       let pushedBranch: string | null = null;
       if (outcome.ok && !entry.reason && request.push && commits > 0) {
@@ -230,8 +277,11 @@ export class RunManager {
         await pushWorkBranch(ws.dir, run.branch, auth);
         pushedBranch = run.branch;
       }
+      if (request.ephemeral && outcome.ok && !entry.reason) {
+        this.outputs.set(run.id, outcome.summary);
+      }
       run.result = {
-        summary: outcome.summary,
+        summary: request.ephemeral ? '' : outcome.summary,
         costUsd: outcome.costUsd,
         numTurns: outcome.numTurns,
         sessionId: outcome.sessionId,
@@ -258,10 +308,17 @@ export class RunManager {
   }
 }
 
+/** What the disk keeps of an ephemeral request: who and how, not what was said. */
+function redactRequest(request: RunRequest): RunRequest {
+  const { files: _files, ...rest } = request;
+  return { ...rest, prompt: '(conversa — não guardada)' };
+}
+
 /** A run without repository: an empty folder with the given files, no git. */
 async function plainFolder(
   dir: string,
   files: Record<string, string>,
+  images: Record<string, string>,
 ): Promise<{ dir: string; baseSha: null }> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
@@ -269,5 +326,7 @@ async function plainFolder(
     // Plain names only: nothing outside the folder.
     await writeFile(join(dir, basename(name)), content);
   }
+  for (const [name, path] of Object.entries(images))
+    await copyFile(path, join(dir, basename(name)));
   return { dir, baseSha: null };
 }

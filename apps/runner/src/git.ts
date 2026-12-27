@@ -93,6 +93,22 @@ export async function prepareWorkspace(input: {
   return { dir: cwd, branch: input.branch, baseSha };
 }
 
+/**
+ * Commits whatever the agent left changed in the workspace. The developer's edits must reach
+ * the branch even when it never ran `git commit` itself (a denied command can make it give up
+ * on Bash altogether). Returns true when a commit was made.
+ */
+export async function commitLeftovers(
+  cwd: string,
+  message: string,
+  env: Record<string, string>,
+): Promise<boolean> {
+  if ((await git(['status', '--porcelain'], { cwd })) === '') return false;
+  await git(['add', '-A'], { cwd });
+  await git(['commit', '--no-verify', '-m', message], { cwd, env });
+  return true;
+}
+
 export async function countCommitsSince(cwd: string, baseSha: string): Promise<number> {
   const out = await git(['rev-list', '--count', `${baseSha}..HEAD`], { cwd });
   return Number(out) || 0;

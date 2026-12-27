@@ -22,7 +22,9 @@ export interface RunnerConnection {
 }
 
 export const LEDGER_PERIODS = [7, 30, 90] as const;
-export const DEFAULT_RUNNER_URL = 'http://127.0.0.1:8787';
+/** Local runner by default; a published build points at its own (VITE_RUNNER_URL). */
+export const DEFAULT_RUNNER_URL: string =
+  (import.meta.env.VITE_RUNNER_URL as string | undefined) || 'http://127.0.0.1:8787';
 
 // One runner serves both floors; its connection lives with the accountant, on floor 1.
 const vault = () => floorVault('floor.1');

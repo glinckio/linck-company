@@ -1,0 +1,36 @@
+REEL: TypeScript 7 — 10x mais rápido
+
+=== COLAR NO ELEVENLABS (texto corrido) ===
+
+O TypeScript ficou dez vezes mais rápido. E não foi otimização.
+
+Até a versão seis, o compilador do TypeScript era escrito em TypeScript. Na versão sete, a Microsoft reescreveu tudo em Gô.
+
+No código do Vê Ésse Code, com um milhão e meio de linhas, a checagem caiu de quase setenta e oito segundos para sete e meio.
+
+Por quê? Gô vira código nativo e roda em vários núcleos do processador ao mesmo tempo. O compilador antigo usava praticamente um só.
+
+Pra usar, é só atualizar o pacote TypeScript. O comando continua o mesmo: tê ésse cê. Só cuidado com plugins que usam a A P I do compilador.
+
+Segue pra mais programação explicada em menos de um minuto.
+
+=== ROTEIRO POR CENA (referência / legenda) ===
+
+[1. Gancho]
+O TypeScript ficou 10x mais rápido. E não foi otimização.
+
+[2. Reescrita em Go]
+Até a versão 6, o compilador do TypeScript era escrito em TypeScript. Na versão 7, a Microsoft reescreveu tudo em Go.
+
+[3. Benchmark]
+No código do VS Code, com 1,5 milhão de linhas, a checagem caiu de quase 78 segundos para 7 e meio.
+
+[4. Por quê]
+Por quê? Go vira código nativo e roda em vários núcleos do processador ao mesmo tempo. O compilador antigo usava praticamente um só.
+
+[5. Como usar]
+Pra usar, é só atualizar o pacote typescript. O comando continua o mesmo: tsc. Só cuidado com plugins que usam a API do compilador.
+
+[6. Chamada final]
+Segue pra mais programação explicada em menos de um minuto.
+

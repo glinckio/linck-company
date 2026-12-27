@@ -3,7 +3,9 @@ import type { Floor } from '../types.ts';
 /**
  * The spec's flow (ADR-0014, stage 3): one task goes PO → Architect → director approval →
  * Tech Lead → Developer → QA → Reviewer → pull request. Each step is one `claude -p` run;
- * the documents stay in the runner and go into the PR description.
+ * the documents stay in the runner and go into the PR description. The 1st floor runs the
+ * "product" pipeline instead (ADR-0021, see `pipeline.ts`): no architect, QA or code reviewer;
+ * a UI/UX designer and a design reviewer; the tech lead designs, plans and reviews.
  */
 export const FLOW_ROLES = [
   'PRODUCT_OWNER',
@@ -12,6 +14,8 @@ export const FLOW_ROLES = [
   'FULLSTACK_DEVELOPER',
   'QA_ENGINEER',
   'CODE_REVIEWER',
+  'UI_DESIGNER',
+  'DESIGN_REVIEWER',
 ] as const;
 export type FlowRole = (typeof FLOW_ROLES)[number];
 
@@ -34,14 +38,37 @@ export interface FlowRequest {
   setupCommand?: string;
   /** Runs the tests, e.g. `npm test`. Developer and QA may run it. */
   testCommand?: string;
-  /** Who plays each role (the floor's agent team). */
-  team: Record<FlowRole, TeamMember>;
+  /** Steps and roles (ADR-0021). Missing on flows from before it: `classic`. */
+  pipeline?: Pipeline;
+  /** Who plays each role of the pipeline (the floor's agent team). */
+  team: FlowTeam;
+  /**
+   * A task of a plan's epic (ADR-0023): requirements and architecture come approved from the
+   * epic, so the flow starts at the design (screens) or the plan and never waits for approval.
+   */
+  epic?: {
+    planId: string;
+    itemId: string;
+    taskId: string;
+    title: string;
+    requirements: string;
+    architecture: string;
+    design: boolean;
+  };
 }
+
+/** Every pipeline starts with the product owner; the other roles depend on it. */
+export type FlowTeam = Partial<Record<FlowRole, TeamMember>> & { PRODUCT_OWNER: TeamMember };
+
+export const PIPELINES = ['classic', 'product'] as const;
+export type Pipeline = (typeof PIPELINES)[number];
 
 export const PHASES = [
   'REQUIREMENTS',
   'ARCHITECTURE',
   'AWAITING_APPROVAL',
+  'DESIGN',
+  'DESIGN_REVIEW',
   'PLAN',
   'IMPLEMENTATION',
   'QA',
@@ -76,7 +103,7 @@ export interface FlowStep {
   finishedAt: string | null;
   /** The role's deliverable (Markdown): its final message. */
   document: string | null;
-  /** QA and review only. */
+  /** Verdict steps only (QA, review, design review). */
   verdict: Verdict | null;
   note: string | null;
 }

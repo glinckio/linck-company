@@ -5,10 +5,12 @@
 
 export const FLOORS = ['floor.1', 'floor.2'] as const;
 export type Floor = (typeof FLOORS)[number];
+/** Where a run is shown and accounted: the 3rd floor (ADR-0025) has no GitHub account. */
+export type RunFloor = Floor | 'floor.3';
 
 /** What the web app asks for: one agent (one role) working once on one repository. */
 export interface RunRequest {
-  floorId: Floor;
+  floorId: RunFloor;
   /**
    * GitHub `owner/name`. Must belong to the floor's GitHub account (its token). `null` for work
    * without code (the accountant's analysis): the run gets an empty folder with `files`.
@@ -16,6 +18,8 @@ export interface RunRequest {
   repository: string | null;
   /** Files of a run without repository (name → content). Names are plain file names. */
   files?: Record<string, string>;
+  /** Pictures copied into that folder (name → path on the runner's disk). Never from HTTP. */
+  images?: Record<string, string>;
   /** Bubble line when the run is not a team step, e.g. "Análise financeira do mês". */
   label?: string;
   /** Employee id in the simulation (the avatar that shows this run). */
@@ -38,6 +42,11 @@ export interface RunRequest {
   push?: boolean;
   model?: string;
   timeoutMinutes?: number;
+  /**
+   * Conversations with the director (ADR-0020): prompt, files and the agent's text stay in
+   * memory only. The run on disk keeps who/when/tokens, never what was said.
+   */
+  ephemeral?: boolean;
 }
 
 export const RUN_STATUSES = [

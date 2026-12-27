@@ -40,10 +40,17 @@ ${r.goal.trim()}${revision}
 Seu papel: transformar o objetivo num plano de etapas. Leia o repositório para entender o que já existe.
 
 Como quebrar:
-- Cada etapa vira um pull request pequeno e revisável (de preferência menos de 400 linhas).
+${
+  r.mode === 'epics'
+    ? `- Cada etapa é um épico: uma entrega com valor para o usuário. Quando o épico começar, o Tech Lead lê o código e o quebra em tarefas pequenas (um pull request cada); você não precisa listar as tarefas.
+- Ordene os épicos para que cada um funcione sobre os anteriores.
+- No máximo ${MAX_PLAN_ITEMS} épicos.
+- A descrição de cada épico é bem descritiva: o que entregar, regras de negócio, e como saber que está pronto (critérios de aceite).`
+    : `- Cada etapa vira um pull request pequeno e revisável (de preferência menos de 400 linhas).
 - Ordene para que cada etapa funcione sozinha sobre as anteriores: a próxima só começa depois do merge da anterior.
 - No máximo ${MAX_PLAN_ITEMS} etapas. Prefira poucas etapas bem definidas.
-- A descrição de cada etapa diz o que entregar e como saber que está pronta (critérios de aceite).
+- A descrição de cada etapa diz o que entregar e como saber que está pronta (critérios de aceite).`
+}
 
 Entregue: um resumo curto do plano (o que existe hoje, a estratégia, riscos) e, no fim, um bloco \`\`\`json com a lista, exatamente neste formato:
 

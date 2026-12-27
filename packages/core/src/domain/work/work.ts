@@ -139,6 +139,19 @@ const ROLE_DISCIPLINE: { readonly [R in Role]: Discipline | null } = {
   RECRUITER: null,
   EXECUTIVE_ASSISTANT: null,
   ACCOUNTANT: null,
+  // The director's single contact for projects (ADR-0021): talks, never takes tasks.
+  PROJECT_MANAGER: null,
+  DESIGN_REVIEWER: 'DESIGN',
+  // The content house works on videos, never on project tasks (ADR-0025).
+  CONTENT_MANAGER: null,
+  TREND_RESEARCHER: null,
+  SCRIPT_WRITER: null,
+  CREATIVE_DIRECTOR: null,
+  MOTION_DESIGNER: null,
+  THUMBNAIL_DESIGNER: null,
+  CONTENT_REVIEWER: null,
+  PUBLISHER: null,
+  PERFORMANCE_ANALYST: null,
 };
 
 /** Discipline a role works on (null = does not take project tasks automatically). */
@@ -154,4 +167,5 @@ export const DEPARTMENT_DISCIPLINE: { readonly [K in DepartmentKind]: Discipline
   DESIGN: 'DESIGN',
   PEOPLE: null,
   FINANCE: null,
+  CONTENT: null,
 };

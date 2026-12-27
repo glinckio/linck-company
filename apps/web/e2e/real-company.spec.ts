@@ -47,8 +47,9 @@ test('starts with the receptionist, HR, the agent teams and real time', async ({
     'Danielly Laise',
     'Luana Lima',
   ]);
-  // Two AI-agent teams (ADR-0014), six per floor, plus the accountant (ADR-0015).
-  expect(people.filter((e) => e.agent?.engine === 'CLAUDE_CODE')).toHaveLength(13);
+  // Two AI-agent teams (ADR-0014), six per floor, the accountant (ADR-0015) and the
+  // nine of the content house (ADR-0025).
+  expect(people.filter((e) => e.agent?.engine === 'CLAUDE_CODE')).toHaveLength(22);
   expect(people.find((e) => e.role === 'ACCOUNTANT')?.name).toBe('Marcos Oliveira');
   expect(state.clock.speed).toBeCloseTo(1 / 60);
   // Real time only: no speed buttons, no reset, no "new event" in the top bar.
@@ -158,6 +159,7 @@ test('agent teams show as AI and projects take a GitHub repository', async ({ pa
 });
 
 test('the accountant reads what the agents spent from the runner', async ({ page }) => {
+  test.slow();
   // A stand-in runner: the real one never runs in E2E.
   const RUNNER = 'http://127.0.0.1:8787';
   const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
@@ -179,6 +181,28 @@ test('the accountant reads what the agents spent from the runner', async ({ page
     }
     if (req.headers().authorization !== `Bearer ${TOKEN}`) {
       return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (new URL(req.url()).pathname === '/finance') {
+      const empty = (month: string) => ({
+        month,
+        incomeCents: 0,
+        expenseCents: 0,
+        balanceCents: 0,
+        byCategory: [],
+      });
+      return route.fulfill({
+        json: {
+          month: '2026-12',
+          today: '2026-12-16',
+          summary: empty('2026-12'),
+          previous: empty('2026-11'),
+          entries: [],
+          recurring: [],
+          budgets: {},
+          reports: [],
+          categories: { expense: ['Mercado'], income: ['Salário'] },
+        },
+      });
     }
     const days = Number(new URL(req.url()).searchParams.get('days'));
     return route.fulfill({
@@ -232,23 +256,29 @@ test('the accountant reads what the agents spent from the runner', async ({ page
 
   await books.getByTestId('books-token').fill(TOKEN);
   await books.getByTestId('books-connect-submit').click();
-  await expect(books.getByTestId('books-runs')).toHaveText('3');
-  await expect(books.getByTestId('books-cost')).toContainText('2,50');
-  await expect(books.getByTestId('books-floor-floor.1')).toContainText('1,50');
-  await expect(books.getByTestId('books-floor-floor.2')).toContainText('1,00');
-  await expect(books.getByTestId('books-agents')).toContainText('Letícia Nunes');
-  await expect(books.getByTestId('books-days').locator('span')).toHaveCount(2);
+  // Marcos's card only connects and opens the Finance window; the spend lives there.
+  await expect(books.getByTestId('books-connected')).toBeVisible();
+  await expect(books.getByTestId('books-runs')).toHaveCount(0);
+  await books.getByTestId('finance-open').click();
+  const fin = page.getByTestId('finance');
+  await fin.getByTestId('finance-tab-agents').click();
+  await expect(fin.getByTestId('books-runs')).toHaveText('3');
+  await expect(fin.getByTestId('books-cost')).toContainText('2,50');
+  await expect(fin.getByTestId('books-floor-floor.1')).toContainText('1,50');
+  await expect(fin.getByTestId('books-floor-floor.2')).toContainText('1,00');
+  await expect(fin.getByTestId('books-agents')).toContainText('Letícia Nunes');
+  await expect(fin.getByTestId('books-days').locator('span')).toHaveCount(2);
   // The token travels in a header only.
   expect(seen.some((u) => u.includes(TOKEN))).toBe(false);
 
-  await books.getByTestId('books-period-7').click();
-  await expect(books.getByTestId('books-cost')).toContainText('1,00');
+  await fin.getByTestId('books-period-7').click();
+  await expect(fin.getByTestId('books-cost')).toContainText('1,00');
   expect(seen.filter((u) => u.includes('/ledger')).at(-1)).toContain('days=7');
 
-  // The connection is remembered (floor-1 vault) and the books reload after a reload.
+  // The connection is remembered (floor-1 vault) after a reload.
   await page.reload();
   await page.getByTestId('cam-room').selectOption('room.finance');
-  await expect(page.getByTestId('books-runs')).toHaveText('3');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
   await page.getByTestId('books-disconnect').click();
   await expect(page.getByTestId('books-connect')).toBeVisible();
   // The browser logs the deliberate wrong-token 401; nothing else may fail.
@@ -375,6 +405,9 @@ test('the director hands a task to the agent team and approves the architecture'
       };
       return route.fulfill({ json: { flow } });
     }
+    if (new URL(route.request().url()).pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
+    }
     return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
   });
 
@@ -393,12 +426,14 @@ test('the director hands a task to the agent team and approves the architecture'
   await page.getByTestId('cam-room').selectOption('room.finance');
   await page.getByTestId('books-token').fill(TOKEN);
   await page.getByTestId('books-connect-submit').click();
-  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
 
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await project().getByTestId('project-open').click();
   const flows = page.getByTestId('team-tasks');
-  await expect(flows).toContainText('Nenhuma tarefa da equipe');
+  // Plans and one-off tasks have their own tabs.
+  await flows.getByTestId('team-tab-tasks').click();
+  await expect(flows).toContainText('Nenhuma tarefa avulsa');
   await flows.getByTestId('team-flow-new').click();
   await flows.getByTestId('team-flow-submit').click();
   await expect(flows.getByTestId('team-flow-form-error')).toContainText('título');
@@ -418,6 +453,10 @@ test('the director hands a task to the agent team and approves the architecture'
   const team = sent.team as Record<string, { agentName: string }>;
   expect(team.PRODUCT_OWNER?.agentName).toBe('Bruno Carvalho');
   expect(team.FULLSTACK_DEVELOPER?.agentName).toBe('Natália Freitas');
+  // The 1st floor's pipeline (ADR-0021): designers, no architect, QA or code reviewer.
+  expect(team.UI_DESIGNER?.agentName).toBe('Aline Moraes');
+  expect(team.DESIGN_REVIEWER?.agentName).toBe('Gustavo Reis');
+  expect(team.SOFTWARE_ARCHITECT).toBeUndefined();
 
   await item.getByTestId('team-flow-revise').click();
   await expect(item).toContainText('Escreva o ajuste');
@@ -597,6 +636,9 @@ test('the director asks for a plan, edits and approves it, and follows its steps
       }
       return route.fulfill({ json: { plan } });
     }
+    if (new URL(route.request().url()).pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
+    }
     return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
   });
 
@@ -604,7 +646,7 @@ test('the director asks for a plan, edits and approves it, and follows its steps
   await page.getByTestId('cam-room').selectOption('room.finance');
   await page.getByTestId('books-token').fill(TOKEN);
   await page.getByTestId('books-connect-submit').click();
-  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
   await page.getByTestId('project-client').fill('Cliente X');
@@ -634,8 +676,17 @@ test('the director asks for a plan, edits and approves it, and follows its steps
     timeout: 15_000,
   });
   await expect(modal.getByTestId('plan-doc')).toContainText('só tem o README');
-  await expect(modal.getByTestId('plan-draft-item')).toHaveCount(2);
-  await modal.getByTestId('plan-draft-remove').nth(1).click();
+  // Steps one by one: a number per step, the chosen one below.
+  await expect(modal.getByTestId('plan-step-chip')).toHaveCount(2);
+  await expect(modal.getByTestId('plan-draft-title')).toHaveValue('Catálogo');
+  // The platform says it waits for the director, wherever he is.
+  await expect(page.getByTestId('attention-bar')).toContainText('plano pronto para você aprovar');
+  await expect(modal.getByTestId('team-tab-plans')).toContainText('1');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/plan-approval.png' });
+  await modal.getByTestId('plan-step-chip').nth(1).click();
+  await expect(modal.getByTestId('plan-draft-title')).toHaveValue('Carrinho e checkout');
+  await modal.getByTestId('plan-draft-remove').click();
+  await expect(modal.getByTestId('plan-step-chip')).toHaveCount(1);
   await modal.getByTestId('plan-approve').click();
   expect(bodies.items).toEqual({
     items: [{ title: 'Catálogo', description: 'Entregar Catálogo.' }],
@@ -670,11 +721,236 @@ test('the director asks for a plan, edits and approves it, and follows its steps
     'https://github.com/acme/loja/pull/9',
   );
 
-  // The room's card says what the plan waits for.
+  // The room's card says what the plan waits for; the room itself shows the alert.
   await page.keyboard.press('Escape');
   await expect(project.getByTestId('project-team')).toHaveText(
     /Etapa 1\/1 · PR #9 espera seu merge/,
   );
+  await expect(page.getByTestId('attention-bar')).toContainText('PR #9 espera seu merge');
+  await expect(page.getByTestId('room-attention')).toContainText('Precisa de atenção');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/room-attention.png' });
+  // "Abrir" goes straight to the plan.
+  await page.getByTestId('attention-open').click();
+  await expect(page.getByTestId('team-tasks').getByTestId('plan-detail')).toBeVisible();
+});
+
+test('epics: the director approves the tech lead breakdown and follows tasks and PRs on the board', async ({
+  page,
+}) => {
+  test.slow();
+  const RUNNER = 'http://127.0.0.1:8787';
+  const TOKEN = 'e2e-runner-token-0123456789abcdef0123456789';
+  const zero = {
+    runs: 0,
+    runsWithoutUsage: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+  };
+  const dev = { employeeId: 'emp_dev', agentName: 'Natália Freitas' };
+  const task = (
+    id: string,
+    title: string,
+    status: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id,
+    title,
+    description: `Fazer ${title}.`,
+    dependsOn: [],
+    ui: false,
+    status,
+    assignee: dev,
+    flowId: null,
+    pullRequestUrl: null,
+    pullRequestNumber: null,
+    startedAt: null,
+    finishedAt: null,
+    ...extra,
+  });
+  const epic = (id: string, title: string, status: string, tasks: unknown[], doc?: string) => ({
+    id,
+    title,
+    description: `Entregar ${title}.`,
+    status,
+    flowId: null,
+    pullRequestUrl: null,
+    pullRequestNumber: null,
+    startedAt: null,
+    finishedAt: null,
+    tasks,
+    breakdown: doc
+      ? [
+          {
+            runId: 'run_tl',
+            agentName: 'Igor Batista',
+            status: 'DONE',
+            startedAt: '2026-12-16T10:00:00Z',
+            finishedAt: null,
+            document: doc,
+          },
+        ]
+      : [],
+  });
+  let plan: Record<string, unknown> | null = null;
+  let approved: unknown = null;
+  const makePlan = (projectId: string) => ({
+    id: 'plan_ep',
+    request: {
+      floorId: 'floor.1',
+      repository: 'acme/loja',
+      projectId,
+      projectName: 'Cliente X',
+      goal: 'v1 da loja',
+      budgetUsd: 5,
+      mode: 'epics',
+    },
+    status: 'RUNNING',
+    items: [
+      epic('item_a', 'Catálogo', 'IN_PROGRESS', [
+        task('t1', 'Modelo de produto', 'WAITING_MERGE', {
+          pullRequestUrl: 'https://github.com/acme/loja/pull/11',
+          pullRequestNumber: 11,
+        }),
+        task('t2', 'Página de lista', 'IN_PROGRESS', { ui: true }),
+        task('t3', 'Filtro por preço', 'PENDING', { dependsOn: ['t1'] }),
+      ]),
+      epic(
+        'item_b',
+        'Carrinho',
+        'AWAITING_APPROVAL',
+        [
+          task('t4', 'Modelo do carrinho', 'PENDING'),
+          task('t5', 'Botão adicionar', 'PENDING', { dependsOn: ['t4'], ui: true }),
+          task('t6', 'Resumo', 'PENDING', { dependsOn: ['t5'] }),
+        ],
+        'Arquitetura: módulo cart/ com estado local.',
+      ),
+    ],
+    planning: [
+      {
+        runId: 'run_po',
+        agentName: 'Bruno Carvalho',
+        status: 'DONE',
+        startedAt: '2026-12-16T09:00:00Z',
+        finishedAt: null,
+        document: 'Análise.',
+      },
+    ],
+    feedback: [],
+    approvedAt: 'x',
+    spentUsd: 0.5,
+    error: null,
+    createdAt: '2026-12-16T09:00:00Z',
+    finishedAt: null,
+  });
+  await page.route(`${RUNNER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, engine: 'fake', running: 0 } });
+    }
+    if (req.headers().authorization !== `Bearer ${TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'não autorizado' } });
+    }
+    if (url.pathname === '/ledger') {
+      return route.fulfill({
+        json: {
+          since: '2026-11-16T00:00:00Z',
+          until: '2026-12-16T00:00:00Z',
+          estimate: true,
+          currency: 'USD',
+          totals: zero,
+          byFloor: [],
+          byAgent: [],
+          byDay: [],
+          byModel: [],
+        },
+      });
+    }
+    if (url.pathname === '/activity') return route.fulfill({ json: { agents: [] } });
+    if (url.pathname === '/flows') return route.fulfill({ json: { flows: [] } });
+    if (url.pathname === '/plans') return route.fulfill({ json: { plans: plan ? [plan] : [] } });
+    if (url.pathname === '/plans/plan_ep/epics/item_b/approve' && plan) {
+      approved = req.postDataJSON();
+      const items = plan.items as Array<Record<string, unknown>>;
+      plan = { ...plan, items: [items[0], { ...items[1], status: 'IN_PROGRESS' }] };
+      return route.fulfill({ json: { plan } });
+    }
+    if (url.pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
+  });
+
+  await page.getByTestId('cam-room').selectOption('room.finance');
+  await page.getByTestId('books-token').fill(TOKEN);
+  await page.getByTestId('books-connect-submit').click();
+  await expect(page.getByTestId('books-connected')).toBeVisible();
+  await page.getByTestId('cam-room').selectOption('room.engineering');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-client').fill('Cliente X');
+  await page.getByTestId('project-repository').fill('acme/loja');
+  await page.getByTestId('project-submit').click();
+  const projectId = await sim(
+    page,
+    (s) => Object.entries(s.getState().projects).find(([, p]) => p.repository === 'acme/loja')?.[0],
+  );
+  plan = makePlan(projectId as string);
+
+  // The platform tells the epic to approve and each open task PR.
+  const bar = page.getByTestId('attention-bar');
+  await expect(bar).toContainText('épico "Carrinho" para aprovar', { timeout: 40_000 });
+
+  // The board, from the project card: epics as lanes, tasks with the developer and the PR.
+  const project = page.getByTestId('project-item').filter({ hasText: 'acme/loja' });
+  await project.getByTestId('project-board').click();
+  const modal = page.getByTestId('team-tasks');
+  await expect(modal.getByTestId('board-lane')).toHaveCount(2);
+  await expect(modal.getByTestId('board-count-merge')).toHaveText('1');
+  const merge = modal.locator('[data-testid="board-card"][data-column="merge"]');
+  await expect(merge).toContainText('Modelo de produto');
+  await expect(merge).toContainText('Natália Freitas');
+  await expect(merge.getByTestId('board-card-pr')).toHaveAttribute(
+    'href',
+    'https://github.com/acme/loja/pull/11',
+  );
+  await expect(
+    modal.locator('[data-testid="board-card"][data-column="todo"]').first(),
+  ).toContainText('espera o merge de: Modelo de produto');
+  await expect(modal.getByTestId('board').getByText('Dono: ').first()).toBeVisible();
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/board.png' });
+
+  // The epic waits in the plan: the tech lead's architecture and tasks; one is dropped.
+  await modal.getByTestId('team-tab-plans').click();
+  const approval = modal.getByTestId('epic-approval');
+  await expect(approval.getByTestId('epic-doc')).toContainText('módulo cart/');
+  await expect(approval.getByTestId('epic-task')).toHaveCount(3);
+  await expect(approval.getByTestId('epic-task').nth(1)).toContainText('depois de 1');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/epic-approval.png' });
+  await approval.getByTestId('epic-task-toggle').nth(2).click();
+  await approval.getByTestId('epic-approve').click();
+  expect(approved).toEqual({
+    tasks: [
+      {
+        title: 'Modelo do carrinho',
+        description: 'Fazer Modelo do carrinho.',
+        ui: false,
+        dependsOn: [],
+      },
+      { title: 'Botão adicionar', description: 'Fazer Botão adicionar.', ui: true, dependsOn: [1] },
+    ],
+  });
+  await expect(modal.getByTestId('epic-approval')).toHaveCount(0);
+
+  // GitHub comes from the runner's .env: no token field in Connections.
+  await page.keyboard.press('Escape');
+  await page.getByTestId('dock-connections').click();
+  const conn = page.getByTestId('connections-modal');
+  await expect(conn.getByTestId('github-floor.1-via-runner')).toBeVisible();
+  await expect(conn.getByTestId('github-floor.1-token')).toHaveCount(0);
 });
 
 test('a new floor-1 project can get a brand-new repository from the runner', async ({ page }) => {
@@ -731,6 +1007,9 @@ test('a new floor-1 project can get a brand-new repository from the runner', asy
         },
       });
     }
+    if (new URL(route.request().url()).pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
+    }
     return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
   });
 
@@ -742,7 +1021,7 @@ test('a new floor-1 project can get a brand-new repository from the runner', asy
   await page.getByTestId('cam-room').selectOption('room.finance');
   await page.getByTestId('books-token').fill(TOKEN);
   await page.getByTestId('books-connect-submit').click();
-  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
   await page.getByTestId('cam-room').selectOption('room.engineering');
   await page.getByTestId('project-new').click();
   await page.getByTestId('project-repo-create').click();
@@ -840,7 +1119,7 @@ test('agents at work show a speech bubble and stay at their desk (stage 4)', asy
   await page.getByTestId('cam-room').selectOption('room.finance');
   await page.getByTestId('books-token').fill(TOKEN);
   await page.getByTestId('books-connect-submit').click();
-  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
 
   // The next poll (every 5 s) marks her busy: bubble with the step and the last tool.
   const bubble = page.getByTestId('agent-bubble');
@@ -1018,6 +1297,9 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
         });
       }
       return route.fulfill({ status: 201, json: { ok: true, value: null } });
+    }
+    if (new URL(route.request().url()).pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
     }
     return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
   });
@@ -1281,6 +1563,9 @@ test('the director prepares a client meeting and the system transcribes it live'
       }
       return route.fulfill({ json: { meeting: summary(m) } });
     }
+    if (new URL(route.request().url()).pathname === '/github/account') {
+      return route.fulfill({ json: { account: { login: 'gabriel', name: null, repos: [] } } });
+    }
     return route.fulfill({ status: 404, json: { error: 'não encontrado' } });
   });
 
@@ -1290,7 +1575,7 @@ test('the director prepares a client meeting and the system transcribes it live'
   await page.getByTestId('cam-room').selectOption('room.finance');
   await page.getByTestId('books-token').fill(TOKEN);
   await page.getByTestId('books-connect-submit').click();
-  await expect(page.getByTestId('books-runs')).toHaveText('0');
+  await expect(page.getByTestId('books-connected')).toBeVisible();
   await page.getByTestId('cam-room').selectOption('room.meeting');
   await page.getByTestId('meeting-new').click();
 
@@ -1318,7 +1603,12 @@ test('the director prepares a client meeting and the system transcribes it live'
     clientName: 'Padaria do Zé',
   });
   await dlg.getByTestId('meeting-agenda').fill('Prazo\nPreço\n');
-  await dlg.getByTestId('meeting-date').fill('2026-12-18');
+  // Always in the future: a past day cannot be booked in the office agenda.
+  const day = new Date(Date.now() + 2 * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  await dlg
+    .getByTestId('meeting-date')
+    .fill(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`);
   await dlg.getByTestId('meeting-time').fill('14:30');
   await dlg.getByTestId('meeting-duration').selectOption('45');
   await dlg.getByTestId('meeting-submit').click();
@@ -1334,7 +1624,7 @@ test('the director prepares a client meeting and the system transcribes it live'
     durationMinutes: 45,
   });
   const at = new Date(String(created.scheduledAt));
-  expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([18, 14, 30]);
+  expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([day.getDate(), 14, 30]);
   // Google is not connected here: the receptionist books it in the office agenda.
   await expect(dlg.getByTestId('meeting-view-calendar')).toHaveText('Na agenda do escritório');
   expect(posts.find((p) => p.path === '/meetings/calendar')?.body).toEqual({

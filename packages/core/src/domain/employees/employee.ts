@@ -24,6 +24,18 @@ export const ROLES = [
   'RECRUITER',
   'EXECUTIVE_ASSISTANT',
   'ACCOUNTANT',
+  'PROJECT_MANAGER',
+  'DESIGN_REVIEWER',
+  // Content house, 3rd floor (ADR-0025).
+  'CONTENT_MANAGER',
+  'TREND_RESEARCHER',
+  'SCRIPT_WRITER',
+  'CREATIVE_DIRECTOR',
+  'MOTION_DESIGNER',
+  'THUMBNAIL_DESIGNER',
+  'CONTENT_REVIEWER',
+  'PUBLISHER',
+  'PERFORMANCE_ANALYST',
 ] as const;
 export type Role = (typeof ROLES)[number];
 

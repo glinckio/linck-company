@@ -12,7 +12,7 @@ import type {
 } from './layout.ts';
 
 /*
- * Two-floor building (layout v3, Phase 4.2). Both floors are 32 m × 22 m, centered at the
+ * Three-floor building (layout v4, ADR-0025). Every floor is 32 m × 22 m, centered at the
  * origin, linked by an elevator at the east end of each corridor.
  *
  * Floor 1 — the director's personal floor (receptionist, freelance and personal projects).
@@ -37,6 +37,7 @@ const PI = Math.PI;
 const floors: FloorDef[] = [
   { id: 'floor.1', name: '1º andar · Pessoal', level: 0 },
   { id: 'floor.2', name: '2º andar · Trabalho', level: 1 },
+  { id: 'floor.3', name: '3º andar · Conteúdo', level: 2 },
 ];
 
 const rooms: RoomDef[] = [
@@ -65,6 +66,23 @@ const rooms: RoomDef[] = [
   room('f2.room.board', 'Diretoria', 'BOARD', [-16, 1], [-9, 11], 4, 'floor.2'),
   room('f2.room.cafe', 'Copa e Descanso', 'CAFE', [-9, 1], [6, 11], 10, 'floor.2'),
   room('f2.room.product', 'Produto e Design', 'PRODUCT_DESIGN', [6, 1], [16, 11], 8, 'floor.2'),
+  // Floor 3 — the content house of the director's channel (ADR-0025).
+  //
+  //   z=-11 ┌──────────────┬───────────────────────────────┐
+  //         │   Redação    │            Estúdio            │
+  //   z=-1  ├──────────────┴───────────────────────────────┤
+  //         │                Corredor               [elev.]│
+  //   z=1   ├──────────────┬──────────────┬────────────────┤
+  //         │   Revisão e  │ Copa e Desc. │ Sala de Exibição│
+  //         │  Publicação  │              │                │
+  //   z=11  └──────────────┴──────────────┴────────────────┘
+  //       x=-16          -6              4               16
+  room('f3.room.newsroom', 'Redação', 'NEWSROOM', [-16, -11], [-4, -1], 6, 'floor.3'),
+  room('f3.room.studio', 'Estúdio', 'STUDIO', [-4, -11], [16, -1], 8, 'floor.3'),
+  room('f3.room.corridor', 'Corredor', 'CORRIDOR', [-16, -1], [16, 1], 20, 'floor.3'),
+  room('f3.room.review', 'Revisão e Publicação', 'REVIEW', [-16, 1], [-6, 11], 6, 'floor.3'),
+  room('f3.room.cafe', 'Copa e Descanso', 'CAFE', [-6, 1], [4, 11], 8, 'floor.3'),
+  room('f3.room.screening', 'Sala de Exibição', 'SCREENING', [4, 1], [16, 11], 6, 'floor.3'),
 ];
 
 const objects: WorldObjectDef[] = [];
@@ -199,6 +217,61 @@ obj('f2.door.cafe', 'DOOR', 'f2.room.cafe', { x: -1, z: 1 });
 obj('f2.door.product', 'DOOR', 'f2.room.product', { x: 11, z: 1 });
 obj('f2.elevator', 'ELEVATOR', 'f2.room.corridor', { x: 15.6, z: 0 }, -HALF_PI);
 
+// ======================= Floor 3 (content house, ADR-0025) =======================
+
+// Newsroom: managing editor, trend researcher and script writer around one hub (x = -11).
+addWorkstation('f3.ws.news.1', 'f3.room.newsroom', { x: -14, z: -9 }, 'NORTH');
+addWorkstation('f3.ws.news.2', 'f3.room.newsroom', { x: -8, z: -9 }, 'NORTH');
+addWorkstation('f3.ws.news.3', 'f3.room.newsroom', { x: -14, z: -3 }, 'SOUTH');
+obj('f3.whiteboard.news', 'WHITEBOARD', 'f3.room.newsroom', { x: -15.8, z: -6 }, HALF_PI);
+obj('f3.bookshelf.news', 'BOOKSHELF', 'f3.room.newsroom', { x: -11, z: -10.7 });
+obj('f3.plant.news', 'PLANT', 'f3.room.newsroom', { x: -4.7, z: -10.4 });
+
+// Studio: editing desks on the west side, a small recording set on the east side.
+addWorkstation('f3.ws.std.1', 'f3.room.studio', { x: 2, z: -9 }, 'NORTH');
+addWorkstation('f3.ws.std.2', 'f3.room.studio', { x: 8, z: -9 }, 'NORTH');
+addWorkstation('f3.ws.std.3', 'f3.room.studio', { x: 2, z: -3 }, 'SOUTH');
+addWorkstation('f3.ws.std.4', 'f3.room.studio', { x: 8, z: -3 }, 'SOUTH');
+obj('f3.whiteboard.std', 'WHITEBOARD', 'f3.room.studio', { x: -3.8, z: -6 }, HALF_PI);
+obj('f3.tv.std', 'TV', 'f3.room.studio', { x: 5, z: -10.7 });
+obj('f3.backdrop', 'STUDIO_BACKDROP', 'f3.room.studio', { x: 13.2, z: -10.2 });
+obj('f3.camera', 'FILM_CAMERA', 'f3.room.studio', { x: 13.2, z: -5.8 }, PI);
+obj('f3.light.1', 'STUDIO_LIGHT', 'f3.room.studio', { x: 11.2, z: -7 }, PI * 0.82);
+obj('f3.light.2', 'STUDIO_LIGHT', 'f3.room.studio', { x: 15.2, z: -7 }, -PI * 0.82);
+obj('f3.plant.std', 'PLANT', 'f3.room.studio', { x: -3.4, z: -10.4 });
+
+// Review and publishing: technical reviewer, publisher and performance analyst.
+addWorkstation('f3.ws.rev.1', 'f3.room.review', { x: -13.5, z: 5 }, 'SOUTH');
+addWorkstation('f3.ws.rev.2', 'f3.room.review', { x: -8.5, z: 5 }, 'SOUTH');
+addWorkstation('f3.ws.rev.3', 'f3.room.review', { x: -13.5, z: 8.5 }, 'SOUTH');
+obj('f3.tv.rev', 'TV', 'f3.room.review', { x: -15.7, z: 6.8 }, HALF_PI);
+obj('f3.plant.rev', 'PLANT', 'f3.room.review', { x: -15.4, z: 10.4 });
+
+obj('f3.coffee.cafe', 'COFFEE_MACHINE', 'f3.room.cafe', { x: 2, z: 10.6 }, PI, [
+  { id: 'f3.coffee.cafe#use', kind: 'USE', offset: { x: 0, z: 0.7 } },
+]);
+sofa('f3.sofa.cafe', 'f3.room.cafe', { x: -4.4, z: 7 }, HALF_PI);
+obj('f3.table.cafe', 'SMALL_TABLE', 'f3.room.cafe', { x: -0.5, z: 7 });
+seat('f3.chair.cafe.1', 'f3.room.cafe', { x: -0.5, z: 6.1 }, 0);
+seat('f3.chair.cafe.2', 'f3.room.cafe', { x: -0.5, z: 7.9 }, PI);
+obj('f3.plant.cafe', 'PLANT', 'f3.room.cafe', { x: 3.4, z: 1.6 });
+
+// Screening room: where the director watches the video before deciding.
+obj('f3.tv.screening', 'TV', 'f3.room.screening', { x: 4.35, z: 6.6 }, HALF_PI);
+sofa('f3.sofa.screening.1', 'f3.room.screening', { x: 8.8, z: 5.4 }, -HALF_PI);
+sofa('f3.sofa.screening.2', 'f3.room.screening', { x: 8.8, z: 7.8 }, -HALF_PI);
+obj('f3.table.screening', 'SMALL_TABLE', 'f3.room.screening', { x: 13, z: 7 });
+seat('f3.chair.screening.1', 'f3.room.screening', { x: 13, z: 6.1 }, 0);
+seat('f3.chair.screening.2', 'f3.room.screening', { x: 13, z: 7.9 }, PI);
+obj('f3.plant.screening', 'PLANT', 'f3.room.screening', { x: 15.4, z: 10.4 });
+
+obj('f3.door.newsroom', 'DOOR', 'f3.room.newsroom', { x: -11, z: -1 });
+obj('f3.door.studio', 'DOOR', 'f3.room.studio', { x: 5, z: -1 });
+obj('f3.door.review', 'DOOR', 'f3.room.review', { x: -11, z: 1 });
+obj('f3.door.cafe', 'DOOR', 'f3.room.cafe', { x: -0.5, z: 1 });
+obj('f3.door.screening', 'DOOR', 'f3.room.screening', { x: 10, z: 1 });
+obj('f3.elevator', 'ELEVATOR', 'f3.room.corridor', { x: 15.6, z: 0 }, -HALF_PI);
+
 // --- Navigation graph. Room hubs + extra points so that the straight line from a room
 // waypoint to any seat approach never crosses furniture (see simulation/movement).
 const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = [
@@ -256,6 +329,27 @@ const waypointDefs: Array<[id: string, roomId: string, x: number, z: number]> = 
   ['f2.wp.meeting.n', 'f2.room.meeting', 11, -8.8],
   ['f2.wp.door.product', 'f2.room.product', 11, 1],
   ['f2.wp.product', 'f2.room.product', 11, 3],
+  // Floor 3.
+  ['f3.wp.elevator', 'f3.room.corridor', 14.6, 0],
+  ['f3.wp.hall.w', 'f3.room.corridor', -11, 0],
+  ['f3.wp.hall.c', 'f3.room.corridor', -0.5, 0],
+  ['f3.wp.hall.ce', 'f3.room.corridor', 5, 0],
+  ['f3.wp.hall.e', 'f3.room.corridor', 10, 0],
+  ['f3.wp.door.newsroom', 'f3.room.newsroom', -11, -1],
+  ['f3.wp.newsroom', 'f3.room.newsroom', -11, -6],
+  ['f3.wp.door.studio', 'f3.room.studio', 5, -1],
+  ['f3.wp.studio', 'f3.room.studio', 5, -6],
+  ['f3.wp.door.review', 'f3.room.review', -11, 1],
+  ['f3.wp.review', 'f3.room.review', -11, 3],
+  ['f3.wp.door.cafe', 'f3.room.cafe', -0.5, 1],
+  ['f3.wp.cafe', 'f3.room.cafe', -0.5, 3.5],
+  ['f3.wp.cafe.e', 'f3.room.cafe', 2, 7.5],
+  ['f3.wp.door.screening', 'f3.room.screening', 10, 1],
+  ['f3.wp.screening', 'f3.room.screening', 10, 3],
+  ['f3.wp.screening.sw', 'f3.room.screening', 6.8, 3],
+  ['f3.wp.screening.front', 'f3.room.screening', 6.8, 6.6],
+  ['f3.wp.screening.e', 'f3.room.screening', 13, 3.5],
+  ['f3.wp.screening.se', 'f3.room.screening', 15, 7],
 ];
 const edges: Array<[string, string]> = [
   ['wp.entrance', 'wp.reception'],
@@ -311,6 +405,27 @@ const edges: Array<[string, string]> = [
   ['f2.wp.meeting.nw', 'f2.wp.meeting.n'],
   ['f2.wp.hall.e', 'f2.wp.door.product'],
   ['f2.wp.door.product', 'f2.wp.product'],
+  // Floor 3, one more stop of the same elevator.
+  ['f2.wp.elevator', 'f3.wp.elevator'],
+  ['f3.wp.elevator', 'f3.wp.hall.e'],
+  ['f3.wp.hall.e', 'f3.wp.hall.ce'],
+  ['f3.wp.hall.ce', 'f3.wp.hall.c'],
+  ['f3.wp.hall.c', 'f3.wp.hall.w'],
+  ['f3.wp.hall.w', 'f3.wp.door.newsroom'],
+  ['f3.wp.door.newsroom', 'f3.wp.newsroom'],
+  ['f3.wp.hall.w', 'f3.wp.door.review'],
+  ['f3.wp.door.review', 'f3.wp.review'],
+  ['f3.wp.hall.ce', 'f3.wp.door.studio'],
+  ['f3.wp.door.studio', 'f3.wp.studio'],
+  ['f3.wp.hall.c', 'f3.wp.door.cafe'],
+  ['f3.wp.door.cafe', 'f3.wp.cafe'],
+  ['f3.wp.cafe', 'f3.wp.cafe.e'],
+  ['f3.wp.hall.e', 'f3.wp.door.screening'],
+  ['f3.wp.door.screening', 'f3.wp.screening'],
+  ['f3.wp.screening', 'f3.wp.screening.sw'],
+  ['f3.wp.screening.sw', 'f3.wp.screening.front'],
+  ['f3.wp.screening', 'f3.wp.screening.e'],
+  ['f3.wp.screening.e', 'f3.wp.screening.se'],
 ];
 const waypoints: WaypointDef[] = waypointDefs.map(([id, roomId, x, z]) => ({
   id,
@@ -320,8 +435,8 @@ const waypoints: WaypointDef[] = waypointDefs.map(([id, roomId, x, z]) => ({
 }));
 
 export const INITIAL_LAYOUT: WorldLayout = {
-  id: 'office.v3',
-  version: 3,
+  id: 'office.v4',
+  version: 4,
   size: { width: 32, depth: 22 },
   floors,
   rooms,

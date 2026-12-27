@@ -1,0 +1,61 @@
+SÉRIE JS BIZARRO (#5 a #10) — LEGENDAS PARA POSTAR
+
+────────────────────────────────────────
+#5 — "5" + 2   (JSB05-StringMath.mp4)
+────────────────────────────────────────
+"5" - 2 = 3, mas "5" + 2 = "52" 🤯
+O sinal de + tem dupla personalidade no JavaScript.
+
+Já caiu nessa num formulário? 👇
+
+#javascript #programacao #dev #frontend #jsbizarro
+
+────────────────────────────────────────
+#6 — NaN   (JSB06-NaN.mp4)
+────────────────────────────────────────
+"Not a Number"... é do tipo number 🙃
+E ainda por cima NaN !== NaN.
+
+Salva pra lembrar do Number.isNaN 💾
+
+#javascript #programacao #dev #jsbizarro #webdev
+
+────────────────────────────────────────
+#7 — .sort()   (JSB07-Sort.mp4)
+────────────────────────────────────────
+[10, 1, 3].sort() → [1, 10, 3] 😵
+O sort do JavaScript ordena números como se fossem palavras.
+
+Você sabia do toSorted? 👇
+
+#javascript #programacao #dev #algoritmos #jsbizarro
+
+────────────────────────────────────────
+#8 — map(parseInt)   (JSB08-ParseInt.mp4)
+────────────────────────────────────────
+["1","2","3"].map(parseInt) → [1, NaN, NaN] 🤡
+Clássico de entrevista. Agora você sabe o porquê.
+
+Marca aquele amigo que usa map(parseInt) 👇
+
+#javascript #programacao #entrevistadev #dev #jsbizarro
+
+────────────────────────────────────────
+#9 — baNaNa   (JSB09-Banana.mp4)
+────────────────────────────────────────
+Essa linha escreve "banana" sem nenhum "n" no código 🍌
+("b" + "a" + +"a" + "a").toLowerCase()
+
+Testa aí no console e me conta 👇
+
+#javascript #programacao #dev #curiosidades #jsbizarro
+
+────────────────────────────────────────
+#10 — Math.max()   (JSB10-MathMax.mp4)
+────────────────────────────────────────
+Math.max() < Math.min() é TRUE 🤯
+O maior é menor que o menor. Faz sentido, prometo.
+
+Qual JS bizarro você quer ver agora? 👇
+
+#javascript #programacao #dev #matematica #jsbizarro

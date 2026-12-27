@@ -1,6 +1,7 @@
 import { FLOORS, type Floor } from '../types.ts';
 import { FORBIDDEN_TOOL_PATTERNS, isValidRepository } from '../validate.ts';
-import { FLOW_ROLES, type FlowRequest, type TeamMember } from './types.ts';
+import { pipelineOf, rolesOf } from './pipeline.ts';
+import type { FlowRequest, FlowRole, FlowTeam, TeamMember } from './types.ts';
 
 const BASE_BRANCH = /^[A-Za-z0-9._/-]{1,120}$/;
 /** A plain command: words of safe characters, no shell operators, quotes or variables. */
@@ -74,8 +75,10 @@ export function validateFlowRequest(body: unknown): FlowValidation {
   }
   if (typeof b.team !== 'object' || b.team === null) return fail('team');
   const rawTeam = b.team as Record<string, unknown>;
-  const team = {} as Record<(typeof FLOW_ROLES)[number], TeamMember>;
-  for (const role of FLOW_ROLES) {
+  // The floor decides the pipeline (ADR-0021); only its roles are read, extra ones dropped.
+  const pipeline = pipelineOf(b.floorId as Floor);
+  const team: Partial<Record<FlowRole, TeamMember>> = {};
+  for (const role of rolesOf(pipeline)) {
     const m = rawTeam[role] as Record<string, unknown> | undefined;
     if (!m || !str(m.employeeId, 80) || !str(m.agentName, 80) || /[\n<>]/.test(m.agentName)) {
       return fail(`team.${role}`);
@@ -90,7 +93,9 @@ export function validateFlowRequest(body: unknown): FlowValidation {
     projectName: b.projectName.trim(),
     title: b.title.trim(),
     description: b.description.trim(),
-    team,
+    pipeline,
+    // Every pipeline has a product owner, checked in the loop above.
+    team: team as FlowTeam,
   };
   if (typeof b.baseBranch === 'string') value.baseBranch = b.baseBranch;
   if (typeof b.setupCommand === 'string') value.setupCommand = b.setupCommand.trim();

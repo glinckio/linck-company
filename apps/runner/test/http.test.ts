@@ -47,6 +47,19 @@ async function start(
       created.push({ token, name: repo.name, private: repo.private });
       return { fullName: `gabriel/${repo.name}`, url: `https://github.com/gabriel/${repo.name}` };
     },
+    account: async (token: string) => ({
+      login: token.includes('floor1') ? 'gabriel' : 'empresa',
+      name: null,
+      repos: [
+        {
+          fullName: 'gabriel/loja',
+          private: true,
+          description: null,
+          language: null,
+          pushedAt: null,
+        },
+      ],
+    }),
   };
   const planStore = new PlanStore(config.dataDir);
   await planStore.load();
@@ -524,6 +537,17 @@ describe('runner HTTP API', () => {
     const taken = await post({ floorId: 'floor.1', name: 'existe' });
     expect(taken.status).toBe(502);
     expect(await taken.json()).toEqual({ error: 'já existe um repositório chamado existe' });
+  });
+
+  it("reads the floor's GitHub account with the runner's token, never sending it", async () => {
+    const { call } = await start();
+    const res = await call('/github/account?floorId=floor.1');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text).account.login).toBe('gabriel');
+    expect(text).not.toContain('ghp_');
+    expect((await call('/github/account?floorId=floor.9')).status).toBe(400);
+    expect((await call('/github/account?floorId=floor.1', {}, null)).status).toBe(401);
   });
 
   it('falls back to the floor-1 token to create repositories', async () => {

@@ -49,7 +49,13 @@ export async function loadFlows(): Promise<void> {
       listFlows(auth.url, auth.token),
       listPlans(auth.url, auth.token),
     ]);
-    useFlowsStore.setState({ flows, plans, loaded: true, error: null });
+    // A runner (or a stand-in) without these lists must not break the screens.
+    useFlowsStore.setState({
+      flows: Array.isArray(flows) ? flows : [],
+      plans: Array.isArray(plans) ? plans : [],
+      loaded: true,
+      error: null,
+    });
   } catch (e) {
     useFlowsStore.setState({ error: say(e) });
   }
@@ -97,6 +103,17 @@ function upsertPlan(plan: Plan): void {
   useFlowsStore.setState({ plans: [plan, ...rest].sort(newestFirst) });
 }
 
+function removePlan(plan: Plan): void {
+  const gone = new Set(
+    plan.items.flatMap((i) => [i.flowId, ...(i.tasks ?? []).map((t) => t.flowId)]),
+  );
+  const s = useFlowsStore.getState();
+  useFlowsStore.setState({
+    plans: s.plans.filter((p) => p.id !== plan.id),
+    flows: s.flows.filter((f) => !gone.has(f.id)),
+  });
+}
+
 /** Asks the product owner for a plan; returns the plan or a pt-BR error. */
 export async function startProjectPlan(request: NewPlan): Promise<Plan | string> {
   const auth = runnerAuth();
@@ -115,7 +132,10 @@ export async function actOnPlan(id: string, action: PlanAction): Promise<string 
   const auth = runnerAuth();
   if (!auth) return 'Conecte o runner na Contabilidade (Marcos, 1º andar).';
   try {
-    upsertPlan(await planAction(auth.url, auth.token, id, action));
+    const plan = await planAction(auth.url, auth.token, id, action);
+    // A cancelled plan is deleted on the runner (ADR-0023): it leaves the screens, tasks too.
+    if (action.action === 'cancel') removePlan(plan);
+    else upsertPlan(plan);
     void loadFlows();
     return null;
   } catch (e) {

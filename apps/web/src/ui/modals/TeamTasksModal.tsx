@@ -4,6 +4,7 @@ import { useSimStore } from '../../bridge/sim-store.ts';
 import { simulationHost } from '../../bridge/simulation-host.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { useAgentDetail } from '../../runner/agent-activity.ts';
+import { attentionItems } from '../../runner/attention.ts';
 import {
   actOnFlow,
   flowsOf,
@@ -27,6 +28,7 @@ import { useFlowsPolling } from '../panels/ProjectsPanel.tsx';
 import { Modal } from '../shared/Modal.tsx';
 import { btn, btnPrimary, input } from '../shared/ui.tsx';
 import { PROJECT_STATUS_LABEL, ROLE_LABEL } from '../theme/labels.ts';
+import { BoardView } from './BoardView.tsx';
 import { PlanChip, PlanDetail, PlanForm } from './PlanView.tsx';
 
 const close = () => useUiStore.getState().openModal(null);
@@ -65,20 +67,23 @@ function StatusChip({ status, testId }: { status: Flow['status']; testId?: strin
 type Selection =
   { kind: 'plan' | 'flow'; id: string } | { kind: 'new-plan' } | { kind: 'new-flow' } | null;
 
-const sectionTitle = 'text-[10px] font-semibold tracking-widest text-ink-soft uppercase';
+type Tab = 'plans' | 'board' | 'tasks';
 
 /**
- * A project's agent team (ADR-0014, ADR-0016): plans and one-off tasks on the left; on the
- * right the chosen plan (its steps, PRs and pauses) or task (timeline, documents, approvals).
+ * A project's agent team (ADR-0014, ADR-0016), full screen. Two tabs: plans (big goals in
+ * steps) and one-off tasks; the list on the left, the chosen plan or task on the right, each
+ * with its own scroll. A plan waiting for approval shows the PO's analysis beside its steps.
  */
 export function TeamTasksModal({
   projectId,
   create,
   planGoal,
+  focus,
 }: {
   projectId: string;
   create?: boolean;
   planGoal?: string;
+  focus?: { kind: 'plan' | 'flow' | 'board'; id: string };
 }) {
   useFlowsPolling();
   const project = useSimStore((s) => s.projects.find((p) => p.id === projectId));
@@ -88,49 +93,145 @@ export function TeamTasksModal({
   const connected = useRunnerStore((s) => s.url !== null);
   const flows = flowsOf(allFlows, projectId);
   const plans = plansOf(allPlans, projectId);
+  const planOfFlow = new Map<string, Plan>();
+  for (const p of plans) {
+    for (const i of p.items) {
+      if (i.flowId) planOfFlow.set(i.flowId, p);
+      for (const t of i.tasks ?? []) if (t.flowId) planOfFlow.set(t.flowId, p);
+    }
+  }
+  const oneOff = flows.filter((f) => !planOfFlow.has(f.id));
+
   const [selection, setSelection] = useState<Selection>(
-    planGoal ? { kind: 'new-plan' } : create ? { kind: 'new-flow' } : null,
+    focus?.kind === 'board'
+      ? null
+      : focus
+        ? { kind: focus.kind, id: focus.id }
+        : planGoal
+          ? { kind: 'new-plan' }
+          : create
+            ? { kind: 'new-flow' }
+            : null,
   );
+  const [tab, setTab] = useState<Tab>(() => {
+    if (planGoal) return 'plans';
+    if (create) return 'tasks';
+    if (focus?.kind === 'flow') {
+      const inPlan = allPlans.some((p) => p.items.some((i) => i.flowId === focus.id));
+      return inPlan ? 'plans' : 'tasks';
+    }
+    if (focus?.kind === 'plan') return 'plans';
+    if (focus?.kind === 'board') return 'board';
+    return plans.length > 0 || oneOff.length === 0 ? 'plans' : 'tasks';
+  });
   if (!project) return null;
 
-  const planOfFlow = new Map<string, Plan>();
-  for (const p of plans) for (const i of p.items) if (i.flowId) planOfFlow.set(i.flowId, p);
-  const oneOff = flows.filter((f) => !planOfFlow.has(f.id));
-  const fallback: Selection = plans.find(isOpenPlan)
-    ? { kind: 'plan', id: (plans.find(isOpenPlan) as Plan).id }
-    : oneOff[0]
-      ? { kind: 'flow', id: oneOff[0].id }
-      : plans[0]
-        ? { kind: 'plan', id: plans[0].id }
+  const attention = attentionItems(flows, plans);
+  const waits = (kind: 'plan' | 'flow', id: string) =>
+    attention.some(
+      (a) =>
+        (a.target.kind === kind || (kind === 'plan' && a.target.kind === 'board')) &&
+        a.target.id === id,
+    );
+  const plansWaiting = attention.filter(
+    (a) => a.target.kind !== 'flow' || planOfFlow.has(a.target.id),
+  ).length;
+  const mergesWaiting = attention.filter((a) => a.target.kind === 'board').length;
+  const openFlow = (id: string) => {
+    setTab(planOfFlow.has(id) ? 'plans' : 'tasks');
+    setSelection({ kind: 'flow', id });
+  };
+  const tasksWaiting = attention.filter(
+    (a) => a.target.kind === 'flow' && !planOfFlow.has(a.target.id),
+  ).length;
+
+  const fallback: Selection =
+    tab === 'plans'
+      ? (plans.find((p) => waits('plan', p.id)) ?? plans.find(isOpenPlan) ?? plans[0])
+        ? {
+            kind: 'plan',
+            id: (
+              (plans.find((p) => waits('plan', p.id)) ?? plans.find(isOpenPlan) ?? plans[0]) as Plan
+            ).id,
+          }
+        : null
+      : oneOff[0]
+        ? { kind: 'flow', id: (oneOff.find((f) => waits('flow', f.id)) ?? oneOff[0]).id }
         : null;
-  const shown = selection ?? fallback;
+  // A selection from the other tab does not show here.
+  const fits =
+    selection &&
+    (tab === 'plans'
+      ? selection.kind === 'new-plan' ||
+        selection.kind === 'plan' ||
+        (selection.kind === 'flow' && planOfFlow.has(selection.id))
+      : selection.kind === 'new-flow' ||
+        (selection.kind === 'flow' && !planOfFlow.has(selection.id)));
+  const shown = fits ? selection : fallback;
   const plan = shown?.kind === 'plan' ? plans.find((p) => p.id === shown.id) : undefined;
   const flow = shown?.kind === 'flow' ? flows.find((f) => f.id === shown.id) : undefined;
   const parent = flow ? planOfFlow.get(flow.id) : undefined;
-  const nothing = plans.length === 0 && flows.length === 0;
-  const tab = (active: boolean) =>
-    `w-full rounded-lg px-2 py-1.5 text-left text-xs ${active ? 'bg-paper-2 ring-1 ring-accent' : 'hover:bg-paper-2'}`;
+  const item = (active: boolean, waiting: boolean) =>
+    `w-full rounded-lg px-2.5 py-2 text-left text-xs ${
+      active ? 'bg-paper-2 ring-1 ring-accent' : 'hover:bg-paper-2'
+    } ${waiting ? 'border-l-2 border-accent' : ''}`;
+  const tabBtn = (t: Tab) =>
+    `flex items-center gap-2 rounded-t-lg border-b-2 px-4 py-2 text-sm font-semibold ${
+      tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+    }`;
+  const badge = (n: number) =>
+    n > 0 ? (
+      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-night">
+        {n}
+      </span>
+    ) : null;
 
   return (
-    <Modal
-      title={`${project.name} · Equipe de agentes`}
-      onClose={close}
-      testId="team-tasks"
-      width="w-[64rem]"
-    >
-      <ProjectHeader project={project} />
-      {!connected && (
-        <p data-testid="team-flows-offline" className="mt-3 text-xs text-ink-soft">
-          Conecte o runner na Contabilidade (Marcos, 1º andar) para a equipe trabalhar.
-        </p>
-      )}
-      {loadError && <p className="mt-2 text-xs text-accent">{loadError}</p>}
+    <Modal title={`${project.name} · Equipe de agentes`} onClose={close} testId="team-tasks" fill>
+      <div className="shrink-0">
+        <ProjectHeader project={project} />
+        {!connected && (
+          <p data-testid="team-flows-offline" className="mt-3 text-xs text-ink-soft">
+            Conecte o runner na Contabilidade (Marcos, 1º andar) para a equipe trabalhar.
+          </p>
+        )}
+        {loadError && <p className="mt-2 text-xs text-accent">{loadError}</p>}
+      </div>
       {project.repository && connected && (
-        <div className="mt-3 grid min-h-[60vh] grid-cols-[16rem_1fr] gap-4 border-t border-line pt-3">
-          <aside className="flex flex-col gap-3 border-r border-line pr-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <h3 className={sectionTitle}>Planos</h3>
+        <>
+          <div className="mt-3 flex shrink-0 items-end gap-1 border-b border-line">
+            <button
+              type="button"
+              data-testid="team-tab-plans"
+              aria-pressed={tab === 'plans'}
+              className={tabBtn('plans')}
+              onClick={() => setTab('plans')}
+            >
+              Planos <span className="text-ink-soft">({plans.length})</span>
+              {badge(plansWaiting)}
+            </button>
+            <button
+              type="button"
+              data-testid="team-tab-board"
+              aria-pressed={tab === 'board'}
+              className={tabBtn('board')}
+              onClick={() => setTab('board')}
+            >
+              Board
+              {badge(mergesWaiting)}
+            </button>
+            <button
+              type="button"
+              data-testid="team-tab-tasks"
+              aria-pressed={tab === 'tasks'}
+              className={tabBtn('tasks')}
+              onClick={() => setTab('tasks')}
+            >
+              Tarefas avulsas <span className="text-ink-soft">({oneOff.length})</span>
+              {badge(tasksWaiting)}
+            </button>
+            <span className="ml-auto pb-1.5">
+              {tab === 'board' ? null : tab === 'plans' ? (
                 <button
                   type="button"
                   data-testid="plan-new"
@@ -139,115 +240,136 @@ export function TeamTasksModal({
                 >
                   + Novo plano
                 </button>
-              </div>
-              {plans.length === 0 && (
-                <p className="text-[11px] text-ink-soft">Nenhum plano. Use para algo grande.</p>
-              )}
-              <ul className="space-y-1">
-                {plans.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      data-testid="plan-tab"
-                      className={tab(plan?.id === p.id || parent?.id === p.id)}
-                      onClick={() => setSelection({ kind: 'plan', id: p.id })}
-                    >
-                      <span className="line-clamp-2 font-semibold">{p.request.goal}</span>
-                      <span className="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-ink-soft">
-                        {p.items.length > 0
-                          ? `${planDone(p)}/${p.items.length} etapas`
-                          : when(p.createdAt)}
-                        <PlanChip status={p.status} />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="space-y-1.5 border-t border-line pt-3">
-              <div className="flex items-center justify-between">
-                <h3 className={sectionTitle}>Tarefas avulsas</h3>
+              ) : (
                 <button
                   type="button"
                   data-testid="team-flow-new"
-                  className={btn}
+                  className={btnPrimary}
                   onClick={() => setSelection({ kind: 'new-flow' })}
                 >
-                  + Tarefa
+                  + Nova tarefa
                 </button>
-              </div>
-              {oneOff.length === 0 && (
-                <p className="text-[11px] text-ink-soft">Nenhuma tarefa da equipe ainda.</p>
               )}
-              <ul className="space-y-1">
-                {oneOff.map((f) => (
-                  <li key={f.id}>
-                    <button
-                      type="button"
-                      data-testid="team-flow-tab"
-                      className={tab(flow?.id === f.id)}
-                      onClick={() => setSelection({ kind: 'flow', id: f.id })}
-                    >
-                      <span className="block truncate font-semibold">{f.request.title}</span>
-                      <span className="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-ink-soft">
-                        {when(f.createdAt)}
-                        <StatusChip status={f.status} />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            </span>
+          </div>
+          {tab === 'board' ? (
+            <div className="flex min-h-0 flex-1 flex-col pt-3">
+              <BoardView
+                plans={plans}
+                flows={flows}
+                {...(focus?.kind === 'board' ? { initialPlanId: focus.id } : {})}
+                onOpenFlow={openFlow}
+                onOpenPlan={(id) => {
+                  setTab('plans');
+                  setSelection({ kind: 'plan', id });
+                }}
+              />
             </div>
-          </aside>
-          <section className="min-w-0">
-            {shown?.kind === 'new-plan' ? (
-              <PlanForm
-                project={project}
-                {...(planGoal ? { initialGoal: planGoal } : {})}
-                onCancel={nothing ? null : () => setSelection(null)}
-                onStarted={(p) => setSelection({ kind: 'plan', id: p.id })}
-              />
-            ) : shown?.kind === 'new-flow' ? (
-              <FlowForm
-                project={project}
-                onCancel={nothing ? null : () => setSelection(null)}
-                onStarted={(f) => setSelection({ kind: 'flow', id: f.id })}
-              />
-            ) : plan ? (
-              <PlanDetail
-                key={plan.id}
-                plan={plan}
-                onOpenFlow={(id) => setSelection({ kind: 'flow', id })}
-              />
-            ) : flow ? (
-              <>
-                {parent && (
-                  <button
-                    type="button"
-                    data-testid="flow-back-plan"
-                    className="mb-2 text-xs text-accent-2 hover:underline"
-                    onClick={() => setSelection({ kind: 'plan', id: parent.id })}
-                  >
-                    ← Voltar ao plano
-                  </button>
+          ) : (
+            <div className="grid min-h-0 flex-1 grid-cols-[19rem_minmax(0,1fr)] gap-5 pt-3">
+              <aside className="min-h-0 overflow-y-auto border-r border-line pr-3">
+                {tab === 'plans' ? (
+                  plans.length === 0 ? (
+                    <p className="text-xs text-ink-soft">
+                      Nenhum plano. Use para algo grande: o PO quebra o objetivo em etapas e cada
+                      etapa vira um PR.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {plans.map((p) => (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            data-testid="plan-tab"
+                            className={item(
+                              plan?.id === p.id || parent?.id === p.id,
+                              waits('plan', p.id),
+                            )}
+                            onClick={() => setSelection({ kind: 'plan', id: p.id })}
+                          >
+                            <span className="line-clamp-2 font-semibold">{p.request.goal}</span>
+                            <span className="mt-1 flex items-center justify-between gap-1 text-[10px] text-ink-soft">
+                              {p.items.length > 0
+                                ? `${planDone(p)}/${p.items.length} etapas`
+                                : when(p.createdAt)}
+                              <PlanChip status={p.status} />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                ) : oneOff.length === 0 ? (
+                  <p className="text-xs text-ink-soft">
+                    Nenhuma tarefa avulsa. Use para algo pequeno: requisitos, arquitetura para você
+                    aprovar, implementação, revisão e PR.
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {oneOff.map((f) => (
+                      <li key={f.id}>
+                        <button
+                          type="button"
+                          data-testid="team-flow-tab"
+                          className={item(flow?.id === f.id, waits('flow', f.id))}
+                          onClick={() => setSelection({ kind: 'flow', id: f.id })}
+                        >
+                          <span className="block truncate font-semibold">{f.request.title}</span>
+                          <span className="mt-1 flex items-center justify-between gap-1 text-[10px] text-ink-soft">
+                            {when(f.createdAt)}
+                            <StatusChip status={f.status} />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                <FlowDetail key={flow.id} flow={flow} />
-              </>
-            ) : (
-              <div className="space-y-2 text-sm text-ink-soft">
-                <p>
-                  <b className="text-ink">Plano</b>: para algo grande. O PO quebra o objetivo em
-                  etapas; cada etapa vira um PR e a próxima começa depois do seu merge.
-                </p>
-                <p>
-                  <b className="text-ink">Tarefa avulsa</b>: algo pequeno. A equipe escreve os
-                  requisitos, propõe a arquitetura para você aprovar, implementa, testa, revisa e
-                  abre o pull request.
-                </p>
-              </div>
-            )}
-          </section>
-        </div>
+              </aside>
+              <section className="min-h-0 min-w-0 overflow-y-auto pr-2 pb-4">
+                {shown?.kind === 'new-plan' ? (
+                  <PlanForm
+                    project={project}
+                    {...(planGoal ? { initialGoal: planGoal } : {})}
+                    onCancel={plans.length === 0 ? null : () => setSelection(null)}
+                    onStarted={(p) => setSelection({ kind: 'plan', id: p.id })}
+                  />
+                ) : shown?.kind === 'new-flow' ? (
+                  <FlowForm
+                    project={project}
+                    onCancel={oneOff.length === 0 ? null : () => setSelection(null)}
+                    onStarted={(f) => setSelection({ kind: 'flow', id: f.id })}
+                  />
+                ) : plan ? (
+                  <PlanDetail
+                    key={plan.id}
+                    plan={plan}
+                    onOpenFlow={(id) => setSelection({ kind: 'flow', id })}
+                  />
+                ) : flow ? (
+                  <>
+                    {parent && (
+                      <button
+                        type="button"
+                        data-testid="flow-back-plan"
+                        className="mb-2 text-xs text-accent-2 hover:underline"
+                        onClick={() => setSelection({ kind: 'plan', id: parent.id })}
+                      >
+                        ← Voltar ao plano
+                      </button>
+                    )}
+                    <FlowDetail key={flow.id} flow={flow} />
+                  </>
+                ) : (
+                  <p className="text-sm text-ink-soft">
+                    {tab === 'plans'
+                      ? 'Crie um plano em "+ Novo plano".'
+                      : 'Crie uma tarefa em "+ Nova tarefa".'}
+                  </p>
+                )}
+              </section>
+            </div>
+          )}
+        </>
       )}
     </Modal>
   );
@@ -553,7 +675,7 @@ function FlowDetail({ flow }: { flow: Flow }) {
           <p className="text-sm font-semibold">A arquitetura espera sua aprovação</p>
           <pre
             data-testid="team-flow-arch"
-            className="max-h-64 overflow-auto rounded-lg bg-paper p-3 text-xs whitespace-pre-wrap"
+            className="max-h-[60vh] overflow-auto rounded-lg bg-paper p-3 text-sm leading-relaxed whitespace-pre-wrap"
           >
             {architecture}
           </pre>
@@ -659,7 +781,7 @@ function FlowDetail({ flow }: { flow: Flow }) {
           </h4>
           <pre
             data-testid="team-flow-doc"
-            className="max-h-80 overflow-auto rounded-xl bg-paper-2 p-3 text-xs whitespace-pre-wrap"
+            className="max-h-[70vh] overflow-auto rounded-xl bg-paper-2 p-3 text-sm leading-relaxed whitespace-pre-wrap"
           >
             {shown.document}
           </pre>

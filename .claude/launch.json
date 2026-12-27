@@ -18,6 +18,31 @@
         "--strictPort"
       ],
       "port": 5180
+    },
+    {
+      "name": "runner-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--env-file=apps/studio/out/demo/runner.env", "apps/runner/src/main.ts"],
+      "port": 8787
+    },
+    {
+      "name": "studio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/studio/server/main.ts"],
+      "port": 8790,
+      "env": {
+        "STUDIO_CONCURRENCY": "6"
+      }
+    },
+    {
+      "name": "runner-draft",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=apps/runner/.env",
+        "--env-file=apps/studio/out/demo/draft.env",
+        "apps/runner/src/main.ts"
+      ],
+      "port": 8787
     }
   ]
 }

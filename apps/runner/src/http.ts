@@ -1,14 +1,25 @@
 import { timingSafeEqual } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
 import { buildActivity } from './activity.ts';
 import type { RunnerConfig } from './config.ts';
+import { ContentError, type ContentManager } from './content/manager.ts';
+import { CONTENT_STEPS, type ContentStepKind } from './content/types.ts';
+import { validateMetadata, validateSettings, validateTeam } from './content/validate.ts';
+import { type ConversationGateway, TurnError } from './conversation/gateway.ts';
+import { conversationProfile } from './conversation/profiles.ts';
+import { type ElevenLabsSpeech, MAX_SPEECH_TEXT, SpeechError } from './conversation/speech.ts';
+import { validateTurn } from './conversation/validate.ts';
 import { isDay, isMonth } from './finance/book.ts';
 import type { FinanceManager } from './finance/manager.ts';
 import { validateBudget, validateEntry, validateRecurring } from './finance/validate.ts';
 import type { FlowManager } from './flow/manager.ts';
 import type { FlowStore } from './flow/store.ts';
 import { validateFlowRequest } from './flow/validate.ts';
-import { GitHubError, type RepositoryCreator } from './github-api.ts';
+import { redact } from './git.ts';
+import { type AccountReader, GitHubError, type RepositoryCreator } from './github-api.ts';
 import { buildLedger } from './ledger.ts';
 import type { RunManager } from './manager.ts';
 import { AgendaError, type MeetingAssistant } from './meeting/assistant.ts';
@@ -26,6 +37,8 @@ import { isValidBudget, validatePlanRequest } from './plan/validate.ts';
 import type { RunStore } from './store.ts';
 import { FINAL_STATUSES, type StoredEvent } from './types.ts';
 import { validateRunRequest } from './validate.ts';
+import { VISIBILITIES } from './youtube/client.ts';
+import { type YouTube, YouTubeError } from './youtube/index.ts';
 
 const MAX_BODY = 256 * 1024;
 
@@ -84,6 +97,275 @@ export function validateNewRepo(
   };
 }
 
+const PLAN_ERRORS: Record<PlanActionError, string> = {
+  NOT_FOUND: 'não encontrado',
+  NOT_AWAITING: 'o plano não está esperando aprovação',
+  FINISHED: 'o plano já terminou',
+  NOT_PAUSED: 'só dá para retomar um plano pausado',
+  NOTHING_TO_SKIP: 'não há etapa para pular',
+  EPIC_NOT_FOUND: 'épico não encontrado',
+  EPIC_NOT_AWAITING: 'o épico não está esperando aprovação',
+};
+
+/**
+ * `POST /conversations/turn` (ADR-0020): waits for the answer. If the browser goes away
+ * (hang up, interrupt), the agent run is cancelled.
+ */
+async function handleTurn(
+  req: IncomingMessage,
+  res: ServerResponse,
+  gateway: ConversationGateway,
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = await readJson(req);
+  } catch {
+    send(res, 400, { error: 'JSON inválido' });
+    return;
+  }
+  const checked = validateTurn(body);
+  if (!checked.ok) {
+    send(res, 400, { error: checked.error });
+    return;
+  }
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) gone.abort();
+  });
+  try {
+    send(res, 200, await gateway.turn(checked.value, gone.signal));
+  } catch (e) {
+    if (gone.signal.aborted) return;
+    const status = e instanceof TurnError ? e.status : 500;
+    send(res, status, { error: e instanceof TurnError ? e.message : 'erro interno' });
+  }
+}
+
+/**
+ * `POST /conversations/speech` (ADR-0020): `{ profileId, text }` → MP3 from ElevenLabs, with
+ * the profile's voice. The key stays here. Hanging up cancels the ElevenLabs request.
+ */
+async function handleSpeech(
+  req: IncomingMessage,
+  res: ServerResponse,
+  speech: ElevenLabsSpeech,
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = await readJson(req);
+  } catch {
+    send(res, 400, { error: 'JSON inválido' });
+    return;
+  }
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const profile = typeof b.profileId === 'string' ? conversationProfile(b.profileId) : null;
+  if (!profile) {
+    send(res, 400, { error: 'perfil de conversa desconhecido' });
+    return;
+  }
+  const text = typeof b.text === 'string' ? b.text.replace(/\s+/g, ' ').trim() : '';
+  if (!text || text.length > MAX_SPEECH_TEXT) {
+    send(res, 400, { error: 'campo inválido: text' });
+    return;
+  }
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) gone.abort();
+  });
+  try {
+    // Streamed (chunked): the browser starts playing while ElevenLabs is still generating.
+    const audio = await speech.stream(profile, text, gone.signal);
+    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' });
+    const reader = audio.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!res.write(value)) await new Promise<void>((r) => res.once('drain', () => r()));
+      }
+    } catch {
+      // ElevenLabs or the browser hung up mid-way: close what was sent.
+    }
+    res.end();
+  } catch (e) {
+    if (gone.signal.aborted) return;
+    if (e instanceof SpeechError) send(res, e.status, { error: e.message });
+    else send(res, 500, { error: 'erro interno' });
+  }
+}
+
+const COMMENT_MAX = 5000;
+
+/** The content house (ADR-0025): one video at a time, decided by the director. */
+async function handleContent(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  content: ContentManager,
+): Promise<void> {
+  if (path === '/content' && req.method === 'GET') {
+    send(res, 200, await content.overview());
+    return;
+  }
+  if (path === '/content/release' && req.method === 'GET') {
+    try {
+      send(res, 200, await content.release());
+    } catch (e) {
+      if (!(e instanceof ContentError || e instanceof YouTubeError)) throw e;
+      send(res, e.status, { error: e.message });
+    }
+    return;
+  }
+  const media = /^\/content\/cycles\/([A-Za-z0-9_-]{1,80})\/(video|thumbnail)$/.exec(path);
+  if (media && req.method === 'GET') {
+    await sendMedia(res, content.file(media[1] as string, media[2] as 'video' | 'thumbnail'));
+    return;
+  }
+  if (req.method !== 'POST') {
+    send(res, 405, { error: 'método não permitido' });
+    return;
+  }
+  let body: Record<string, unknown>;
+  try {
+    const raw = await readJson(req);
+    body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  } catch {
+    send(res, 400, { error: 'JSON inválido' });
+    return;
+  }
+  const invalid = (field: string) => send(res, 400, { error: `campo inválido: ${field}` });
+  try {
+    if (path === '/content/settings') {
+      const checked = validateSettings(body, content.settings());
+      if (!checked.ok) send(res, 400, { error: checked.error });
+      else send(res, 200, { settings: await content.updateSettings(checked.value) });
+      return;
+    }
+    if (path === '/content/cycles') {
+      const team = validateTeam(body.team);
+      if (!team.ok) return send(res, 400, { error: team.error });
+      const topic = body.topic ?? '';
+      if (typeof topic !== 'string' || topic.length > 300) return invalid('topic');
+      send(res, 202, { cycle: await content.start(team.value, topic.trim() || null) });
+      return;
+    }
+    const match =
+      /^\/content\/cycles\/([A-Za-z0-9_-]{1,80})\/(approve|revise|metadata|reject|pause|resume|cancel|publish|finish)$/.exec(
+        path,
+      );
+    if (!match) return send(res, 404, { error: 'não encontrado' });
+    const [, id = '', action] = match;
+    if (action === 'approve') {
+      if (typeof body.hash !== 'string' || !/^[0-9a-f]{64}$/.test(body.hash)) {
+        return invalid('hash');
+      }
+      send(res, 200, { cycle: await content.approve(id, body.hash) });
+    } else if (action === 'publish') {
+      if (typeof body.hash !== 'string') return invalid('hash');
+      // Never assumed: the director says who may watch.
+      const visibility = VISIBILITIES.find((v) => v === body.visibility);
+      if (!visibility) return invalid('visibility');
+      const { publishAt = null } = body;
+      if (publishAt !== null) {
+        const ok =
+          typeof publishAt === 'string' &&
+          /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(publishAt) &&
+          Number.isFinite(Date.parse(publishAt));
+        if (!ok || visibility !== 'private') return invalid('publishAt');
+      }
+      const at = publishAt as string | null;
+      send(res, 202, { cycle: await content.publish(id, body.hash, visibility, at) });
+    } else if (action === 'finish') {
+      send(res, 200, { cycle: await content.finish(id) });
+    } else if (action === 'revise') {
+      const { comment, from = 'SCRIPT' } = body;
+      if (typeof comment !== 'string' || !comment.trim() || comment.length > COMMENT_MAX) {
+        return invalid('comment');
+      }
+      if (!CONTENT_STEPS.includes(from as ContentStepKind) || from === 'QA') return invalid('from');
+      const cycle = await content.revise(id, comment.trim(), from as ContentStepKind);
+      send(res, 200, { cycle });
+    } else if (action === 'metadata') {
+      const checked = validateMetadata(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      const { title, description } = checked.value;
+      send(res, 200, { cycle: await content.setMetadata(id, title, description) });
+    } else if (action === 'reject') {
+      const reason = body.reason ?? '';
+      if (typeof reason !== 'string' || reason.length > COMMENT_MAX) return invalid('reason');
+      send(res, 200, { cycle: await content.reject(id, reason.trim()) });
+    } else if (action === 'pause') send(res, 200, { cycle: await content.pause(id) });
+    else if (action === 'resume') send(res, 200, { cycle: await content.resume(id) });
+    else send(res, 200, { cycle: await content.cancel(id) });
+  } catch (e) {
+    if (e instanceof ContentError || e instanceof YouTubeError)
+      send(res, e.status, { error: e.message });
+    else throw e;
+  }
+}
+
+/** The channel's account (ADR-0025, stage 4). Tokens never appear in an answer. */
+async function handleYouTube(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  path: string,
+  youtube: YouTube,
+): Promise<void> {
+  try {
+    if (req.method === 'POST' && path === '/youtube/connect') {
+      send(res, 200, { url: youtube.account.consentUrl() });
+    } else if (req.method === 'POST' && path === '/youtube/disconnect') {
+      send(res, 200, { revoked: await youtube.account.disconnect() });
+    } else if (req.method === 'GET' && path === '/youtube/channel') {
+      if (!youtube.account.connected) send(res, 409, { error: 'conecte o YouTube primeiro' });
+      else send(res, 200, await youtube.insights.channel(url.searchParams.get('refresh') === '1'));
+    } else send(res, 404, { error: 'não encontrado' });
+  } catch (e) {
+    if (e instanceof YouTubeError) send(res, e.status, { error: e.message });
+    else throw e;
+  }
+}
+
+/** The only page the runner draws: where Google sends the director back after the consent. */
+async function youtubeCallback(res: ServerResponse, url: URL, youtube: YouTube): Promise<void> {
+  let ok = true;
+  let message: string;
+  try {
+    message = `Canal ${(await youtube.account.finish(url.searchParams)).title} conectado.`;
+  } catch (e) {
+    ok = false;
+    message = e instanceof YouTubeError ? e.message : 'não consegui falar com o Google';
+  }
+  const safe = message.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  res.writeHead(ok ? 200 : 400, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+    // The address holds the one-time code: it must not travel nor stay anywhere.
+    'referrer-policy': 'no-referrer',
+    'cache-control': 'no-store',
+  });
+  res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>YouTube</title>
+<body style="font:18px system-ui;background:#0b1020;color:#e8eefc;display:grid;place-items:center;height:90vh;text-align:center">
+<div><h1 style="font-size:24px">${ok ? 'Tudo certo' : 'Não conectou'}</h1><p>${safe}</p><p>Pode fechar esta aba e voltar para a empresa.</p></div></body></html>`);
+}
+
+/** The app reads it with `fetch` (token in the header) and plays it from memory. */
+async function sendMedia(res: ServerResponse, file: string | null): Promise<void> {
+  const info = file ? await stat(file).catch(() => null) : null;
+  if (!file || !info?.isFile()) {
+    send(res, 404, { error: 'não encontrado' });
+    return;
+  }
+  res.writeHead(200, {
+    'content-type': file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
+    'content-length': info.size,
+    'cache-control': 'no-store',
+  });
+  // The browser may leave mid-download.
+  await pipeline(createReadStream(file), res).catch(() => undefined);
+}
+
 /**
  * The runner's API for the web app. Everything except `/health` needs
  * `Authorization: Bearer <RUNNER_API_TOKEN>`. Browser calls are limited to the configured
@@ -97,9 +379,13 @@ export function createRunnerServer(
   engineName: string,
   flows?: { store: FlowStore; manager: FlowManager },
   plans?: { store: PlanStore; manager: PlanManager },
-  repos?: RepositoryCreator,
+  repos?: RepositoryCreator & Partial<AccountReader>,
   finance?: FinanceManager,
   meetings?: { manager: MeetingManager; stt: ElevenLabsTokens; assistant?: MeetingAssistant },
+  conversations?: ConversationGateway,
+  speech?: ElevenLabsSpeech,
+  content?: ContentManager,
+  youtube?: YouTube,
 ): Server {
   return createServer((req, res) => {
     void handle(req, res).catch(() => {
@@ -130,6 +416,12 @@ export function createRunnerServer(
       return;
     }
 
+    // Google cannot send our token: a secret, single-use `state` protects this one instead.
+    if (youtube && req.method === 'GET' && path === '/youtube/callback') {
+      await youtubeCallback(res, url, youtube);
+      return;
+    }
+
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     if (!token || !sameSecret(token, config.apiToken)) {
@@ -149,7 +441,11 @@ export function createRunnerServer(
         (id) => store.eventsOf(id),
         plans?.store.list() ?? [],
       );
-      send(res, 200, { agents: list });
+      send(res, 200, {
+        agents: [...list, ...(content?.activity() ?? [])],
+        content: content?.brief() ?? null,
+        voiceAlert: content?.voiceAlert() ?? null,
+      });
       return;
     }
     if (req.method === 'GET' && path === '/ledger') {
@@ -182,6 +478,29 @@ export function createRunnerServer(
       return;
     }
 
+    // The floor's GitHub account, read with the runner's token (the browser keeps none).
+    if (repos?.account && req.method === 'GET' && path === '/github/account') {
+      const floor = url.searchParams.get('floorId');
+      if (floor !== 'floor.1' && floor !== 'floor.2') {
+        send(res, 400, { error: 'campo inválido: floorId' });
+        return;
+      }
+      const token =
+        floor === 'floor.1'
+          ? (config.githubCreateToken ?? config.githubTokens[floor])
+          : config.githubTokens[floor];
+      if (!token) {
+        send(res, 409, { error: `sem token do GitHub para ${floor} no runner` });
+        return;
+      }
+      try {
+        send(res, 200, { account: await repos.account(token) });
+      } catch (e) {
+        send(res, 502, { error: redact(e instanceof Error ? e.message : String(e), token) });
+      }
+      return;
+    }
+
     if (repos && req.method === 'POST' && path === '/repos') {
       let body: unknown;
       try {
@@ -211,11 +530,27 @@ export function createRunnerServer(
       }
       return;
     }
+    if (conversations && req.method === 'POST' && path === '/conversations/turn') {
+      await handleTurn(req, res, conversations);
+      return;
+    }
+    if (speech && req.method === 'POST' && path === '/conversations/speech') {
+      await handleSpeech(req, res, speech);
+      return;
+    }
     if (
       meetings &&
       (path === '/meetings' || path.startsWith('/meetings/') || path === '/stt/token')
     ) {
       await handleMeetings(req, res, path, url, meetings);
+      return;
+    }
+    if (content && (path === '/content' || path.startsWith('/content/'))) {
+      await handleContent(req, res, path, content);
+      return;
+    }
+    if (youtube && path.startsWith('/youtube/')) {
+      await handleYouTube(req, res, url, path, youtube);
       return;
     }
     if (finance && (path === '/finance' || path.startsWith('/finance/'))) {
@@ -609,6 +944,31 @@ export function createRunnerServer(
       send(res, 202, { plan: await plans.manager.start(checked.value) });
       return;
     }
+    // An epic's architecture and tasks (ADR-0023).
+    const epic =
+      /^\/plans\/([A-Za-z0-9_-]{1,80})\/epics\/([A-Za-z0-9_-]{1,80})\/(approve|revise)$/.exec(path);
+    if (epic && req.method === 'POST') {
+      const body = await readBody();
+      if (!body) return;
+      const [, planId = '', itemId = '', act] = epic;
+      let r: Awaited<ReturnType<PlanManager['approveEpic']>>;
+      if (act === 'approve') r = await plans.manager.approveEpic(planId, itemId, body.tasks);
+      else {
+        const comment = body.comment;
+        if (typeof comment !== 'string' || !comment.trim() || comment.length > 5000) {
+          send(res, 400, { error: 'campo inválido: comment' });
+          return;
+        }
+        r = await plans.manager.reviseEpic(planId, itemId, comment.trim());
+      }
+      if (typeof r === 'string') {
+        send(res, r === 'NOT_FOUND' || r === 'EPIC_NOT_FOUND' ? 404 : 409, {
+          error: PLAN_ERRORS[r],
+        });
+      } else if ('error' in r && !('id' in r)) send(res, 400, { error: r.error });
+      else send(res, 200, { plan: r });
+      return;
+    }
     const match =
       /^\/plans\/([A-Za-z0-9_-]{1,80})(\/approve|\/revise|\/items|\/retry|\/skip|\/budget|\/cancel)?$/.exec(
         path,
@@ -652,14 +1012,7 @@ export function createRunnerServer(
       }
     }
     if (typeof result === 'string') {
-      const messages: Record<PlanActionError, string> = {
-        NOT_FOUND: 'não encontrado',
-        NOT_AWAITING: 'o plano não está esperando aprovação',
-        FINISHED: 'o plano já terminou',
-        NOT_PAUSED: 'só dá para retomar um plano pausado',
-        NOTHING_TO_SKIP: 'não há etapa para pular',
-      };
-      send(res, result === 'NOT_FOUND' ? 404 : 409, { error: messages[result] });
+      send(res, result === 'NOT_FOUND' ? 404 : 409, { error: PLAN_ERRORS[result] });
       return;
     }
     if ('error' in result && !('id' in result)) {
