@@ -108,6 +108,15 @@ function v8ToV9(s: Json): Json {
   return { ...s, schemaVersion: 9 };
 }
 
+/** v9 → v10: third floor (ADR-0025). office.v4 keeps every office.v3 id. */
+function v9ToV10(s: Json): Json {
+  return {
+    ...s,
+    layoutId: s.layoutId === 'office.v3' ? 'office.v4' : s.layoutId,
+    schemaVersion: 10,
+  };
+}
+
 const MIGRATIONS: Record<number, (s: Json) => Json> = {
   2: v2ToV3,
   3: v3ToV4,
@@ -116,6 +125,7 @@ const MIGRATIONS: Record<number, (s: Json) => Json> = {
   6: v6ToV7,
   7: v7ToV8,
   8: v8ToV9,
+  9: v9ToV10,
 };
 
 /**

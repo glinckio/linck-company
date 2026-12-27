@@ -15,8 +15,11 @@ import { Lights } from './Lights.tsx';
 export default function OfficeScene() {
   const themeId = useUiStore((s) => s.themeId);
   const theme = THEMES[themeId];
+  // A call covers the office: stop drawing it meanwhile (ADR-0020).
+  const inCall = useUiStore((s) => s.modal?.kind === 'call');
   return (
     <Canvas
+      frameloop={inCall ? 'never' : 'always'}
       // three r18x removed PCFSoftShadowMap; 'percentage' = PCFShadowMap (no fallback warning).
       shadows="percentage"
       dpr={[1, 2]}

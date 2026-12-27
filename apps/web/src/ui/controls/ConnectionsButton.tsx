@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import { useCalendarStore } from '../../calendar/calendar-store.ts';
 import { useGitHubStore } from '../../github/github-store.ts';
+import { loadContent, useContentStore } from '../../runner/content-store.ts';
+import { useRunnerStore } from '../../runner/runner-store.ts';
 import { IconPlug } from '../shared/icons.tsx';
 import { iconBtn } from './ThemePicker.tsx';
 
@@ -12,8 +15,18 @@ export function ConnectionsButton() {
   const floor = useUiStore((s) => s.floor);
   const calendars = useCalendarStore();
   const github = useGitHubStore((s) => s[floor]);
+  const runner = useRunnerStore((s) => s.status);
+  const youtube = useContentStore((s) => s.view?.publishing);
+  const online = useRunnerStore((s) => s.url !== null);
+  useEffect(() => {
+    if (floor === 'floor.3' && online) void loadContent();
+  }, [floor, online]);
   // Calendars belong to the receptionist (floor 1); each floor has its own GitHub.
-  const states = [github.status, ...(floor === 'floor.1' ? [calendars.GOOGLE.status] : [])];
+  // The content house uses the runner and the channel's YouTube (ADR-0025).
+  const states =
+    floor === 'floor.3'
+      ? [runner, youtube?.connected ? 'connected' : youtube?.error ? 'error' : 'disconnected']
+      : [github.status, ...(floor === 'floor.1' ? [calendars.GOOGLE.status] : [])];
   const linked = states.filter((s) => s !== 'disconnected' && s !== 'error').length;
   const failed = states.includes('error');
   const dot = failed

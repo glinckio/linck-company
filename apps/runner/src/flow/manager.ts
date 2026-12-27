@@ -4,11 +4,19 @@ import { redact } from '../git.ts';
 import type { PullRequestHost } from '../github-api.ts';
 import type { RunManager } from '../manager.ts';
 import {
+  afterApproval,
+  epicStart,
+  nextPhase,
+  reworkOf,
+  roleFor,
+  VERDICT_KINDS,
+  type WorkKind,
+} from './pipeline.ts';
+import {
   MAX_REWORKS,
   promptFor,
   pullRequestBody,
   readVerdict,
-  STEP_ROLE,
   systemPromptFor,
   toolsFor,
 } from './roles.ts';
@@ -41,6 +49,8 @@ export class FlowManager {
   private readonly runs: RunManager;
   private readonly github: PullRequestHost;
   private readonly driving = new Map<string, Promise<void>>();
+  /** Called after a flow reaches a final status (the knowledge base learns from it). */
+  private readonly finished: Array<(flow: Flow) => void | Promise<void>> = [];
 
   constructor(config: RunnerConfig, store: FlowStore, runs: RunManager, github: PullRequestHost) {
     this.config = config;
@@ -69,10 +79,13 @@ export class FlowManager {
       request,
       branch: `agents/${id}`,
       status: 'RUNNING',
-      phase: 'REQUIREMENTS',
+      // An epic's task starts after the requirements and the approved architecture.
+      phase: request.epic
+        ? epicStart(request.pipeline ?? 'classic', request.epic.design)
+        : 'REQUIREMENTS',
       steps: [],
       feedback: [],
-      approvedAt: null,
+      approvedAt: request.epic ? now : null,
       reworks: 0,
       commits: 0,
       pullRequestUrl: null,
@@ -91,7 +104,7 @@ export class FlowManager {
     const flow = this.waiting(id);
     if (typeof flow === 'string') return flow;
     flow.approvedAt = new Date().toISOString();
-    flow.phase = 'PLAN';
+    flow.phase = afterApproval(flow.request.pipeline ?? 'classic');
     flow.status = 'RUNNING';
     await this.store.save(flow);
     this.drive(flow);
@@ -122,10 +135,13 @@ export class FlowManager {
     if (this.driving.has(flow.id)) await this.idle(flow.id);
     const last = flow.steps.at(-1);
     const rejected =
-      (flow.phase === 'QA' || flow.phase === 'REVIEW') &&
+      VERDICT_KINDS.includes(flow.phase as WorkKind) &&
       last?.status === 'DONE' &&
       last.verdict === 'CHANGES';
-    if (rejected || (flow.phase === 'PULL_REQUEST' && flow.commits === 0)) {
+    if (rejected) {
+      flow.phase = reworkOf(flow.phase as WorkKind);
+      flow.reworks = 0;
+    } else if (flow.phase === 'PULL_REQUEST' && flow.commits === 0) {
       flow.phase = 'IMPLEMENTATION';
       flow.reworks = 0;
     }
@@ -186,30 +202,21 @@ export class FlowManager {
   }
 
   private async loop(flow: Flow): Promise<void> {
+    const pipeline = flow.request.pipeline ?? 'classic';
     while (flow.status === 'RUNNING') {
-      switch (flow.phase) {
-        case 'REQUIREMENTS':
-          if (await this.step(flow, 'REQUIREMENTS')) flow.phase = 'ARCHITECTURE';
-          break;
-        case 'ARCHITECTURE':
-          if (await this.step(flow, 'ARCHITECTURE')) {
-            flow.phase = 'AWAITING_APPROVAL';
-            flow.status = 'AWAITING_APPROVAL';
-          }
-          break;
-        case 'PLAN':
-          if (await this.step(flow, 'PLAN')) flow.phase = 'IMPLEMENTATION';
-          break;
-        case 'IMPLEMENTATION':
-          if (await this.step(flow, 'IMPLEMENTATION')) flow.phase = 'QA';
-          break;
-        case 'QA':
-        case 'REVIEW': {
-          const kind = flow.phase;
-          const step = await this.step(flow, kind);
-          if (!step) break;
-          if (step.verdict === 'APPROVED') flow.phase = kind === 'QA' ? 'REVIEW' : 'PULL_REQUEST';
-          else if (flow.reworks >= MAX_REWORKS) {
+      const phase = flow.phase;
+      if (phase === 'PULL_REQUEST') {
+        await this.openPullRequest(flow);
+      } else if (phase === 'AWAITING_APPROVAL' || phase === 'DONE') {
+        return;
+      } else if (VERDICT_KINDS.includes(phase)) {
+        const step = await this.step(flow, phase);
+        if (step) {
+          if (step.verdict === 'APPROVED') {
+            flow.phase = nextPhase(pipeline, phase);
+            // An approved design starts the code with a fresh rework budget.
+            if (phase === 'DESIGN_REVIEW') flow.reworks = 0;
+          } else if (flow.reworks >= MAX_REWORKS) {
             await this.end(
               flow,
               'FAILED',
@@ -217,15 +224,12 @@ export class FlowManager {
             );
           } else {
             flow.reworks += 1;
-            flow.phase = 'IMPLEMENTATION';
+            flow.phase = reworkOf(phase);
           }
-          break;
         }
-        case 'PULL_REQUEST':
-          await this.openPullRequest(flow);
-          break;
-        default:
-          return;
+      } else if (await this.step(flow, phase)) {
+        flow.phase = nextPhase(pipeline, phase);
+        if (flow.phase === 'AWAITING_APPROVAL') flow.status = 'AWAITING_APPROVAL';
       }
       if (flow.status !== 'RUNNING' && flow.status !== 'AWAITING_APPROVAL') return;
       await this.store.save(flow);
@@ -237,8 +241,12 @@ export class FlowManager {
     flow: Flow,
     kind: Exclude<StepKind, 'PULL_REQUEST'>,
   ): Promise<FlowStep | null> {
-    const role = STEP_ROLE[kind];
+    const role = roleFor(flow.request.pipeline ?? 'classic', kind);
     const member = flow.request.team[role];
+    if (!member) {
+      await this.end(flow, 'FAILED', `a equipe não tem ${role} para a etapa ${kind}`);
+      return null;
+    }
     const step: FlowStep = {
       kind,
       role,
@@ -263,7 +271,7 @@ export class FlowManager {
       role,
       prompt: promptFor(kind, flow),
       systemPrompt: systemPromptFor(role, flow),
-      allowedTools: toolsFor(role, flow),
+      allowedTools: toolsFor(role, flow, kind),
       branch: flow.branch,
       ...(flow.request.baseBranch ? { baseBranch: flow.request.baseBranch } : {}),
       push: kind === 'IMPLEMENTATION',
@@ -294,7 +302,7 @@ export class FlowManager {
       flow.commits += done.result?.commits ?? 0;
       step.note = `${done.result?.commits ?? 0} commit(s)`;
     }
-    if (kind === 'QA' || kind === 'REVIEW') step.verdict = readVerdict(step.document);
+    if (VERDICT_KINDS.includes(kind)) step.verdict = readVerdict(step.document);
     return step;
   }
 
@@ -348,5 +356,16 @@ export class FlowManager {
       for (const s of flow.steps) if (s.status === 'RUNNING') s.status = closed;
     }
     await this.store.save(flow);
+    for (const listener of this.finished) {
+      // A listener never breaks the flow.
+      await Promise.resolve()
+        .then(() => listener(flow))
+        .catch(() => undefined);
+    }
+  }
+
+  /** Runs `listener` every time a flow ends (succeeded, failed or cancelled). */
+  onFinished(listener: (flow: Flow) => void | Promise<void>): void {
+    this.finished.push(listener);
   }
 }

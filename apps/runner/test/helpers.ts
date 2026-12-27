@@ -83,5 +83,7 @@ export const flowRequest: FlowRequest = {
     FULLSTACK_DEVELOPER: { employeeId: 'emp_4', agentName: 'Natália Freitas' },
     QA_ENGINEER: { employeeId: 'emp_5', agentName: 'Caio Martins' },
     CODE_REVIEWER: { employeeId: 'emp_6', agentName: 'Renata Dias' },
+    UI_DESIGNER: { employeeId: 'emp_8', agentName: 'Aline Moraes' },
+    DESIGN_REVIEWER: { employeeId: 'emp_9', agentName: 'Gustavo Reis' },
   },
 };

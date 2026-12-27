@@ -14,3 +14,9 @@ playwright-report/
 
 # agent runner local data
 apps/runner/data/
+
+# video studio renders
+apps/studio/out/
+
+# Baked into the studio image by scripts/fetch-fonts.ts
+apps/studio/public/fonts/

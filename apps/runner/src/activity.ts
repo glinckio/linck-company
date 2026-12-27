@@ -1,6 +1,6 @@
 import type { Flow, StepKind } from './flow/types.ts';
 import type { Plan } from './plan/types.ts';
-import type { Floor, Run, RunStatus, StoredEvent } from './types.ts';
+import type { Run, RunFloor, RunStatus, StoredEvent } from './types.ts';
 
 /**
  * What each agent is doing now (ADR-0014 stage 4), for the avatars: one line per active run.
@@ -8,7 +8,8 @@ import type { Floor, Run, RunStatus, StoredEvent } from './types.ts';
  */
 export interface AgentActivity {
   employeeId: string;
-  floorId: Floor;
+  /** The 3rd floor makes videos (ADR-0025), not repository runs. */
+  floorId: RunFloor;
   agentName: string;
   role: string;
   runId: string;
@@ -25,6 +26,8 @@ const ACTIVE: readonly RunStatus[] = ['QUEUED', 'PREPARING', 'RUNNING'];
 const STEP_LABEL: Record<StepKind, string> = {
   REQUIREMENTS: 'Requisitos',
   ARCHITECTURE: 'Arquitetura',
+  DESIGN: 'Design de UI/UX',
+  DESIGN_REVIEW: 'Revisão do design',
   PLAN: 'Plano técnico',
   IMPLEMENTATION: 'Implementação',
   QA: 'Testes',
@@ -64,33 +67,37 @@ export function buildActivity(
   for (const f of flows) {
     for (const s of f.steps) {
       if (s.status !== 'RUNNING' || !s.role) continue;
-      const key = s.runId ?? f.request.team[s.role].employeeId;
+      const key = s.runId ?? f.request.team[s.role]?.employeeId;
+      if (!key) continue;
       stepOf.set(key, { kind: s.kind, title: f.request.title });
     }
   }
-  return runs
-    .filter((r) => ACTIVE.includes(r.status))
-    .map((r) => {
-      const who = r.request.employeeId;
-      const step = stepOf.get(r.id) ?? stepOf.get(who);
-      const goal = planOf.get(r.id) ?? planOf.get(who);
-      const summary = step
-        ? `${STEP_LABEL[step.kind]} · ${step.title}`
-        : goal
-          ? `Planejando · ${goal.replace(/\s+/g, ' ')}`
-          : (r.request.label ??
-            (r.request.repository ? `Tarefa em ${r.request.repository}` : 'Trabalhando'));
-      return {
-        employeeId: r.request.employeeId,
-        floorId: r.request.floorId,
-        agentName: r.request.agentName,
-        role: r.request.role,
-        runId: r.id,
-        status: r.status,
-        summary: clip(summary, 120),
-        detail: lastTool(eventsOf(r.id)),
-        since: r.startedAt ?? r.createdAt,
-      };
-    })
-    .sort((a, b) => (a.since < b.since ? -1 : 1));
+  return (
+    runs
+      // The content house shows its own steps (`ContentManager.activity`).
+      .filter((r) => ACTIVE.includes(r.status) && r.request.floorId !== 'floor.3')
+      .map((r) => {
+        const who = r.request.employeeId;
+        const step = stepOf.get(r.id) ?? stepOf.get(who);
+        const goal = planOf.get(r.id) ?? planOf.get(who);
+        const summary = step
+          ? `${STEP_LABEL[step.kind]} · ${step.title}`
+          : goal
+            ? `Planejando · ${goal.replace(/\s+/g, ' ')}`
+            : (r.request.label ??
+              (r.request.repository ? `Tarefa em ${r.request.repository}` : 'Trabalhando'));
+        return {
+          employeeId: r.request.employeeId,
+          floorId: r.request.floorId,
+          agentName: r.request.agentName,
+          role: r.request.role,
+          runId: r.id,
+          status: r.status,
+          summary: clip(summary, 120),
+          detail: lastTool(eventsOf(r.id)),
+          since: r.startedAt ?? r.createdAt,
+        };
+      })
+      .sort((a, b) => (a.since < b.since ? -1 : 1))
+  );
 }

@@ -1,0 +1,72 @@
+# Production on the VPS (/srv/linck-company), deployed by deploy/deploy.sh.
+# Public traffic arrives through the shared S2T Caddy (/srv/edge-sites/linck-company.caddy) over
+# the external "s2t-edge" network: no ports are published. Service names are prefixed "linck-"
+# because other projects' containers sit on the same network. Never touches the S2T stack.
+name: linck-company
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # The built web app (apps/web/dist), served as static files.
+  linck-web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    volumes:
+      - ./web:/srv:ro
+      - ./web.Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      edge:
+        aliases: [linck-web]
+    logging: *logging
+
+  # The agents' runner (apps/runner). Secrets only in runner.env (chmod 600), never in the image.
+  linck-runner:
+    build: ./runner
+    image: linck-runner
+    restart: unless-stopped
+    env_file: ./runner.env
+    environment:
+      CONTENT_STUDIO_URL: http://linck-studio:8790
+    volumes:
+      - runner-data:/data
+    stop_grace_period: 30s
+    networks:
+      edge:
+        aliases: [linck-runner]
+      studio:
+    logging: *logging
+
+  # Draws the channel's videos and runs their code examples (apps/studio, ADR-0025). No secrets,
+  # no internet, no other project in sight; capped so S2T never feels a render.
+  linck-studio:
+    build: ./studio
+    image: linck-studio
+    restart: unless-stopped
+    init: true
+    environment:
+      STUDIO_CONCURRENCY: "2"
+    cpus: 2
+    mem_limit: 3g
+    pids_limit: 512
+    shm_size: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      studio:
+        aliases: [linck-studio]
+    logging: *logging
+
+volumes:
+  runner-data:
+
+networks:
+  # Only the runner and the studio; `internal` leaves it without a way out.
+  studio:
+    internal: true
+  edge:
+    external: true
+    name: s2t-edge

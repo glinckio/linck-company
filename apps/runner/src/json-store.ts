@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 interface Stored {
@@ -12,6 +12,8 @@ export class JsonStore<T extends Stored> {
   private readonly dir: string;
   private readonly items = new Map<string, T>();
   private readonly writes = new Map<string, Promise<void>>();
+  /** Deleted ids: a late save (a job finishing after the delete) must not bring them back. */
+  private readonly removed = new Set<string>();
 
   constructor(dataDir: string, folder: string) {
     this.dir = join(dataDir, folder);
@@ -40,6 +42,7 @@ export class JsonStore<T extends Stored> {
   }
 
   async save(item: T): Promise<void> {
+    if (this.removed.has(item.id)) return;
     item.updatedAt = new Date().toISOString();
     this.items.set(item.id, item);
     const snapshot = JSON.stringify(item, null, 2);
@@ -54,5 +57,16 @@ export class JsonStore<T extends Stored> {
       next.catch(() => undefined),
     );
     await next;
+  }
+
+  /** Deletes the record and its file, after any write still in flight. */
+  async remove(id: string): Promise<void> {
+    this.removed.add(id);
+    this.items.delete(id);
+    await (this.writes.get(id) ?? Promise.resolve());
+    this.writes.delete(id);
+    const file = join(this.dir, `${id}.json`);
+    await rm(file, { force: true });
+    await rm(`${file}.tmp`, { force: true });
   }
 }

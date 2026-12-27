@@ -6,6 +6,7 @@ export const DEPARTMENT_KINDS = [
   'DESIGN',
   'PEOPLE',
   'FINANCE',
+  'CONTENT',
 ] as const;
 export type DepartmentKind = (typeof DEPARTMENT_KINDS)[number];
 

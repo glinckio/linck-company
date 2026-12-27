@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { openApp } from './setup.ts';
 
 /**
- * Two floors (ADR-0011): floor 1 is the director's personal floor (receptionist, freelance
+ * Floors (ADR-0011; the 3rd is in studio.spec.ts): floor 1 is the director's personal floor (receptionist, freelance
  * and personal projects), floor 2 the company he works for. One floor is shown at a time
  * and each floor keeps its own credentials.
  */
@@ -83,6 +83,8 @@ test('switches floors with the top bar and the F key, one floor at a time', asyn
     })
     .toEqual({ reception: false, work: true, elevator: true });
 
+  await page.keyboard.press('f');
+  await expect(page.getByTestId('floor-floor.3')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('f');
   await expect(page.getByTestId('floor-floor.1')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('employee-list')).toContainText('Danielly Laise');

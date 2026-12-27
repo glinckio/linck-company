@@ -68,5 +68,9 @@ export const ROOM_FLOOR_COLOR: Record<RoomKind, string> = {
   CAFE: '#cfe4e0',
   PRODUCT_DESIGN: '#d8d2ec',
   FINANCE: '#cfe6d6',
+  NEWSROOM: '#ecd3dc',
+  STUDIO: '#d6d0ec',
+  REVIEW: '#d0e2ea',
+  SCREENING: '#cbc6da',
   CORRIDOR: '#e2e7ef',
 };

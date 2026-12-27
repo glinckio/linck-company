@@ -51,6 +51,8 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | `web/src/world3d` | cena R3F: luzes, salas, paredes (`computeWalls`), móveis procedurais (registro por `kind`), personagens GLB riggados (`characters/`: kit, animator, estado visual, digitação), câmera (`camera-api`, `framing`), rótulos (`labels/`), camada de debug |
 | `web/src/ui` | painéis (topo, abas Equipe / Meu dia / Projetos / Contratação, inspetor com gestão, eventos, câmera), overlay de rótulos, tema e textos pt-BR |
 | `apps/runner` | servidor dos agentes reais (ADR-0014): API HTTP com token, fila de execuções, clone e branch `agents/*` por execução, motor `claude -p` em stream-json, push só da branch de trabalho, fluxo da equipe até o PR (`/flows`, etapa 3), planos de projeto em etapas (`/plans`, ADR-0016), livro de gastos (`/ledger`, ADR-0015); roda em Docker, sem dependências. Ver [RUNNER.md](RUNNER.md) |
+| `apps/runner/src/content` | produtora de conteúdo do 3º andar (ADR-0025): ciclo de um vídeo por vez, trava, limites, agenda e aprovação por hash; `ContentProducer` faz o vídeo |
+| `apps/studio` | estúdio de vídeo (ADR-0025): serviço HTTP que executa exemplos, confere e renderiza vídeos descritos em JSON com Remotion; `legacy/` guarda os de novembro |
 
 ## Regras invioláveis
 
@@ -84,7 +86,14 @@ bridge → projectState() → Zustand useSimStore (painéis, ≤ alguns Hz)
 | [0017](adr/0017-runner-cria-repositorio.md) | Runner cria o repositório de projeto novo (`POST /repos`, só 1º andar, privado com README) |
 | [0019](adr/0019-reunioes-com-clientes.md) | Reuniões com clientes (1º andar): captura mic + aba, ElevenLabs direto do navegador com token de uso único, transcrição no runner; insights e plano nas próximas partes |
 | [0018](adr/0018-financas-pessoais.md) | Finanças pessoais do diretor no runner (`/finance`), janela Financeiro com abas e análise do Marcos sem repositório |
+| [0020](adr/0020-conversa-por-voz-com-funcionarios.md) | Conversa por voz com funcionários: janela de videochamada, avatar 2D em SVG gerado da aparência, voz do navegador, `POST /conversations/turn` efêmero (Haiku, sem ferramentas), propostas confirmadas pelo diretor |
+| [0022](adr/0022-gerente-de-projetos-e-base-de-conhecimento.md) | Gerente de Projetos abre projeto/tarefa na hora e repositório/plano com Confirmar, lê código só-leitura e estuda repositórios; base de conhecimento por repositório (Voyage + cosseno, cai para palavras); Luana só abre vagas |
+| [0023](adr/0023-epicos-tarefas-e-board.md) | Etapa do plano = épico do PO; Tech Lead quebra em tarefas (1 PR cada, dependências); diretor aprova por épico; tarefa independente segue sem esperar merge; aba Board; aviso por PR aberto; GitHub das Conexões pelo runner (`GET /github/account`) |
+| [0024](adr/0024-publicacao-na-vps.md) | Publicação na VPS no lugar do Eartrack: `linck-web` (estático) + `linck-runner` na rede `s2t-edge`, site pelo Caddy do S2T (validate antes do reload), `deploy/deploy.sh`; S2T intocável |
+| [0025](adr/0025-terceiro-andar-produtora-de-conteudo.md) | 3º andar: produtora de conteúdo do canal (planta `office.v4`, schema 10), um vídeo por vez, só publica com aprovação da versão exata |
+| [0021](adr/0021-equipe-do-primeiro-andar-e-conversas.md) | Equipe do 1º andar (Gerente de Projetos, PO, TL, Dev, Designer e Revisor de UI/UX) com fluxo `product`; Marcos, Luana e Gerente por voz com "balcões" no runner; ações sem confirmação com Desfazer; previsão até o salário |
 | [0016](adr/0016-planos-de-projeto.md) | Planos de projeto: PO quebra objetivo em etapas; cada etapa = tarefa + PR; próxima após o merge do diretor; limite em US$ |
+| [0026](adr/0026-publicacao-automatica.md) | Publicação automática: merge na `main` → testes → VPS, com chave restrita |
 
 ## Limitações conhecidas (Fase 4)
 

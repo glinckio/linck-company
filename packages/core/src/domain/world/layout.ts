@@ -14,8 +14,12 @@ export interface Bounds {
 }
 
 /** Building floors. Each floor is a separate business context with its own credentials. */
-export const FLOOR_IDS = ['floor.1', 'floor.2'] as const;
+export const FLOOR_IDS = ['floor.1', 'floor.2', 'floor.3'] as const;
 export type FloorId = (typeof FLOOR_IDS)[number];
+
+/** Floors that take software projects; the 3rd one only makes videos (ADR-0025). */
+export const PROJECT_FLOOR_IDS = ['floor.1', 'floor.2'] as const satisfies readonly FloorId[];
+export type ProjectFloorId = (typeof PROJECT_FLOOR_IDS)[number];
 
 export interface FloorDef {
   id: FloorId;
@@ -33,6 +37,11 @@ export const ROOM_KINDS = [
   'CAFE',
   'PRODUCT_DESIGN',
   'FINANCE',
+  // 3rd floor (ADR-0025): the channel's content house.
+  'NEWSROOM',
+  'STUDIO',
+  'REVIEW',
+  'SCREENING',
   'CORRIDOR',
 ] as const;
 export type RoomKind = (typeof ROOM_KINDS)[number];
@@ -62,6 +71,9 @@ export const OBJECT_KINDS = [
   'DOOR',
   'BOOKSHELF',
   'ELEVATOR',
+  'FILM_CAMERA',
+  'STUDIO_LIGHT',
+  'STUDIO_BACKDROP',
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -117,6 +129,10 @@ export interface WorldLayout {
   workstations: WorkstationDef[];
   /** Where new arrivals enter the building. */
   entranceWaypointId: string;
+}
+
+export function isProjectFloorId(value: unknown): value is ProjectFloorId {
+  return typeof value === 'string' && (PROJECT_FLOOR_IDS as readonly string[]).includes(value);
 }
 
 export function isFloorId(value: unknown): value is FloorId {

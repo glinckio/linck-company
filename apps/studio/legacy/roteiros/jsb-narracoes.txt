@@ -1,0 +1,72 @@
+SÉRIE JS BIZARRO — NARRAÇÕES PARA O ELEVENLABS
+
+Como usar: gere UM áudio por vídeo. Cole o bloco inteiro de cada vídeo (as linhas em branco entre frases ajudam a sincronizar). Salve como jsb01.mp3, jsb02.mp3, jsb03.mp3, jsb04.mp3.
+
+============================================================
+JS BIZARRO #1 — 0.1 + 0.2  →  salvar como jsb01.mp3
+============================================================
+
+Zero vírgula um mais zero vírgula dois não dá zero vírgula três no JavaScript. Dá isso aqui.
+
+O motivo: o computador guarda números em binário. E em binário, zero vírgula um é uma dízima infinita, igual um terço em decimal: zero vírgula três três três... pra sempre.
+
+Como a memória é finita, o número é cortado. E esse corte gera um errinho minúsculo, que aparece na soma.
+
+E não é culpa do JavaScript. Python, Java e C sharp dão exatamente o mesmo resultado.
+
+A solução? Pra dinheiro, use centavos em números inteiros. Pra comparar, use uma margem de erro, como o Number ponto épsilon.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #2 — == vs ===  →  salvar como jsb02.mp3
+============================================================
+
+Um array vazio é igual ao contrário dele mesmo. E o JavaScript jura que é verdade.
+
+O culpado é o igual duplo. Ele converte os tipos antes de comparar. O não array vira false, false vira zero, o array vazio vira texto vazio, que também vira zero. Zero igual a zero: true.
+
+Por isso, texto vazio é igual a zero, o texto um é igual ao número um, e null é igual a undefined.
+
+Já o igual triplo não converte nada. Se o tipo é diferente, é false e pronto.
+
+Regra de ouro: use sempre o igual triplo.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #3 — const não é imutável  →  salvar como jsb03.mp3
+============================================================
+
+Se é const, não muda... certo? Errado.
+
+Eu crio um usuário com const, troco o nome dele, e o JavaScript aceita sem reclamar.
+
+Porque o const não protege o objeto. Protege a variável. E a variável guarda só o endereço do objeto na memória.
+
+Se eu tentar apontar a variável pra outro objeto, aí sim: erro.
+
+Quer travar o objeto de verdade? Use Object ponto freeze. Mas cuidado: ele só congela o primeiro nível.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #4 — typeof null  →  salvar como jsb04.mp3
+============================================================
+
+Type of null retorna object. Mas null não é objeto. É um bug de mil novecentos e noventa e cinco.
+
+O JavaScript foi criado em dez dias. Na primeira versão, cada valor tinha uma etiqueta de tipo em binário. A de objeto era zero zero zero.
+
+E o null era um ponteiro nulo: tudo zero. Aí o type of leu os zeros e respondeu: objeto.
+
+Já propuseram corrigir. Mas foi rejeitado: ia quebrar código demais na internet.
+
+Pra checar null, compare direto: valor igual triplo null.
+
+Segue pra mais JavaScript bizarro.
+
+

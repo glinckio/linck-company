@@ -61,7 +61,7 @@ export function SidePanel() {
       </nav>
       {open && (
         <div
-          className={`pointer-events-auto flex max-h-full min-h-0 flex-col ${tab === 'day' ? 'w-[26rem]' : 'w-80'}`}
+          className={`pointer-events-auto flex max-h-full min-h-0 max-w-[calc(100vw-6rem)] flex-col ${tab === 'day' ? 'w-[26rem]' : 'w-80'}`}
         >
           {tab === 'team' ? <EmployeeList /> : <MyDayPanel />}
         </div>

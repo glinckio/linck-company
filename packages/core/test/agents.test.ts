@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNTANT_NAME,
   AGENT_TEAMS,
+  CONTENT_TEAM,
   ensureAccountant,
   ensureAgentTeams,
+  ensureContentTeam,
+  RETIRED_AGENTS,
+  reshapeAgentTeams,
   seedCompany,
 } from '../src/application/seed.ts';
 import { isValidRepository } from '../src/domain/work/work.ts';
@@ -21,9 +25,14 @@ function realCompany(seed = 'agents') {
   return engine;
 }
 
-/** Members of the two dev teams (the accountant is an agent too, but not on a team). */
+/** Members of the two dev teams (the accountant and the content house are agents too). */
 const agents = (engine: SimulationEngine) =>
-  Object.values(engine.getState().employees).filter((e) => e.agent && e.role !== 'ACCOUNTANT');
+  Object.values(engine.getState().employees).filter(
+    (e) =>
+      e.agent &&
+      e.role !== 'ACCOUNTANT' &&
+      engine.getState().departments[e.departmentId]?.kind !== 'CONTENT',
+  );
 
 function createProject(engine: SimulationEngine, floorId: 'floor.1' | 'floor.2' = 'floor.1') {
   const r = engine.dispatch({
@@ -49,24 +58,38 @@ describe('AI-agent teams (ADR-0014)', () => {
         INITIAL_LAYOUT,
         INITIAL_LAYOUT.workstations.find((w) => w.id === deskId)?.roomId ?? null,
       );
+    const ROLES_BY_FLOOR = {
+      // ADR-0021: project manager + designers; the tech lead also designs and reviews.
+      'floor.1': [
+        'DESIGN_REVIEWER',
+        'FULLSTACK_DEVELOPER',
+        'PRODUCT_OWNER',
+        'PROJECT_MANAGER',
+        'TECH_LEAD',
+        'UI_DESIGNER',
+      ],
+      'floor.2': [
+        'CODE_REVIEWER',
+        'FULLSTACK_DEVELOPER',
+        'PRODUCT_OWNER',
+        'QA_ENGINEER',
+        'SOFTWARE_ARCHITECT',
+        'TECH_LEAD',
+      ],
+    };
     for (const [floor, team] of Object.entries(AGENT_TEAMS)) {
       const members = all.filter((e) => team.some((s) => s.name === e.name));
       expect(members.map((e) => e.role).sort()).toEqual(
-        [
-          'CODE_REVIEWER',
-          'FULLSTACK_DEVELOPER',
-          'PRODUCT_OWNER',
-          'QA_ENGINEER',
-          'SOFTWARE_ARCHITECT',
-          'TECH_LEAD',
-        ].sort(),
+        ROLES_BY_FLOOR[floor as keyof typeof ROLES_BY_FLOOR],
       );
       for (const m of members) expect(floorOf(m.workstationId)).toBe(floor);
     }
     // Managers stay inside the floor's own team.
     const igor = all.find((e) => e.name === 'Igor Batista');
-    const fernanda = all.find((e) => e.name === 'Fernanda Rocha');
-    expect(igor?.managerId).toBe(fernanda?.id);
+    const eduardo = all.find((e) => e.name === 'Eduardo Santana');
+    expect(igor?.managerId).toBe(eduardo?.id);
+    const aline = all.find((e) => e.name === 'Aline Moraes');
+    expect(engine.getState().departments[aline?.departmentId ?? '']?.kind).toBe('DESIGN');
   });
 
   it('never gets or progresses simulated work, even with a project open', () => {
@@ -103,7 +126,7 @@ describe('AI-agent teams (ADR-0014)', () => {
     const engine = realCompany();
     expect(ensureAgentTeams(engine)).toBe(0);
     // An older save: dismiss two agents, then ensure brings them back.
-    for (const name of ['Renata Dias', 'Vinícius Ramos']) {
+    for (const name of ['Aline Moraes', 'Vinícius Ramos']) {
       const e = agents(engine).find((a) => a.name === name);
       const r = engine.dispatch({ type: 'DismissEmployee', employeeId: e?.id ?? '' });
       expect(r.ok).toBe(true);
@@ -112,6 +135,42 @@ describe('AI-agent teams (ADR-0014)', () => {
     expect(ensureAgentTeams(engine)).toBe(2);
     expect(agents(engine)).toHaveLength(12);
     expect(ensureAgentTeams(engine)).toBe(0);
+  });
+
+  it('reshapes an older 1st-floor team: retires architect, QA and reviewer (ADR-0021)', () => {
+    const engine = realCompany();
+    // Build the old team: drop the new members, seat the retired ones on their old desks.
+    for (const name of ['Eduardo Santana', 'Aline Moraes', 'Gustavo Reis']) {
+      const e = agents(engine).find((a) => a.name === name);
+      engine.dispatch({ type: 'DismissEmployee', employeeId: e?.id ?? '' });
+    }
+    engine.step(120);
+    const eng = Object.values(engine.getState().departments).find((d) => d.kind === 'ENGINEERING');
+    const old = [
+      ['Fernanda Rocha', 'SOFTWARE_ARCHITECT', 'ws.eng.1'],
+      ['Caio Martins', 'QA_ENGINEER', 'ws.eng.4'],
+      ['Renata Dias', 'CODE_REVIEWER', 'ws.eng.5'],
+    ] as const;
+    for (const [name, role, desk] of old) {
+      const r = engine.dispatch({
+        type: 'CreateEmployee',
+        name,
+        role,
+        seniority: 'SENIOR',
+        departmentId: eng?.id ?? '',
+        managerId: null,
+        workstationId: desk,
+        agent: { engine: 'CLAUDE_CODE' },
+      });
+      expect(r.ok).toBe(true);
+    }
+    expect(reshapeAgentTeams(engine)).toBe(6);
+    const names = agents(engine)
+      .filter((e) => !e.departing && e.employment === 'STAFF')
+      .map((e) => e.name);
+    for (const gone of RETIRED_AGENTS) expect(names).not.toContain(gone);
+    for (const seat of AGENT_TEAMS['floor.1']) expect(names).toContain(seat.name);
+    expect(reshapeAgentTeams(engine)).toBe(0);
   });
 
   it('skips a seat whose desk someone else already uses', () => {
@@ -138,8 +197,9 @@ describe('AI-agent teams (ADR-0014)', () => {
       managerId: null,
       workstationId: 'ws.eng.1',
     });
-    // No product/QA departments here: 4 engineering seats per floor, minus ws.eng.1.
-    expect(ensureAgentTeams(engine)).toBe(7);
+    // No product/QA/design departments here: the engineering seats only (2 on the 1st floor,
+    // 4 on the 2nd); ws.eng.1 is no longer an agent desk on the 1st floor.
+    expect(ensureAgentTeams(engine)).toBe(6);
     expect(agents(engine).some((e) => e.workstationId === 'ws.eng.1')).toBe(false);
   });
 });
@@ -195,7 +255,7 @@ describe('project repository', () => {
     const migrated = migrateState(s);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(Object.values(migrated.value.employees).every((e) => e.agent === null)).toBe(true);
     expect(Object.values(migrated.value.projects).every((p) => p.repository === null)).toBe(true);
   });
@@ -256,6 +316,78 @@ describe('accountant (ADR-0015)', () => {
       Object.values(older.getState().departments).filter((d) => d.kind === 'FINANCE'),
     ).toHaveLength(1);
     expect(ensureAccountant(older)).toBe(false);
+  });
+});
+
+describe('content house (ADR-0025)', () => {
+  const content = (engine: SimulationEngine) => {
+    const s = engine.getState();
+    return Object.values(s.employees).filter(
+      (e) => s.departments[e.departmentId]?.kind === 'CONTENT',
+    );
+  };
+
+  it('seats nine agents on the 3rd floor, all under the managing editor', () => {
+    const engine = realCompany();
+    const team = content(engine);
+    expect(team.map((e) => e.name).sort()).toEqual(CONTENT_TEAM.map((s) => s.name).sort());
+    expect(new Set(team.map((e) => e.role)).size).toBe(9);
+    expect(team.every((e) => e.agent?.engine === 'CLAUDE_CODE')).toBe(true);
+    for (const e of team) {
+      const ws = INITIAL_LAYOUT.workstations.find((w) => w.id === e.workstationId);
+      expect(floorOfRoom(INITIAL_LAYOUT, ws?.roomId ?? null)).toBe('floor.3');
+    }
+    expect(team.filter((e) => e.managerId === null).map((e) => e.role)).toEqual([
+      'CONTENT_MANAGER',
+    ]);
+  });
+
+  it('takes no software project and no simulated task', () => {
+    const engine = realCompany();
+    const r = engine.dispatch({
+      type: 'CreateProject',
+      name: 'Loja virtual',
+      client: null,
+      kind: 'INTERNAL',
+      floorId: 'floor.3',
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: 'INVALID_FIELD', field: 'floorId' } });
+    createProject(engine);
+    engine.step(2 * 24 * 60);
+    expect(content(engine).every((e) => e.currentTaskId === null)).toBe(true);
+  });
+
+  it('migrates a v9 save: same people and projects, then the floor is staffed once', () => {
+    const engine = realCompany();
+    createProject(engine);
+    engine.step(300);
+    const snap = JSON.parse(JSON.stringify(engine.snapshot()));
+    // What a two-floor save looked like: no content department, nobody from the 3rd floor.
+    const gone = new Set(content(engine).map((e) => e.id));
+    snap.state.schemaVersion = 9;
+    snap.state.layoutId = 'office.v3';
+    for (const id of gone) delete snap.state.employees[id];
+    for (const [slot, id] of Object.entries(snap.state.occupancy)) {
+      if (gone.has(id as string)) delete snap.state.occupancy[slot];
+    }
+    for (const [id, d] of Object.entries(snap.state.departments)) {
+      if ((d as { kind: string }).kind === 'CONTENT') delete snap.state.departments[id];
+    }
+    const before = JSON.parse(JSON.stringify(snap.state));
+    const restored = SimulationEngine.fromSnapshot(snap, {
+      layout: INITIAL_LAYOUT,
+      wallClock: FIXED_WALL,
+    });
+    if (!restored.ok) throw new Error('restore failed');
+    const s = restored.value.getState();
+    expect(s.schemaVersion).toBe(10);
+    expect(s.layoutId).toBe('office.v4');
+    expect(s.employees).toEqual(before.employees);
+    expect(s.projects).toEqual(before.projects);
+    expect(ensureContentTeam(restored.value)).toBe(9);
+    expect(ensureContentTeam(restored.value)).toBe(0);
+    restored.value.step(24 * 60);
+    expect(content(restored.value)).toHaveLength(9);
   });
 });
 
@@ -325,7 +457,7 @@ describe('agent at work (ADR-0014 stage 4)', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
     const withAgent = Object.values(migrated.value.employees).filter((e) => e.agent);
-    expect(withAgent.length).toBe(13);
+    expect(withAgent.length).toBe(22);
     expect(withAgent.every((e) => e.agent?.activity === null)).toBe(true);
   });
 });

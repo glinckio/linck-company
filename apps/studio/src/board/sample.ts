@@ -1,0 +1,337 @@
+import type { Board, VideoInput } from './types.ts';
+
+/**
+ * A complete board: checks the drawing library, is the fixture of the tests and is shown to the
+ * agent as the example of what good looks like. Timings here are even; real ones come with the voice.
+ */
+const NARRATION =
+  'O que aparece primeiro: A, B ou C? O setTimeout está com zero. Mesmo assim, o B sai por último. ' +
+  'Porque zero não quer dizer agora. O JavaScript tem uma pilha só, e faz uma coisa por vez. ' +
+  'O setTimeout não espera nela: deixa um recado na fila e vai embora. ' +
+  'A fila só anda quando a pilha esvazia. Primeiro A, depois C, e só então o B. ' +
+  'Zero é a espera mínima, não a hora marcada. Segue pra mais JavaScript sem enrolação.';
+
+const words = NARRATION.split(' ').map((text, i) => ({
+  text,
+  start: i * 0.4,
+  end: i * 0.4 + 0.36,
+}));
+
+/** Word number, by text and occurrence. */
+function w(text: string, nth = 1): number {
+  let seen = 0;
+  const i = words.findIndex((x) => x.text.replace(/[.,:?]/g, '') === text && ++seen === nth);
+  if (i < 0) throw new Error(`sample: "${text}" (${nth})`);
+  return i;
+}
+
+const CODE =
+  "console.log('A');\nsetTimeout(() => {\n  console.log('B');\n}, 0);\nconsole.log('C');";
+
+const board: Board = {
+  shots: [
+    {
+      id: 'pergunta',
+      kind: 'code',
+      at: 0,
+      teaches: 'O código tem um setTimeout com zero no meio.',
+      moves: 'A linha acesa anda pelo código enquanto A, B e C são ditos.',
+    },
+    {
+      id: 'saida',
+      kind: 'terminal',
+      at: w('Mesmo'),
+      teaches: 'A saída real é A, C, B.',
+      moves: 'O código sobe e a saída cai embaixo dele.',
+    },
+    {
+      id: 'pilha',
+      kind: 'data-structure',
+      at: w('Porque'),
+      teaches: 'Só existe uma pilha: uma coisa por vez.',
+      moves: 'O código sai; a pilha monta e recebe a tarefa.',
+    },
+    {
+      id: 'recado',
+      kind: 'signature',
+      at: w('O', 4),
+      teaches: 'O setTimeout sai da pilha e deixa B esperando na fila.',
+      moves: 'O cartão B voa da pilha até a fila e fica apagado, com o relógio em cima.',
+    },
+    {
+      id: 'espera',
+      kind: 'metaphor',
+      at: w('A', 2),
+      teaches: 'A fila fica presa enquanto a pilha tem trabalho.',
+      moves: 'A pilha acende, o relógio gira e a câmera chega perto.',
+    },
+    {
+      id: 'esvazia',
+      kind: 'data-structure',
+      at: w('Primeiro'),
+      teaches: 'A e C passam pela pilha; só depois B entra.',
+      moves: 'A e C entram e saem da pilha; B anda da fila para ela.',
+    },
+    {
+      id: 'regra',
+      kind: 'comparison',
+      at: w('Zero'),
+      teaches: 'Zero é o mínimo de espera, não o horário.',
+      moves: 'A barra da espera real cresce ao lado da barra zero.',
+    },
+  ],
+  actors: [
+    {
+      id: 'codigo',
+      type: 'code',
+      x: 540,
+      y: 560,
+      size: 58,
+      example: 'ordem',
+      moves: [
+        { at: w('A'), line: 1, dur: 0.1 },
+        { at: w('B'), line: 3, dur: 0.1 },
+        { at: w('C'), line: 5, dur: 0.1 },
+        { at: w('setTimeout'), line: 2, dur: 0.1 },
+        { at: w('zero'), line: 4, dur: 0.1, scale: 1.08 },
+        { at: w('Mesmo'), y: 390, scale: 0.95, line: 0, dur: 0.5 },
+        { at: w('último'), line: 3, dur: 0.1 },
+      ],
+      until: { at: w('Porque') },
+    },
+    {
+      id: 'pergunta',
+      type: 'text',
+      x: 540,
+      y: 1050,
+      size: 150,
+      text: 'A  B  C ?',
+      color: 'lime',
+      until: { at: w('Mesmo') },
+      moves: [
+        { at: w('zero'), scale: 0.9, dur: 0.3 },
+        { at: w('O', 2), scale: 1.08, dur: 0.3 },
+      ],
+    },
+    {
+      id: 'saida',
+      type: 'terminal',
+      x: 540,
+      y: 1010,
+      w: 640,
+      size: 92,
+      example: 'ordem',
+      from: { at: w('Mesmo'), delay: 0.2 },
+      enter: 'rise',
+      until: { at: w('Porque') },
+      moves: [{ at: w('último'), scale: 1.12, dur: 0.3, ease: 'over' }],
+    },
+    {
+      id: 'marca-b',
+      type: 'ring',
+      on: 'saida',
+      x: 300,
+      y: 1190,
+      w: 180,
+      h: 130,
+      color: 'red',
+      from: { at: w('B', 2) },
+      until: { at: w('Porque') },
+    },
+    {
+      id: 'zero',
+      type: 'text',
+      x: 540,
+      y: 300,
+      size: 130,
+      text: '0 ≠ agora',
+      color: 'red',
+      from: { at: w('Porque'), delay: 0.2 },
+      until: { at: w('tem') },
+    },
+    {
+      id: 'pilha-caixa',
+      type: 'ring',
+      x: 310,
+      y: 860,
+      w: 400,
+      h: 820,
+      color: 'gray',
+      from: { at: w('dizer') },
+      enter: 'rise',
+      until: { at: w('Zero') },
+      moves: [
+        { at: w('pilha'), color: 'lime' },
+        { at: w('setTimeout', 2), color: 'gray' },
+        { at: w('esvazia'), color: 'lime' },
+      ],
+    },
+    {
+      id: 'pilha-nome',
+      type: 'text',
+      x: 310,
+      y: 1300,
+      size: 64,
+      text: 'pilha',
+      from: { at: w('pilha') },
+      until: { at: w('Zero') },
+    },
+    {
+      id: 'timer',
+      type: 'card',
+      x: 310,
+      y: 1150,
+      w: 340,
+      h: 160,
+      size: 48,
+      text: 'setTimeout',
+      color: 'purple',
+      from: { at: w('uma', 2) },
+      enter: 'fall',
+      moves: [{ at: w('embora'), y: -300, dur: 0.6, ease: 'in' }],
+      until: { at: w('embora'), delay: 0.6 },
+    },
+    {
+      id: 'fila-caixa',
+      type: 'ring',
+      x: 790,
+      y: 620,
+      w: 400,
+      h: 340,
+      color: 'gray',
+      from: { at: w('nela') },
+      enter: 'right',
+      until: { at: w('Zero') },
+      moves: [
+        { at: w('fila', 2), color: 'orange' },
+        { at: w('então'), color: 'gray' },
+      ],
+    },
+    {
+      id: 'fila-nome',
+      type: 'text',
+      x: 790,
+      y: 850,
+      size: 64,
+      text: 'fila',
+      from: { at: w('nela'), delay: 0.2 },
+      until: { at: w('Zero') },
+    },
+    {
+      id: 'relogio',
+      type: 'icon',
+      icon: 'clock',
+      x: 790,
+      y: 320,
+      w: 150,
+      color: 'orange',
+      from: { at: w('recado') },
+      until: { at: w('então') },
+      moves: [
+        { at: w('fila'), rotate: 180, dur: 1.2 },
+        { at: w('fila', 2), rotate: 540, dur: 3 },
+      ],
+    },
+    {
+      id: 'b',
+      type: 'card',
+      on: 'timer',
+      x: 310,
+      y: 1150,
+      w: 260,
+      h: 200,
+      size: 130,
+      text: 'B',
+      color: 'orange',
+      from: { at: w('deixa') },
+      moves: [
+        { at: w('recado'), x: 790, y: 620, dur: 0.7, ease: 'inOut' },
+        { at: w('então'), x: 310, y: 1150, dur: 0.6, ease: 'inOut', color: 'lime' },
+      ],
+      until: { at: w('Zero') },
+    },
+    {
+      id: 'a',
+      type: 'card',
+      x: 310,
+      y: 1150,
+      w: 260,
+      h: 200,
+      size: 130,
+      text: 'A',
+      color: 'lime',
+      from: { at: w('Primeiro') },
+      enter: 'fall',
+      until: { at: w('depois') },
+    },
+    {
+      id: 'c',
+      type: 'card',
+      x: 310,
+      y: 1150,
+      w: 260,
+      h: 200,
+      size: 130,
+      text: 'C',
+      color: 'lime',
+      from: { at: w('depois'), delay: 0.2 },
+      enter: 'fall',
+      until: { at: w('então') },
+    },
+    {
+      id: 'pedido',
+      type: 'block',
+      x: 320,
+      y: 1240,
+      w: 230,
+      h: 16,
+      size: 110,
+      text: '0 ms',
+      color: 'lime',
+      from: { at: w('Zero') },
+      enter: 'rise',
+    },
+    {
+      id: 'real',
+      type: 'block',
+      x: 750,
+      y: 1240,
+      w: 230,
+      h: 16,
+      size: 80,
+      text: 'real',
+      color: 'orange',
+      from: { at: w('espera', 2) },
+      enter: 'rise',
+      moves: [{ at: w('mínima'), h: 760, dur: 1.4, ease: 'out' }],
+    },
+  ],
+  camera: [
+    { at: 0, zoom: 1.04, dur: 0 },
+    { at: w('zero'), zoom: 1, dur: 0.8 },
+    { at: w('esvazia'), zoom: 1.05, x: 520, dur: 0.8 },
+    { at: w('Zero'), zoom: 1, x: 540, dur: 0.6 },
+  ],
+  sounds: [
+    { at: w('A'), name: 'tick' },
+    { at: w('B'), name: 'tick' },
+    { at: w('C'), name: 'tick' },
+    { at: w('Mesmo'), name: 'whoosh' },
+    { at: w('último'), name: 'wrong' },
+    { at: w('uma', 2), delay: 0.3, name: 'thud' },
+    { at: w('recado'), name: 'whoosh' },
+    { at: w('A', 3), name: 'note1' },
+    { at: w('C', 2), name: 'note2' },
+    { at: w('B', 3), name: 'note3' },
+    { at: w('mínima'), name: 'whoosh' },
+  ],
+  brandAt: w('Segue'),
+  thumbnail: { at: w('último'), text: '0 ≠ agora' },
+};
+
+export const SAMPLE: VideoInput = {
+  board,
+  words,
+  examples: [{ id: 'ordem', code: CODE, output: 'A\nC\nB' }],
+};
+export const SAMPLE_NARRATION = NARRATION;

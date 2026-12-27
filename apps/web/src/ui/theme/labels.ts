@@ -17,6 +17,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@empresa/core';
+import { floorShort } from '../../world3d/floors.ts';
 
 export const STATUS_LABEL: Record<EmployeeStatus, string> = {
   AVAILABLE: 'Disponível',
@@ -62,10 +63,21 @@ export const ROLE_LABEL: Record<Role, string> = {
   CODE_REVIEWER: 'Revisão de código',
   PRODUCT_DESIGNER: 'Product Designer',
   UX_DESIGNER: 'UX Designer',
-  UI_DESIGNER: 'UI Designer',
+  UI_DESIGNER: 'Designer UI/UX',
   RECRUITER: 'Recrutamento',
   EXECUTIVE_ASSISTANT: 'Recepcionista e secretária',
   ACCOUNTANT: 'Contabilidade',
+  PROJECT_MANAGER: 'Gerente de Projetos',
+  DESIGN_REVIEWER: 'Revisor de UI/UX',
+  CONTENT_MANAGER: 'Gerente editorial',
+  TREND_RESEARCHER: 'Pesquisa de tendências',
+  SCRIPT_WRITER: 'Roteiro técnico',
+  CREATIVE_DIRECTOR: 'Direção criativa',
+  MOTION_DESIGNER: 'Motion e edição',
+  THUMBNAIL_DESIGNER: 'Design de thumbnails',
+  CONTENT_REVIEWER: 'Revisão técnica',
+  PUBLISHER: 'Publicação',
+  PERFORMANCE_ANALYST: 'Análise de desempenho',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = {
@@ -158,11 +170,11 @@ export { ROOM_FLOOR_COLOR } from '../../theme/palette.ts';
 
 export const INITIAL_START = DEFAULT_START_DATE;
 
-/** Floor-2 rooms repeat floor-1 names, so they carry the floor. */
+/** Upper floors repeat floor-1 names, so they carry the floor. */
 const ROOM_NAMES = new Map(
   INITIAL_LAYOUT.rooms.map((r) => [
     r.id,
-    r.floorId === 'floor.1' ? r.name : `${r.name} (2º andar)`,
+    r.floorId === 'floor.1' ? r.name : `${r.name} (${floorShort(r.floorId)})`,
   ]),
 );
 
@@ -295,4 +307,7 @@ export const OBJECT_LABEL: Record<ObjectKind, string> = {
   DOOR: 'Porta',
   BOOKSHELF: 'Estante',
   ELEVATOR: 'Elevador',
+  FILM_CAMERA: 'Câmera',
+  STUDIO_LIGHT: 'Luz de estúdio',
+  STUDIO_BACKDROP: 'Cenário',
 };

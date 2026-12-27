@@ -7,12 +7,16 @@ export function Modal({
   children,
   testId,
   width = 'w-[30rem]',
+  fill = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   testId?: string;
   width?: string;
+  /** Full width (no side margin), the window's height minus a top/bottom margin; the body
+   *  lays out its own scrolling areas. */
+  fill?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,7 +35,7 @@ export function Modal({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop click is a mouse shortcut; Esc and the ✕ button close it too.
     <div
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-night/60 p-4 backdrop-blur-sm"
+      className={`pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-night/60 backdrop-blur-sm ${fill ? 'py-4' : 'p-4'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -42,9 +46,13 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className={`glass panel-in max-h-full ${width} max-w-full overflow-y-auto rounded-2xl p-4`}
+        className={
+          fill
+            ? 'glass panel-in flex h-full w-full flex-col overflow-hidden px-6 py-4'
+            : `glass panel-in max-h-full ${width} max-w-full overflow-y-auto rounded-2xl p-4`
+        }
       >
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
           <h2 className="text-sm font-semibold tracking-wide">{title}</h2>
           <button
             type="button"
@@ -55,7 +63,7 @@ export function Modal({
             ✕
           </button>
         </div>
-        {children}
+        {fill ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : children}
       </div>
     </div>
   );

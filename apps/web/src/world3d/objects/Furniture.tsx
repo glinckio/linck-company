@@ -22,6 +22,9 @@ const RING_RADIUS: Partial<Record<ObjectKind, number>> = {
   MONITOR: 0.4,
   PLANT: 0.4,
   SMALL_TABLE: 0.6,
+  FILM_CAMERA: 0.5,
+  STUDIO_LIGHT: 0.5,
+  STUDIO_BACKDROP: 1.9,
 };
 
 /** Renders every layout object through the kind → component registry. */

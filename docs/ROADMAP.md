@@ -19,7 +19,12 @@
 | 5.3 | Área contábil: Marcos Oliveira (IA), sala Financeiro, gasto de tokens dos agentes | ✅ ADR-0015 |
 | 5.4 | Fluxo da equipe até o PR (PO → Arquiteto com aprovação → TL → Dev → QA → Revisor → PR) | ✅ etapa 3 — ADR-0014 (Claude real ainda não testado) |
 | 5.5 | Avatar do agente trabalhando (mesa, digitando, balão) + caminhada no tempo real | ✅ etapa 4 (parte 1) — ADR-0014, schema 9 |
-| 5.6 | Painel de execução ao vivo, retomar fluxo, deploy na VPS Hostinger | ⏳ etapas 4–5 — ADR-0014 |
+| 5.11 | 3º andar: produtora de conteúdo do canal (pesquisa → roteiro → vídeo → aprovação → YouTube) | ⏳ aprovada — ADR-0025; etapa 1 (resgate + Short `.sort()` refeito em `apps/studio`) aprovada; etapa 2 (andar, equipe, ciclo com trava/limites/aprovação e janela Estúdio) aprovada em 2026-12-22; etapa 3 (produção real) aprovada em 2026-12-23: 1º rascunho mudo feito pelos agentes em 37 min, US$ 4,80 estimados, e créditos do ElevenLabs na janela; voz escolhida (Alice); contêiner testado localmente; 1º vídeo com voz feito em 2026-12-23 (versão 4: 117 min, US$ 15,97 estimados, 568 créditos); etapa 4 (YouTube): canal real conectado em 2026-12-23 ([passo a passo](YOUTUBE.md)) e 1º vídeo da equipe publicado no mesmo dia; resumo do canal com capas no Estúdio; etapa 5 (intervalo de 2 dias, hora marcada, aprendizado e agenda) programada e publicada na VPS em 2026-12-23, em checkpoint, com a agenda desligada |
+| 5.6 | Painel de execução ao vivo, retomar fluxo, deploy na VPS | ⏳ painel ao vivo; ✅ deploy na VPS — ADR-0024 (https://empresa.2-29-32-232.sslip.io) |
+| 5.10 | Épicos com tarefas pequenas (Tech Lead quebra, 1 PR por tarefa, tarefas independentes seguem sem esperar merge), aba Board, aviso por PR aberto, GitHub das Conexões pelo runner | ✅ ADR-0023 (Claude real ainda não testado na quebra) |
+| 5.9 | Eduardo com poderes de projeto (projeto, tarefa, repositório, plano, ler código, estudar) + base de conhecimento RAG; Luana só vagas | ✅ ADR-0022 (Claude real e Voyage reais ainda não testados) |
+| 5.8 | Equipe nova do 1º andar (Gerente de Projetos, designers; fluxo `product`), Marcos/Luana/Gerente por voz, previsão até o salário | ✅ ADR-0021 (Claude real ainda não testado nas novas conversas e no fluxo `product`) |
+| 5.7 | Conversa por voz com a recepcionista (videochamada, avatar 2D, voz ElevenLabs com reserva do navegador) | ✅ MVP — ADR-0020 (Claude real ainda não testado) |
 | 5 | Arquitetura de agentes (Claude Agent SDK candidato) + secretária real | futura — **não iniciar sem pedido do diretor** |
 | 6 | Trilha de design (protótipos) | futura |
 | 7 | Memória corporativa / RAG | futura |
@@ -177,3 +182,74 @@ Checkpoint do MVP com o diretor (visual + funcional). Só depois: Fase 5 (agente
 - Câmera segue quem saiu do prédio (avatar some).
 - Cofres por andar são isolamento lógico no navegador (não criptografado); conexão real ao GitHub ainda não testada com token do diretor.
 - Elevador instantâneo; câmera não troca de andar sozinha ao seguir alguém no elevador.
+
+### Ajustes de chamada, voz e janela da equipe (2026-12-21)
+- Chamadas:
+  - microfone sempre ligado, com botão **Mutar**;
+  - a permissão do reconhecimento é lembrada;
+  - voz ElevenLabs v4 Turbo, com símbolos e valores ditos por extenso.
+- Eduardo vê os repositórios da conta do GitHub do 1º andar (total e lista).
+- **Precisa de você:**
+  - faixa no topo da tela, com **Abrir**;
+  - selo "Precisa de atenção" sobre a sala Desenvolvimento;
+  - vale para plano a aprovar, arquitetura a aprovar, PR esperando merge, plano pausado e tarefa
+    com erro.
+- Janela da equipe:
+  - tela cheia, com abas **Planos** e **Tarefas avulsas**, e contador do que espera você;
+  - plano aguardando aprovação mostra a análise do PO inteira ao lado das etapas;
+  - cada coluna rola sozinha.
+
+### Épicos, board e GitHub pelo runner (2026-12-21, ADR-0023)
+- Plano novo: cada etapa é um **épico** do PO. Quando ele começa, o Tech Lead lê o código e propõe a
+  arquitetura e as tarefas pequenas, com dependências. Você aprova o épico uma vez; pode remover
+  tarefas ou pedir outra quebra.
+- Cada tarefa é do Dev e vira um PR. Uma tarefa que não depende de PR aberto começa sem esperar
+  merge.
+- Aba **Board** na janela da equipe e botão **Board** no cartão do projeto:
+  - épicos em raias;
+  - colunas A fazer / Em andamento / Esperando seu merge / Feito;
+  - link do PR em cada cartão.
+- Barra de atenção: "épico para aprovar" e um aviso por PR aberto (abre o board).
+- Plano aguardando aprovação: números das etapas, uma por vez, "+" para adicionar, remover; sem
+  subir/descer.
+- Conexões: com o runner conectado, o GitHub do andar vem do `.env` do runner. Sem campo de token;
+  o token antigo do navegador é apagado.
+- Cancelar um plano apaga o plano e as tarefas dele (o gasto fica no livro); a tela pede confirmação.
+- Falta: quebra com Claude real; mais de um dev em paralelo; arrastar cartões no board.
+
+### Gerente de Projetos com poderes e base de conhecimento (2026-12-21, ADR-0022)
+- Luana: só pessoas. Por voz explica a equipe e abre vaga na hora (**Fechar vaga** desfaz).
+- Eduardo, por voz:
+  - abre projeto e passa tarefa para a equipe na hora (Desfazer = encerrar ou cancelar);
+  - cria repositório e começa plano só com **Confirmar**;
+  - lê o código para responder (Sonnet, só leitura) e estuda um repositório em segundo plano.
+- Base de conhecimento por repositório no runner: tarefas concluídas, estudos e respostas.
+  Embeddings Voyage (`VOYAGE_API_KEY`), com busca por palavras quando falta a chave.
+- Falta: testar com Claude e Voyage reais; tela para ver ou apagar a base; consulta longa segura o
+  turno.
+
+### Equipe do 1º andar e conversas com Marcos, Luana e Gerente (2026-12-21, ADR-0021)
+- Inspetor do Marcos: só conexão + **Abrir Financeiro**; gastos dos agentes na aba Agentes.
+- Financeiro → Visão geral: cartão **Até o salário** (disponível, por dia, por semana, situação).
+- Chamada com o Marcos: "gastei 50 no mercado" lança na hora; cada lançamento tem **Desfazer**.
+- Chamada com a Luana: "preciso de uma equipe para o projeto X" abre o projeto no 1º andar com a
+  equipe de IA. **Encerrar projeto** desfaz.
+- Chamada com o Eduardo (Gerente de Projetos): conta como está cada tarefa ou plano, o que espera o
+  diretor e o que parou.
+- Equipe do 1º andar:
+  - Eduardo (Gerente de Projetos), Bruno (PO), Igor (TL), Natália (Dev), Aline (Designer UI/UX) e
+    Gustavo (Revisor UI/UX). Fernanda, Caio e Renata saíram.
+  - Fluxo: PO → TL → aprovação → Designer → Revisor UI/UX → TL → Dev → TL (revisão) → PR.
+- Falta: testar com o Claude real; voz brasileira masculina para o Eduardo (env
+  `ELEVENLABS_VOICE_PROJECT_MANAGER`); `CLAUDE_CONFIG_DIR` próprio para o runner fora do Docker.
+
+### Conversa por voz com a recepcionista (2026-12-20, ADR-0020)
+- Inspetor da Danielly → **Iniciar conversa**: janela de videochamada com a Danielly em 2D (SVG em camadas,
+  feita a partir da aparência do avatar 3D), estados pronta/ouvindo/pensando/falando, legendas e transcrição.
+- Falar (Web Speech do navegador, com permissão por chamada) ou digitar; ela responde com a voz pt-BR do
+  dispositivo e mexe a boca. Interromper e Encerrar param microfone, voz e pedido.
+- Ela conhece a agenda da semana e as tarefas abertas; marcar evento ou anotar tarefa vira um cartão
+  **Confirmar** — nada muda sem o diretor.
+- Precisa do runner conectado (inspetor do Marcos). Falta testar com o Claude de verdade e medir a latência.
+- Voz ElevenLabs (2026-12-21): o runner sintetiza com Flash v2.5 (`POST /conversations/speech`) e a boca segue o
+  volume do áudio. Sem chave ou sem créditos, aviso e voz do navegador. Ouvida com a chave real em 2026-12-21: OK.

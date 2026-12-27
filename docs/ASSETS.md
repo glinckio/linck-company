@@ -27,3 +27,11 @@ Observações:
 
 Regras: preferir CC0; Mixamo não pode ser redistribuído em bruto (ver plano §6); nunca
 baixar sem aprovação do diretor.
+
+## Vídeos do canal (`apps/studio`, ADR-0025)
+
+| Recurso | Origem | Licença |
+|---|---|---|
+| Fontes Poppins, JetBrains Mono e Lora | Google Fonts, pelo pacote `@remotion/google-fonts` (baixadas no render, não versionadas) | SIL OFL 1.1 |
+| `public/sfx/*.wav` | sintetizados por `scripts/make-sfx.ts`, sem amostras | próprios |
+| `public/voice`, `legacy/public` | narração gerada pelo diretor no ElevenLabs | conforme o plano dele (uso comercial a confirmar) |

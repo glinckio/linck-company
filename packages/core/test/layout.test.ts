@@ -38,11 +38,16 @@ describe('initial layout', () => {
     expect(kinds('floor.2')).toEqual(
       ['BOARD', 'CAFE', 'CORRIDOR', 'DEVELOPMENT', 'MEETING', 'PRODUCT_DESIGN'].sort(),
     );
+    // ADR-0025: the content house has no project room, so no software work lands there.
+    expect(kinds('floor.3')).toEqual(
+      ['CAFE', 'CORRIDOR', 'NEWSROOM', 'REVIEW', 'SCREENING', 'STUDIO'].sort(),
+    );
     const rooms = new Map(INITIAL_LAYOUT.rooms.map((r) => [r.id, r.floorId]));
     const desks = (floor: string) =>
       INITIAL_LAYOUT.workstations.filter((w) => rooms.get(w.roomId) === floor);
     expect(desks('floor.1')).toHaveLength(18);
     expect(desks('floor.2')).toHaveLength(13);
+    expect(desks('floor.3')).toHaveLength(10);
     // The reception and the director's personal desk stay on floor 1 (layout v2 ids).
     expect(rooms.get('room.reception')).toBe('floor.1');
   });
@@ -57,7 +62,12 @@ describe('initial layout', () => {
     const crossings = INITIAL_LAYOUT.waypoints.flatMap((w) =>
       w.links.filter((l) => floorOf.get(l) !== floorOf.get(w.id)).map((l) => `${w.id}→${l}`),
     );
-    expect(crossings.sort()).toEqual(['f2.wp.elevator→wp.elevator', 'wp.elevator→f2.wp.elevator']);
+    expect(crossings.sort()).toEqual([
+      'f2.wp.elevator→f3.wp.elevator',
+      'f2.wp.elevator→wp.elevator',
+      'f3.wp.elevator→f2.wp.elevator',
+      'wp.elevator→f2.wp.elevator',
+    ]);
   });
 
   it('gives every chair exactly one seat slot', () => {

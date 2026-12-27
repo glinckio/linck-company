@@ -1,0 +1,171 @@
+SÉRIE "IA POR DENTRO" — NARRAÇÕES PARA O ELEVENLABS (voz feminina)
+
+Como usar: gere UM áudio por vídeo. Cole o bloco inteiro, mantendo as linhas em branco
+(elas criam as pausas que usamos para sincronizar). Salve como ia01.mp3 ... ia05.mp3.
+
+============================================================
+IA #1 — Como a IA escreve código  →  salvar como ia01.mp3
+============================================================
+
+Quando a IA escreve código, ela não pensa no programa inteiro de uma vez. Ela escreve um pedacinho por vez.
+
+Cada pedacinho se chama token. Pode ser uma palavra, parte de uma palavra, ou até um parêntese.
+
+A cada passo, o modelo olha tudo que veio antes e calcula a chance de cada token vir em seguida. Depois de function soma, por exemplo, o abre parênteses tem quase cem por cento de chance.
+
+Ela escolhe um, coloca no final, e repete. Milhares de vezes, até o código ficar pronto.
+
+Ou seja: a IA não copia código de um banco de dados. Ela prevê, token por token, o que faz mais sentido vir depois.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #2 — Por que a IA erra contar letras  →  salvar como ia02.mp3
+============================================================
+
+Pergunta pra uma IA quantas letras erre tem em strawberry. Por muito tempo, várias respondiam: duas. O certo é três.
+
+Isso acontece porque a IA não enxerga letras. Ela enxerga tokens. A palavra strawberry pode virar só dois ou três pedaços, tipo straw e berry.
+
+Pra ela, cada pedaço é um número. Contar letras dentro desse número é como contar as letras de uma palavra que você só ouviu, mas nunca leu.
+
+Os modelos mais novos melhoraram nisso. Mas a regra continua valendo: pra contar, calcular ou ordenar, peça pra IA escrever um código que faça isso.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #3 — Chatbot vs agente  →  salvar como ia03.mp3
+============================================================
+
+Todo mundo fala de agente de IA. Mas qual a diferença pra um chatbot?
+
+O chatbot responde e para. Você pergunta, ele gera um texto, e o trabalho acaba aí.
+
+O agente funciona num loop. Ele pensa no próximo passo, usa uma ferramenta, como ler um arquivo ou rodar os testes, e lê o resultado.
+
+Se o teste falhou, ele corrige o código e roda de novo. E repete, até a tarefa terminar.
+
+A inteligência é a mesma. O que muda é que o agente tem mãos: ferramentas pra agir, e um loop pra conferir o próprio trabalho.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #4 — Alucinação  →  salvar como ia04.mp3
+============================================================
+
+A IA às vezes inventa uma função que não existe. E fala com toda a confiança.
+
+Isso se chama alucinação. Lembra que a IA prevê o próximo token? Ela é treinada pra gerar o texto mais provável. Não o mais verdadeiro.
+
+Se um nome de função parece plausível, ela escreve. Mesmo que ele nunca tenha existido.
+
+E isso já virou golpe: tem gente registrando pacotes com os nomes que a IA costuma inventar. Quem instala sem conferir, instala código malicioso.
+
+Então: confira se o pacote existe, leia a documentação, e rode os testes. A IA acelera. Mas quem assina o código é você.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #5 — Janela de contexto  →  salvar como ia05.mp3
+============================================================
+
+Já reparou que, numa conversa longa, a IA começa a esquecer o que você disse no começo?
+
+Isso é a janela de contexto. O modelo não guarda memória entre uma mensagem e outra. A cada resposta, ele relê a conversa inteira.
+
+Só que essa leitura tem limite, medido em tokens. Quando a conversa passa do limite, as partes mais antigas são cortadas ou resumidas.
+
+E mesmo dentro do limite, informações no meio de textos muito longos costumam receber menos atenção.
+
+A dica: pra tarefas grandes, abra uma conversa nova e mande só o que importa. Contexto curto e focado dá respostas melhores.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #6 — Temperatura  →  salvar como ia06.mp3
+============================================================
+
+Você faz a mesma pergunta duas vezes pra IA e recebe duas respostas diferentes. Bug? Não. É de propósito.
+
+Lembra que a IA calcula a chance de cada próximo token? Ela não escolhe sempre o mais provável. Ela sorteia, usando essas chances como peso.
+
+Quem controla esse sorteio é a temperatura. Temperatura baixa: ela quase sempre escolhe o token mais provável. Respostas previsíveis e repetidas.
+
+Temperatura alta: tokens menos prováveis ganham espaço. Mais criatividade, e mais chance de besteira.
+
+Pra código, quanto mais previsível, melhor. Pra brainstorm de ideias, um pouco de caos ajuda.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #7 — Como pedir código pra IA  →  salvar como ia07.mp3
+============================================================
+
+Faz um login. Esse é o pior jeito de pedir código pra uma IA.
+
+Ela não conhece seu projeto. Então ela chuta: chuta a linguagem, a biblioteca, o banco de dados. E chute vira código que não encaixa.
+
+Um bom pedido tem três coisas. Contexto: qual stack, qual arquivo, o que já existe. Exemplo: um trecho de código parecido do seu projeto. E critério de pronto: o que precisa funcionar, e como testar.
+
+Faz um login vira: faz a rota de login em Express, usando o mesmo padrão do arquivo de usuários, e escreve um teste pra senha errada.
+
+Quanto menos a IA precisa adivinhar, menos ela erra.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #8 — Embeddings: busca por significado  →  salvar como ia08.mp3
+============================================================
+
+Como a IA acha a função certa num projeto com milhares de arquivos? Ela não procura por palavra. Ela procura por significado.
+
+O truque se chama embedding. Cada trecho de texto ou de código vira uma lista de números: um ponto num mapa gigante.
+
+Textos com significado parecido ficam perto nesse mapa. Validar email e checar formato de endereço de email viram pontos vizinhos, mesmo sem nenhuma palavra em comum.
+
+Quando você pergunta algo, sua pergunta também vira um ponto. A busca só pega os vizinhos mais próximos e entrega pra IA ler antes de responder.
+
+Isso tem nome: RAG. É assim que a IA responde sobre coisas que ela nunca viu no treino.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #9 — Data de corte  →  salvar como ia09.mp3
+============================================================
+
+A IA te sugeriu uma função que já foi removida da biblioteca? Tem explicação.
+
+Todo modelo é treinado com dados até uma certa data. Isso se chama data de corte. Tudo que saiu depois disso, o modelo simplesmente não viu.
+
+E programação muda rápido. Uma biblioteca lança versão nova, muda o nome de uma função, e a IA continua recomendando o jeito antigo, com toda a confiança.
+
+A solução: diga a versão que você usa, e mande a documentação atual junto do pedido. Muitas ferramentas já fazem isso, buscando a documentação na hora.
+
+A IA sabe muito. Mas o que ela sabe tem data de validade.
+
+Segue pra entender a IA por dentro.
+
+
+============================================================
+IA #10 — Como uma IA é treinada  →  salvar como ia10.mp3
+============================================================
+
+Como uma IA aprende a programar? Em duas grandes fases.
+
+Primeiro, o pré-treino. O modelo lê uma quantidade absurda de texto e código, e treina uma única tarefa: adivinhar o próximo token. Errou? Os números internos dele são ajustados um pouquinho. Isso se repete trilhões de vezes.
+
+No fim, ele sabe completar texto muito bem. Mas ainda não sabe conversar, nem seguir instruções.
+
+Aí vem a segunda fase: o ajuste fino. O modelo treina com exemplos de pergunta e resposta, e recebe notas de pessoas, e de outros sistemas, dizendo qual resposta foi melhor.
+
+É isso que transforma um completador de texto num assistente que entende o seu pedido.
+
+Segue pra entender a IA por dentro.

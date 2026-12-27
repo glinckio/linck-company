@@ -1,4 +1,4 @@
-import type { FlowRole, TeamMember } from '../flow/types.ts';
+import type { FlowTeam, Pipeline, TeamMember } from '../flow/types.ts';
 import type { Floor } from '../types.ts';
 
 /**
@@ -19,7 +19,14 @@ export interface PlanRequest {
   baseBranch?: string;
   setupCommand?: string;
   testCommand?: string;
-  team: Record<FlowRole, TeamMember>;
+  /** Pipeline of its flows (ADR-0021); plans from before it run `classic`. */
+  pipeline?: Pipeline;
+  /**
+   * `epics` (ADR-0023): each step is an epic the tech lead breaks into small tasks, one PR
+   * each. Missing (plans from before): `steps`, one flow and one PR per step.
+   */
+  mode?: 'steps' | 'epics';
+  team: FlowTeam;
 }
 
 export const PLAN_STATUSES = [
@@ -35,6 +42,9 @@ export const FINAL_PLAN_STATUSES: readonly PlanStatus[] = ['SUCCEEDED', 'CANCELL
 
 export const ITEM_STATUSES = [
   'PENDING',
+  // Epics only (ADR-0023): the tech lead is breaking it; then it waits for the director.
+  'BREAKDOWN',
+  'AWAITING_APPROVAL',
   'IN_PROGRESS',
   'WAITING_MERGE',
   'DONE',
@@ -48,6 +58,42 @@ export interface PlanItem {
   description: string;
   status: ItemStatus;
   /** The team flow doing this step (a retry keeps the same flow). */
+  flowId: string | null;
+  pullRequestUrl: string | null;
+  pullRequestNumber: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** Epics (ADR-0023): the tech lead's runs (architecture + tasks); a revision runs again. */
+  breakdown?: PlanningStep[];
+  /** Epics: the small tasks, one PR each. */
+  tasks?: EpicTask[];
+  /** Epics: when the director approved the architecture and the tasks. */
+  epicApprovedAt?: string | null;
+  /** Epics: the director's notes to the tech lead. */
+  feedback?: Array<{ at: string; text: string }>;
+}
+
+export const TASK_STATUSES = [
+  'PENDING',
+  'IN_PROGRESS',
+  'WAITING_MERGE',
+  'DONE',
+  'SKIPPED',
+] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+/** One small task of an epic: one team flow, one pull request (ADR-0023). */
+export interface EpicTask {
+  id: string;
+  title: string;
+  description: string;
+  /** Tasks of the same epic that must be merged before this one starts. */
+  dependsOn: string[];
+  /** Changes screens: the 1st floor's designers go through it. */
+  ui: boolean;
+  status: TaskStatus;
+  /** The developer doing it. */
+  assignee: TeamMember | null;
   flowId: string | null;
   pullRequestUrl: string | null;
   pullRequestNumber: number | null;

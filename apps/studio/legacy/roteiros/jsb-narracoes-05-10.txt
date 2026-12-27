@@ -1,0 +1,94 @@
+SÉRIE JS BIZARRO (#5 a #10) — NARRAÇÕES PARA O ELEVENLABS
+
+Mesma voz dos anteriores. Um áudio por vídeo, mantendo as linhas em branco. Salve como jsb05.mp3 ... jsb10.mp3.
+
+============================================================
+JS BIZARRO #5 — "5" + 2  →  salvar como jsb05.mp3
+============================================================
+
+O texto cinco menos dois dá três. Mas o texto cinco mais dois dá cinquenta e dois. Como assim?
+
+O sinal de menos só funciona com números. Então o JavaScript converte o texto pra número: cinco menos dois, três.
+
+Mas o sinal de mais também junta textos. Se um dos lados é texto, ele transforma tudo em texto e cola: cinco com dois, cinquenta e dois.
+
+Pegou um número de um input? Converta antes com Number. Aí cinco mais dois dá sete, como deveria.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #6 — NaN  →  salvar como jsb06.mp3
+============================================================
+
+NaN significa Not a Number: não é um número. Mas o type of dele é... number.
+
+Faz sentido: NaN é um valor especial do tipo número. É o resultado de contas que não dão certo, tipo zero dividido por zero.
+
+E o mais bizarro: NaN não é igual a ele mesmo. NaN igual triplo NaN dá false.
+
+Por isso, pra testar NaN, nunca use igualdade. Use Number ponto is NaN.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #7 — .sort()  →  salvar como jsb07.mp3
+============================================================
+
+Pede pro JavaScript ordenar dez, um e três. Ele devolve: um, dez, três.
+
+Porque o sort, por padrão, transforma tudo em texto e ordena como no dicionário. E no dicionário, dez vem antes de três, porque o um vem antes do três.
+
+Pra ordenar números, passe uma função de comparação: a menos b. Aí sim: um, três, dez.
+
+E cuidado: o sort altera o array original. Se não quiser isso, use to sorted.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #8 — map(parseInt)  →  salvar como jsb08.mp3
+============================================================
+
+Converter os textos um, dois e três pra número com map e parseInt dá... um, NaN, NaN.
+
+O map não passa só o valor. Ele passa o valor e o índice. E o parseInt entende o segundo argumento como a base numérica.
+
+Base zero vira base dez: dá um. Base um não existe: NaN. E na base dois, o dígito três não existe: NaN.
+
+Solução: use map de Number. Ou passe a base dez de forma explícita.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #9 — baNaNa  →  salvar como jsb09.mp3
+============================================================
+
+Essa linha de JavaScript escreve banana. E não tem nenhum ene no código.
+
+O segredo é esse mais sozinho antes do a. Ele tenta converter a letra a em número. Como não dá, vira NaN.
+
+Bê mais a, é ba. Mais NaN, vira banan. Mais a: banana. E o to lower case deixa tudo minúsculo.
+
+Moral da história: o mais sozinho converte qualquer coisa em número. E quando não consegue, ele não dá erro: devolve NaN em silêncio.
+
+Segue pra mais JavaScript bizarro.
+
+
+============================================================
+JS BIZARRO #10 — Math.max()  →  salvar como jsb10.mp3
+============================================================
+
+No JavaScript, Math ponto max é menor que Math ponto min. E isso dá true.
+
+Sem argumentos, Math ponto max devolve menos infinito. E Math ponto min devolve infinito.
+
+Faz sentido: o max começa do menor valor possível e vai subindo a cada número. Sem números, ele fica parado no começo: menos infinito.
+
+Na prática: Math ponto max com um array vazio também dá menos infinito. Então confira se o array tem itens antes.
+
+Segue pra mais JavaScript bizarro.
+
+

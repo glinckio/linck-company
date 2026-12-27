@@ -28,23 +28,28 @@ function company() {
   return Object.values(engine.getState().employees);
 }
 
-describe('team for a flow (ADR-0014)', () => {
-  it('picks the six agents of each floor, never crossing floors', () => {
+describe('team for a flow (ADR-0014, ADR-0021)', () => {
+  it('picks the agents each floor pipeline needs, never crossing floors', () => {
     const people = company();
     const one = teamFor(people, 'floor.1');
     const two = teamFor(people, 'floor.2');
     if (!('team' in one) || !('team' in two)) throw new Error('team incomplete');
-    expect(one.team.PRODUCT_OWNER.agentName).toBe('Bruno Carvalho');
-    expect(one.team.CODE_REVIEWER.agentName).toBe('Renata Dias');
-    expect(two.team.PRODUCT_OWNER.agentName).toBe('Vinícius Ramos');
-    const ids1 = Object.values(one.team).map((m) => m.employeeId);
-    const ids2 = Object.values(two.team).map((m) => m.employeeId);
-    expect(new Set([...ids1, ...ids2]).size).toBe(12);
+    expect(one.team.PRODUCT_OWNER?.agentName).toBe('Bruno Carvalho');
+    expect(one.team.TECH_LEAD?.agentName).toBe('Igor Batista');
+    expect(one.team.UI_DESIGNER?.agentName).toBe('Aline Moraes');
+    expect(one.team.DESIGN_REVIEWER?.agentName).toBe('Gustavo Reis');
+    expect(one.team.CODE_REVIEWER).toBeUndefined();
+    expect(two.team.PRODUCT_OWNER?.agentName).toBe('Vinícius Ramos');
+    expect(two.team.CODE_REVIEWER?.agentName).toBe('Patrícia Lemos');
+    const ids1 = Object.values(one.team).map((m) => m?.employeeId);
+    const ids2 = Object.values(two.team).map((m) => m?.employeeId);
+    expect(new Set([...ids1, ...ids2]).size).toBe(11);
   });
 
   it('names the missing roles', () => {
-    const people = company().filter((e) => e.role !== 'QA_ENGINEER');
-    expect(teamFor(people, 'floor.1')).toEqual({ missing: ['QA_ENGINEER'] });
+    const people = company().filter((e) => e.role !== 'QA_ENGINEER' && e.role !== 'UI_DESIGNER');
+    expect(teamFor(people, 'floor.1')).toEqual({ missing: ['UI_DESIGNER'] });
+    expect(teamFor(people, 'floor.2')).toEqual({ missing: ['QA_ENGINEER'] });
   });
 });
 

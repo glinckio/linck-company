@@ -1,0 +1,42 @@
+SÉRIE JS BIZARRO — LEGENDAS PARA POSTAR (Reels / TikTok / Shorts)
+Dica: no YouTube Shorts, use a 1ª linha como título.
+
+────────────────────────────────────────
+#1 — 0.1 + 0.2   (arquivo: JSB01-Float.mp4)
+────────────────────────────────────────
+0.1 + 0.2 não dá 0.3 no JavaScript 🤯
+E não é bug do JS: Python, Java e C# fazem igual.
+
+Você já tomou esse susto com dinheiro no código? 👇
+
+#javascript #programacao #dev #desenvolvimentoweb #jsbizarro #python #java
+
+────────────────────────────────────────
+#2 — == vs ===   (arquivo: JSB02-Equals.mp4)
+────────────────────────────────────────
+[] == ![] é TRUE no JavaScript 🤡
+Um array é igual ao contrário dele mesmo. Entenda por quê.
+
+Comenta "===" se você já usa sempre 👇
+
+#javascript #programacao #dev #frontend #jsbizarro #webdev
+
+────────────────────────────────────────
+#3 — const   (arquivo: JSB03-Const.mp4)
+────────────────────────────────────────
+const NÃO é imutável 🔒❌
+O const trava a variável, não o objeto.
+
+Salva pra não esquecer na próxima entrevista 💾
+
+#javascript #programacao #dev #entrevistadev #jsbizarro #typescript
+
+────────────────────────────────────────
+#4 — typeof null   (arquivo: JSB04-TypeofNull.mp4)
+────────────────────────────────────────
+typeof null === "object" 🐛
+Um bug de 1995 que ninguém pode corrigir.
+
+Sabia dessa? Manda pra aquele amigo dev 👇
+
+#javascript #programacao #dev #historiadaprogramacao #jsbizarro #webdev

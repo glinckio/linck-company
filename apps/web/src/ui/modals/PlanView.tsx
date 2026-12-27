@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useSimStore } from '../../bridge/sim-store.ts';
 import { useAgentDetail } from '../../runner/agent-activity.ts';
 import { actOnPlan, startProjectPlan, useFlowsStore } from '../../runner/flows-store.ts';
-import type { Plan, PlanAction } from '../../runner/runner-api.ts';
+import type { EpicTask, Plan, PlanAction, PlanItem } from '../../runner/runner-api.ts';
 import {
   itemLabel,
   PLAN_STATUS_LABEL,
@@ -182,7 +182,9 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
   const [comment, setComment] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [budget, setBudget] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const current = planCurrent(plan);
+  const epics = plan.request.mode === 'epics';
   const awaiting = plan.status === 'AWAITING_APPROVAL';
   const open = plan.status !== 'SUCCEEDED' && plan.status !== 'CANCELLED';
   const document = plan.planning.findLast((p) => p.document)?.document ?? null;
@@ -190,6 +192,9 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
   const plannerLive = employees.find((e) => e.name === planner?.agentName);
   const items: Draft =
     draft ?? plan.items.map(({ title, description }) => ({ title, description }));
+  const [step, setStep] = useState(0);
+  const at = Math.min(step, Math.max(0, items.length - 1));
+  const chosen = items[at];
 
   const act = async (action: PlanAction) => {
     setBusy(true);
@@ -220,12 +225,6 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
   };
   const edit = (i: number, patch: Partial<Draft[number]>) =>
     setDraft(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...items];
-    const [it] = next.splice(i, 1);
-    if (it) next.splice(i + by, 0, it);
-    setDraft(next);
-  };
 
   return (
     <div data-testid="plan-detail" className="space-y-3">
@@ -308,7 +307,7 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
               Retomar plano
             </button>
           )}
-          {plan.approvedAt && current && (
+          {plan.approvedAt && current && !epics && (
             <button
               type="button"
               data-testid="plan-skip"
@@ -319,15 +318,33 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
               Pular etapa {current.index + 1}
             </button>
           )}
-          <button
-            type="button"
-            data-testid="plan-cancel"
-            className={btn}
-            disabled={busy}
-            onClick={() => void act({ action: 'cancel' })}
-          >
-            Cancelar plano
-          </button>
+          {confirmCancel ? (
+            <span className="flex items-center gap-2 rounded-lg border border-accent px-2 py-1 text-xs">
+              Cancelar apaga o plano e as tarefas dele.
+              <button
+                type="button"
+                data-testid="plan-cancel-confirm"
+                className={btnPrimary}
+                disabled={busy}
+                onClick={() => void act({ action: 'cancel' })}
+              >
+                Cancelar e apagar
+              </button>
+              <button type="button" className={btn} onClick={() => setConfirmCancel(false)}>
+                Voltar
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              data-testid="plan-cancel"
+              className={btn}
+              disabled={busy}
+              onClick={() => setConfirmCancel(true)}
+            >
+              Cancelar plano
+            </button>
+          )}
         </div>
       )}
 
@@ -341,187 +358,424 @@ export function PlanDetail({ plan, onOpenFlow }: { plan: Plan; onOpenFlow: (id: 
         </p>
       )}
 
-      {document && (
-        <details className="text-xs" open={awaiting}>
-          <summary className="cursor-pointer text-ink-soft">
-            Análise do PO{planner ? ` · ${planner.agentName}` : ''}
-          </summary>
-          <pre
-            data-testid="plan-doc"
-            className="mt-1 max-h-60 overflow-auto rounded-xl bg-paper-2 p-3 text-xs whitespace-pre-wrap"
+      <div className={'space-y-3'}>
+        {document &&
+          (awaiting ? (
+            // Waiting for approval: the PO's analysis reads in full, beside the steps.
+            <section className="rounded-xl border border-line bg-paper-2/60 p-4">
+              <h4 className="mb-2 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
+                Análise do PO{planner ? ` · ${planner.agentName}` : ''}
+              </h4>
+              <div data-testid="plan-doc" className="text-sm leading-relaxed whitespace-pre-wrap">
+                {document}
+              </div>
+            </section>
+          ) : (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-ink-soft">
+                Análise do PO{planner ? ` · ${planner.agentName}` : ''}
+              </summary>
+              <div
+                data-testid="plan-doc"
+                className="mt-1 max-h-[50vh] overflow-auto rounded-xl bg-paper-2 p-3 text-sm leading-relaxed whitespace-pre-wrap"
+              >
+                {document}
+              </div>
+            </details>
+          ))}
+
+        {awaiting ? (
+          <div className="space-y-2 rounded-xl border border-accent bg-paper-2 p-3">
+            <p className="text-sm font-semibold">
+              O plano espera sua aprovação{' '}
+              <span className="font-normal text-ink-soft">
+                · veja cada etapa pelo número; edite, remova ou adicione antes de aprovar
+              </span>
+            </p>
+            {/* One step at a time: numbers on top, the chosen step below. */}
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+              {items.map((it, i) => (
+                <button
+                  // biome-ignore lint/suspicious/noArrayIndexKey: draft rows have no id
+                  key={i}
+                  type="button"
+                  role="tab"
+                  data-testid="plan-step-chip"
+                  aria-selected={i === at}
+                  title={it.title || `Etapa ${i + 1}`}
+                  className={`h-8 min-w-8 rounded-full px-2 text-sm font-bold ${
+                    i === at
+                      ? 'bg-accent text-night'
+                      : 'border border-line bg-paper hover:border-accent'
+                  }`}
+                  onClick={() => setStep(i)}
+                >
+                  {i + 1}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-testid="plan-draft-add"
+                title="Adicionar uma etapa no fim"
+                className="h-8 min-w-8 rounded-full border border-dashed border-accent px-2 text-sm font-bold text-accent hover:bg-accent/10"
+                disabled={items.length >= 15}
+                onClick={() => {
+                  setDraft([...items, { title: '', description: '' }]);
+                  setStep(items.length);
+                }}
+              >
+                +
+              </button>
+            </div>
+            {chosen && (
+              <div data-testid="plan-draft-item" className="space-y-2 rounded-lg bg-paper p-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-ink-soft">
+                    Etapa {at + 1} de {items.length}
+                  </span>
+                  <span className="ml-auto flex gap-1">
+                    <button
+                      type="button"
+                      className={btn}
+                      disabled={at === 0}
+                      onClick={() => setStep(at - 1)}
+                    >
+                      ← Anterior
+                    </button>
+                    <button
+                      type="button"
+                      className={btn}
+                      disabled={at === items.length - 1}
+                      onClick={() => setStep(at + 1)}
+                    >
+                      Próxima →
+                    </button>
+                  </span>
+                </div>
+                <input
+                  data-testid="plan-draft-title"
+                  className={`${input} font-semibold`}
+                  maxLength={150}
+                  placeholder="Título da etapa"
+                  value={chosen.title}
+                  onChange={(e) => edit(at, { title: e.target.value })}
+                />
+                <textarea
+                  data-testid="plan-draft-desc"
+                  className={`${input} text-sm leading-relaxed`}
+                  rows={10}
+                  maxLength={4000}
+                  placeholder="O que a equipe entrega nesta etapa"
+                  value={chosen.description}
+                  onChange={(e) => edit(at, { description: e.target.value })}
+                />
+                <button
+                  type="button"
+                  data-testid="plan-draft-remove"
+                  className={btn}
+                  disabled={items.length === 1}
+                  onClick={() => {
+                    setDraft(items.filter((_, k) => k !== at));
+                    setStep(Math.max(0, at - 1));
+                  }}
+                >
+                  Remover esta etapa
+                </button>
+              </div>
+            )}
+            <textarea
+              data-testid="plan-revise-text"
+              className={input}
+              rows={2}
+              placeholder="Ou peça ao PO outro plano (ex.: junte as etapas 2 e 3)"
+              maxLength={4000}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-testid="plan-approve"
+                className={btnPrimary}
+                disabled={busy}
+                onClick={() => void approve()}
+              >
+                Aprovar plano{draft ? ' com as mudanças' : ''}
+              </button>
+              <button
+                type="button"
+                data-testid="plan-revise"
+                className={btn}
+                disabled={busy}
+                onClick={() => void revise()}
+              >
+                Pedir outro plano
+              </button>
+            </div>
+          </div>
+        ) : (
+          plan.items.length > 0 && (
+            <div className="space-y-3">
+              {open &&
+                plan.items
+                  .filter((it) => it.status === 'AWAITING_APPROVAL')
+                  .map((it) => (
+                    <EpicApproval
+                      key={it.id}
+                      plan={plan}
+                      item={it}
+                      index={plan.items.indexOf(it)}
+                    />
+                  ))}
+              <h4 className="mb-1 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
+                {epics ? 'Épicos' : 'Etapas'}
+              </h4>
+              <ol className="divide-y divide-line rounded-xl border border-line">
+                {plan.items.map((it, i) => {
+                  const flow = flows.find((f) => f.id === it.flowId);
+                  const isCurrent = current?.item.id === it.id && open;
+                  const pr = safePrUrl(it.pullRequestUrl);
+                  return (
+                    <li
+                      key={it.id}
+                      data-testid="plan-item"
+                      className={`grid grid-cols-[1.5rem_1fr_auto] items-start gap-2 px-3 py-2 text-xs ${isCurrent ? 'bg-paper-2' : ''}`}
+                    >
+                      <span className="font-bold text-ink-soft">{i + 1}.</span>
+                      <details className="min-w-0">
+                        <summary
+                          className={`cursor-pointer font-semibold ${it.status === 'SKIPPED' ? 'line-through text-ink-soft' : ''}`}
+                        >
+                          {it.title}
+                        </summary>
+                        <p className="mt-1 whitespace-pre-wrap text-ink-soft">{it.description}</p>
+                      </details>
+                      {(it.tasks?.length ?? 0) > 0 && (
+                        <ul className="col-start-2 space-y-0.5 border-l border-line pl-2">
+                          {it.tasks?.map((t) => (
+                            <li
+                              key={t.id}
+                              data-testid="plan-epic-task"
+                              className="flex items-center gap-2 text-[11px]"
+                            >
+                              <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                              <span className="shrink-0 text-ink-soft">
+                                {TASK_LABEL[t.status]}
+                                {t.assignee ? ` · ${t.assignee.agentName}` : ''}
+                              </span>
+                              {safePrUrl(t.pullRequestUrl) && (
+                                <a
+                                  data-testid="plan-epic-task-pr"
+                                  href={safePrUrl(t.pullRequestUrl) as string}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="shrink-0 text-accent-2 hover:underline"
+                                >
+                                  PR #{t.pullRequestNumber} ↗
+                                </a>
+                              )}
+                              {t.flowId && (
+                                <button
+                                  type="button"
+                                  className="shrink-0 text-ink-soft hover:underline"
+                                  onClick={() => onOpenFlow(t.flowId as string)}
+                                >
+                                  ver
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          data-testid="plan-item-status"
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isCurrent ? 'bg-ink text-paper' : 'border border-line'}`}
+                        >
+                          {itemLabel(it, flow)}
+                        </span>
+                        {pr && (
+                          <a
+                            data-testid="plan-item-pr"
+                            href={pr}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-accent-2 hover:underline"
+                          >
+                            PR #{it.pullRequestNumber} ↗
+                          </a>
+                        )}
+                        {it.flowId && (
+                          <button
+                            type="button"
+                            data-testid="plan-item-open"
+                            className={btn}
+                            onClick={() => onOpenFlow(it.flowId as string)}
+                          >
+                            Ver tarefa
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {current?.item.status === 'WAITING_MERGE' && plan.status === 'RUNNING' && (
+                <p className="mt-2 text-[11px] text-ink-soft">
+                  Revise e faça o merge do PR #{current.item.pullRequestNumber}: a etapa seguinte
+                  começa sozinha em até 1 minuto depois do merge.
+                </p>
+              )}
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+const TASK_LABEL: Record<EpicTask['status'], string> = {
+  PENDING: 'A fazer',
+  IN_PROGRESS: 'Em andamento',
+  WAITING_MERGE: 'Esperando seu merge',
+  DONE: 'Feita',
+  SKIPPED: 'Pulada',
+};
+
+/**
+ * An epic waiting for the director (ADR-0023): the tech lead's architecture and the tasks it
+ * proposes, with their dependencies. He may drop tasks, approve, or ask for another breakdown.
+ */
+function EpicApproval({ plan, item, index }: { plan: Plan; item: PlanItem; index: number }) {
+  const tasks = item.tasks ?? [];
+  const [kept, setKept] = useState<string[]>(() => tasks.map((t) => t.id));
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const doc = item.breakdown?.findLast((b) => b.document)?.document ?? null;
+  const lead = item.breakdown?.at(-1)?.agentName ?? 'Tech Lead';
+  const edited = kept.length !== tasks.length;
+
+  const act = async (action: PlanAction) => {
+    setBusy(true);
+    setError(null);
+    const failure = await actOnPlan(plan.id, action);
+    setBusy(false);
+    if (failure) setError(failure);
+    return failure === null;
+  };
+  const approve = () => {
+    if (!edited) return act({ action: 'epic-approve', itemId: item.id });
+    const left = tasks.filter((t) => kept.includes(t.id));
+    if (left.length === 0) return setError('Deixe pelo menos uma tarefa.');
+    // Dependencies become 1-based positions in the kept list (dropped ones disappear).
+    const position = new Map(left.map((t, i) => [t.id, i + 1]));
+    return act({
+      action: 'epic-approve',
+      itemId: item.id,
+      tasks: left.map((t) => ({
+        title: t.title,
+        description: t.description,
+        ui: t.ui,
+        dependsOn: t.dependsOn.flatMap((d) => (position.has(d) ? [position.get(d) as number] : [])),
+      })),
+    });
+  };
+  const revise = async () => {
+    if (!comment.trim()) return setError('Escreva o que o Tech Lead deve mudar.');
+    if (await act({ action: 'epic-revise', itemId: item.id, comment: comment.trim() })) {
+      setComment('');
+    }
+  };
+
+  return (
+    <section
+      data-testid="epic-approval"
+      className="space-y-3 rounded-xl border border-accent bg-paper-2 p-3"
+    >
+      <p className="text-sm font-semibold">
+        Épico {index + 1} · {item.title}{' '}
+        <span className="font-normal text-ink-soft">
+          · {lead} propôs a arquitetura e {tasks.length} tarefas (um PR cada)
+        </span>
+      </p>
+      {doc && (
+        <details open className="text-xs">
+          <summary className="cursor-pointer text-ink-soft">Arquitetura do épico</summary>
+          <div
+            data-testid="epic-doc"
+            className="mt-1 max-h-[45vh] overflow-auto rounded-lg bg-paper p-3 text-sm leading-relaxed whitespace-pre-wrap"
           >
-            {document}
-          </pre>
+            {doc}
+          </div>
         </details>
       )}
-
-      {awaiting ? (
-        <div className="space-y-2 rounded-xl border border-accent bg-paper-2 p-3">
-          <p className="text-sm font-semibold">
-            O plano espera sua aprovação{' '}
-            <span className="font-normal text-ink-soft">
-              · edite, reordene ou remova etapas antes de aprovar
-            </span>
-          </p>
-          <ol className="space-y-2">
-            {items.map((it, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: draft rows have no id
-              <li key={i} data-testid="plan-draft-item" className="rounded-lg bg-paper p-2">
-                <div className="flex items-center gap-1">
-                  <span className="w-5 text-xs font-bold text-ink-soft">{i + 1}.</span>
-                  <input
-                    data-testid="plan-draft-title"
-                    className={`${input} flex-1 font-semibold`}
-                    maxLength={150}
-                    value={it.title}
-                    onChange={(e) => edit(i, { title: e.target.value })}
-                  />
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={i === 0}
-                    aria-label="Subir etapa"
-                    onClick={() => move(i, -1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={i === items.length - 1}
-                    aria-label="Descer etapa"
-                    onClick={() => move(i, 1)}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="plan-draft-remove"
-                    className={btn}
-                    disabled={items.length === 1}
-                    aria-label="Remover etapa"
-                    onClick={() => setDraft(items.filter((_, k) => k !== i))}
-                  >
-                    ✕
-                  </button>
-                </div>
-                <textarea
-                  className={`${input} mt-1 text-xs`}
-                  rows={2}
-                  maxLength={4000}
-                  value={it.description}
-                  onChange={(e) => edit(i, { description: e.target.value })}
-                />
-              </li>
-            ))}
-          </ol>
-          <button
-            type="button"
-            data-testid="plan-draft-add"
-            className={btn}
-            disabled={items.length >= 15}
-            onClick={() => setDraft([...items, { title: '', description: '' }])}
-          >
-            + Etapa
-          </button>
-          <textarea
-            data-testid="plan-revise-text"
-            className={input}
-            rows={2}
-            placeholder="Ou peça ao PO outro plano (ex.: junte as etapas 2 e 3)"
-            maxLength={4000}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              data-testid="plan-approve"
-              className={btnPrimary}
-              disabled={busy}
-              onClick={() => void approve()}
+      <ol className="divide-y divide-line rounded-lg border border-line bg-paper">
+        {tasks.map((t, i) => {
+          const on = kept.includes(t.id);
+          const deps = t.dependsOn
+            .map((d) => tasks.findIndex((x) => x.id === d) + 1)
+            .filter((n) => n > 0);
+          return (
+            <li
+              key={t.id}
+              data-testid="epic-task"
+              className={`grid grid-cols-[1.5rem_1fr_auto] items-start gap-2 px-3 py-2 text-xs ${on ? '' : 'opacity-50'}`}
             >
-              Aprovar plano{draft ? ' com as mudanças' : ''}
-            </button>
-            <button
-              type="button"
-              data-testid="plan-revise"
-              className={btn}
-              disabled={busy}
-              onClick={() => void revise()}
-            >
-              Pedir outro plano
-            </button>
-          </div>
-        </div>
-      ) : (
-        plan.items.length > 0 && (
-          <div>
-            <h4 className="mb-1 text-[10px] font-semibold tracking-widest text-ink-soft uppercase">
-              Etapas
-            </h4>
-            <ol className="divide-y divide-line rounded-xl border border-line">
-              {plan.items.map((it, i) => {
-                const flow = flows.find((f) => f.id === it.flowId);
-                const isCurrent = current?.item.id === it.id && open;
-                const pr = safePrUrl(it.pullRequestUrl);
-                return (
-                  <li
-                    key={it.id}
-                    data-testid="plan-item"
-                    className={`grid grid-cols-[1.5rem_1fr_auto] items-start gap-2 px-3 py-2 text-xs ${isCurrent ? 'bg-paper-2' : ''}`}
-                  >
-                    <span className="font-bold text-ink-soft">{i + 1}.</span>
-                    <details className="min-w-0">
-                      <summary
-                        className={`cursor-pointer font-semibold ${it.status === 'SKIPPED' ? 'line-through text-ink-soft' : ''}`}
-                      >
-                        {it.title}
-                      </summary>
-                      <p className="mt-1 whitespace-pre-wrap text-ink-soft">{it.description}</p>
-                    </details>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      <span
-                        data-testid="plan-item-status"
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isCurrent ? 'bg-ink text-paper' : 'border border-line'}`}
-                      >
-                        {itemLabel(it, flow)}
-                      </span>
-                      {pr && (
-                        <a
-                          data-testid="plan-item-pr"
-                          href={pr}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-accent-2 hover:underline"
-                        >
-                          PR #{it.pullRequestNumber} ↗
-                        </a>
-                      )}
-                      {it.flowId && (
-                        <button
-                          type="button"
-                          data-testid="plan-item-open"
-                          className={btn}
-                          onClick={() => onOpenFlow(it.flowId as string)}
-                        >
-                          Ver tarefa
-                        </button>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-            {current?.item.status === 'WAITING_MERGE' && plan.status === 'RUNNING' && (
-              <p className="mt-2 text-[11px] text-ink-soft">
-                Revise e faça o merge do PR #{current.item.pullRequestNumber}: a etapa seguinte
-                começa sozinha em até 1 minuto depois do merge.
-              </p>
-            )}
-          </div>
-        )
-      )}
-    </div>
+              <span className="font-bold text-ink-soft">{i + 1}.</span>
+              <details className="min-w-0">
+                <summary className={`cursor-pointer font-semibold ${on ? '' : 'line-through'}`}>
+                  {t.title}
+                  {t.ui && <span className="ml-1 font-normal text-accent-2">tela</span>}
+                </summary>
+                <p className="mt-1 whitespace-pre-wrap text-ink-soft">{t.description}</p>
+              </details>
+              <span className="flex shrink-0 items-center gap-2 text-[11px] text-ink-soft">
+                {deps.length ? `depois de ${deps.join(', ')}` : 'independente'}
+                {t.assignee ? ` · ${t.assignee.agentName}` : ''}
+                <button
+                  type="button"
+                  data-testid="epic-task-toggle"
+                  className={btn}
+                  onClick={() => setKept(on ? kept.filter((k) => k !== t.id) : [...kept, t.id])}
+                >
+                  {on ? 'Remover' : 'Manter'}
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {error && <p className="text-xs text-accent">{error}</p>}
+      <textarea
+        data-testid="epic-revise-text"
+        className={input}
+        rows={2}
+        placeholder="Ou peça outra quebra ao Tech Lead (ex.: junte as tarefas 1 e 2)"
+        maxLength={4000}
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          data-testid="epic-approve"
+          className={btnPrimary}
+          disabled={busy}
+          onClick={() => void approve()}
+        >
+          Aprovar épico{edited ? ' sem as removidas' : ''}
+        </button>
+        <button
+          type="button"
+          data-testid="epic-revise"
+          className={btn}
+          disabled={busy}
+          onClick={() => void revise()}
+        >
+          Pedir outra quebra
+        </button>
+      </div>
+    </section>
   );
 }

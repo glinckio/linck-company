@@ -75,7 +75,7 @@ async function setup(opts: { answer?: string } = {}) {
     await plans.tick();
     return flowId;
   };
-  return { engine, flows, flowStore, plans, host, finishStep };
+  return { engine, flows, flowStore, plans, store, host, finishStep, dataDir: config.dataDir };
 }
 
 const statuses = (p: Plan | undefined) => p?.items.map((i) => i.status) ?? [];
@@ -195,7 +195,7 @@ describe('project plans (ADR-0016)', () => {
   });
 
   it('skips a step on request and cancels a whole plan', async () => {
-    const { plans, flowStore } = await setup();
+    const { plans, flowStore, store, dataDir } = await setup();
     const started = await plans.start(planRequest);
     await plans.idle(started.id);
     let plan = (await plans.approve(started.id)) as Plan;
@@ -205,8 +205,14 @@ describe('project plans (ADR-0016)', () => {
     expect(statuses(plan)).toEqual(['SKIPPED', 'IN_PROGRESS']);
     plan = (await plans.cancel(started.id)) as Plan;
     expect(plan.status).toBe('CANCELLED');
-    expect(flowStore.get(plan.items[1]?.flowId ?? '')?.status).toBe('CANCELLED');
-    expect(await plans.retry(started.id)).toBe('NOT_PAUSED');
+    // A cancelled plan is deleted, with the tasks of its steps (the director keeps no clutter).
+    expect(store.get(started.id)).toBeUndefined();
+    expect(flowStore.get(plan.items[1]?.flowId ?? '')).toBeUndefined();
+    expect(flowStore.get(flowId)).toBeUndefined();
+    expect(await plans.retry(started.id)).toBe('NOT_FOUND');
+    // Nothing comes back from disk either.
+    const reloaded = new PlanStore(dataDir);
+    expect(await reloaded.load()).toEqual([]);
   });
 
   it('pauses when the product owner gives no list', async () => {

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import type { Floor } from './types.ts';
+import { GOOGLE_URLS, type YouTubeConfig } from './youtube/account.ts';
 
 /**
  * Runner settings, read once from the environment. Secrets live only here (server side):
@@ -35,6 +36,27 @@ export interface RunnerConfig {
   /** ElevenLabs key for meeting transcription (ADR-0019); only single-use tokens leave. */
   elevenLabsKey: string | null;
   elevenLabsApiUrl: string;
+  /** ElevenLabs voice per call profile (ADR-0020), e.g. `ELEVENLABS_VOICE_RECEPTIONIST`. */
+  elevenLabsVoices: Readonly<Record<string, string>>;
+  /** ElevenLabs TTS model of the calls (`ELEVENLABS_TTS_MODEL`). */
+  elevenLabsTtsModel: string;
+  /** Voyage AI embeddings for the projects' knowledge (ADR-0022). Null: text search only. */
+  voyageKey: string | null;
+  voyageApiUrl: string;
+  voyageModel: string;
+  /**
+   * Rehearsal of the content house (ADR-0025): folder with `video.mp4` and `thumbnail.jpg`.
+   * Null in production.
+   */
+  contentDemoDir: string | null;
+  /** The video studio (`apps/studio`), on a private network. Null: no video production. */
+  contentStudioUrl: string | null;
+  /** Silent drafts (`CONTENT_DRAFT=1`): real agents and render, no voice, never published. */
+  contentDraft: boolean;
+  /** ElevenLabs model of the narration (`CONTENT_TTS_MODEL`). */
+  contentTtsModel: string;
+  /** Google credential of the channel (ADR-0025, stage 4). Null: YouTube off. */
+  youtube: YouTubeConfig | null;
 }
 
 export class ConfigError extends Error {}
@@ -89,5 +111,76 @@ export function loadConfig(env: Env = process.env): RunnerConfig {
     elevenLabsApiUrl: (
       nonEmpty(env.RUNNER_ELEVENLABS_API_URL) ?? 'https://api.elevenlabs.io'
     ).replace(/\/+$/, ''),
+    elevenLabsVoices: voicesFrom(env),
+    elevenLabsTtsModel: nonEmpty(env.ELEVENLABS_TTS_MODEL) ?? 'eleven_v4_turbo',
+    voyageKey: nonEmpty(env.VOYAGE_API_KEY),
+    voyageApiUrl: (nonEmpty(env.RUNNER_VOYAGE_API_URL) ?? 'https://api.voyageai.com').replace(
+      /\/+$/,
+      '',
+    ),
+    voyageModel: nonEmpty(env.VOYAGE_MODEL) ?? 'voyage-4',
+    contentDemoDir: nonEmpty(env.CONTENT_DEMO_DIR),
+    contentStudioUrl: nonEmpty(env.CONTENT_STUDIO_URL)?.replace(/\/+$/, '') ?? null,
+    contentDraft: env.CONTENT_DRAFT?.trim() === '1',
+    // The default model of ElevenLabs' `with-timestamps` endpoint.
+    contentTtsModel: nonEmpty(env.CONTENT_TTS_MODEL) ?? 'eleven_multilingual_v2',
+    youtube: youtubeFrom(env),
   };
+}
+
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
+
+function youtubeFrom(env: Env): YouTubeConfig | null {
+  const clientId = nonEmpty(env.YOUTUBE_CLIENT_ID);
+  const clientSecret = nonEmpty(env.YOUTUBE_CLIENT_SECRET);
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    throw new ConfigError('YOUTUBE_CLIENT_ID e YOUTUBE_CLIENT_SECRET precisam vir juntos.');
+  }
+  const redirectUrl =
+    nonEmpty(env.YOUTUBE_REDIRECT_URL) ?? 'http://localhost:8787/youtube/callback';
+  const parsed = URL.canParse(redirectUrl) ? new URL(redirectUrl) : null;
+  const safe =
+    parsed?.protocol === 'https:' ||
+    (parsed?.protocol === 'http:' && LOCAL.includes(parsed.hostname));
+  if (!parsed || !safe || parsed.pathname !== '/youtube/callback' || parsed.search) {
+    throw new ConfigError(
+      'YOUTUBE_REDIRECT_URL deve ser https (ou localhost) e terminar em /youtube/callback.',
+    );
+  }
+  // A stand-in for Google, for development and tests. Only ever on this machine.
+  const fake = nonEmpty(env.RUNNER_YOUTUBE_FAKE_URL)?.replace(/\/+$/, '');
+  if (fake && !(URL.canParse(fake) && LOCAL.includes(new URL(fake).hostname))) {
+    throw new ConfigError('RUNNER_YOUTUBE_FAKE_URL só aceita um endereço local.');
+  }
+  return {
+    clientId,
+    clientSecret,
+    redirectUrl,
+    urls: fake
+      ? {
+          auth: `${fake}/auth`,
+          token: `${fake}/token`,
+          revoke: `${fake}/revoke`,
+          api: fake,
+          analytics: fake,
+        }
+      : GOOGLE_URLS,
+  };
+}
+
+const VOICE_ID = /^[A-Za-z0-9]{10,40}$/;
+
+/** `ELEVENLABS_VOICE_<PROFILE>` → voice id per call profile (profile id in lower case). */
+function voicesFrom(env: Env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(env)) {
+    const m = /^ELEVENLABS_VOICE_([A-Z0-9_]+)$/.exec(key);
+    const value = nonEmpty(raw);
+    if (!m || !value) continue;
+    if (!VOICE_ID.test(value))
+      throw new ConfigError(`${key} não parece um voice id do ElevenLabs.`);
+    out[(m[1] as string).toLowerCase()] = value;
+  }
+  return out;
 }

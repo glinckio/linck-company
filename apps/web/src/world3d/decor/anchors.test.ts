@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLOOR_LAYOUTS } from '../floors.ts';
 import { computeAnchors } from './anchors.ts';
 
-describe.each(['floor.1', 'floor.2'] as const)('decoration anchors (%s)', (floorId) => {
+describe.each(['floor.1', 'floor.2', 'floor.3'] as const)('decoration anchors (%s)', (floorId) => {
   const layout = FLOOR_LAYOUTS[floorId];
   const a = computeAnchors(layout);
   const inside = (s: { x: number; z: number; roomId: string }) => {

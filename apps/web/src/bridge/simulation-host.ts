@@ -5,10 +5,12 @@ import {
   DEFAULT_START_DATE,
   ensureAccountant,
   ensureAgentTeams,
+  ensureContentTeam,
   ensureRecruiter,
   INITIAL_LAYOUT,
   REALTIME_SPEED,
   type Result,
+  reshapeAgentTeams,
   SimulationEngine,
   seedCompany,
   seedDemoCompany,
@@ -51,8 +53,12 @@ const MAX_CATCH_UP = 7 * 24 * 60;
 const HR_FLAG_KEY = 'empresa-virtual/seeded/recruiter';
 /** Set once the real company has had its two AI-agent teams seated (ADR-0014). */
 const AGENTS_FLAG_KEY = 'empresa-virtual/seeded/agent-teams';
+/** ADR-0021: the 1st floor's new team (project manager, designers) replaced the old one. */
+const AGENTS_V2_FLAG_KEY = 'empresa-virtual/seeded/agent-teams-v2';
 /** Set once the real company has had its accountant added (ADR-0015). */
 const ACCOUNTANT_FLAG_KEY = 'empresa-virtual/seeded/accountant';
+/** Set once the real company has had its 3rd floor staffed (ADR-0025). */
+const CONTENT_FLAG_KEY = 'empresa-virtual/seeded/content-team';
 
 export class SimulationHost {
   readonly engine: SimulationEngine;
@@ -95,10 +101,18 @@ export class SimulationHost {
         ensureAgentTeams(this.engine);
         storage.setItem(AGENTS_FLAG_KEY, '1');
       }
+      if (this.mode === 'real' && storage && !storage.getItem(AGENTS_V2_FLAG_KEY)) {
+        reshapeAgentTeams(this.engine);
+        storage.setItem(AGENTS_V2_FLAG_KEY, '1');
+      }
       // Saves from before the finance room get the accountant once (ADR-0015).
       if (this.mode === 'real' && storage && !storage.getItem(ACCOUNTANT_FLAG_KEY)) {
         ensureAccountant(this.engine);
         storage.setItem(ACCOUNTANT_FLAG_KEY, '1');
+      }
+      if (this.mode === 'real' && storage && !storage.getItem(CONTENT_FLAG_KEY)) {
+        ensureContentTeam(this.engine);
+        storage.setItem(CONTENT_FLAG_KEY, '1');
       }
     } else {
       const startDate =
@@ -115,7 +129,9 @@ export class SimulationHost {
         seedCompany(this.engine);
         storage?.setItem(HR_FLAG_KEY, '1');
         storage?.setItem(AGENTS_FLAG_KEY, '1');
+        storage?.setItem(AGENTS_V2_FLAG_KEY, '1');
         storage?.setItem(ACCOUNTANT_FLAG_KEY, '1');
+        storage?.setItem(CONTENT_FLAG_KEY, '1');
         this.engine.dispatch({ type: 'SetSimulationSpeed', speed: REALTIME_SPEED });
       }
       this.restored = false;

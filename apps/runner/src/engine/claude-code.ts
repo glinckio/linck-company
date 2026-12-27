@@ -36,7 +36,7 @@ export function buildClaudeArgs(job: EngineJob): string[] {
 
 const MAX_TEXT = 4000;
 /** The final text is a role's deliverable (requirements, architecture…): keep it whole. */
-const MAX_SUMMARY = 30_000;
+const MAX_SUMMARY = 60_000;
 const clip = (s: string, max = MAX_TEXT) => (s.length > max ? `${s.slice(0, max)}…` : s);
 
 /** A short, secret-free description of a tool call for the activity log. */

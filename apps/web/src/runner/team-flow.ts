@@ -1,7 +1,8 @@
 import type { DeepReadonly, Employee, FloorId } from '@empresa/core';
 import { floorOfWorkstation } from '../world3d/floors.ts';
 import {
-  FLOW_ROLES,
+  type EpicTask,
+  FLOOR_FLOW_ROLES,
   type Flow,
   type FlowRole,
   type FlowStatus,
@@ -12,8 +13,8 @@ import {
 } from './runner-api.ts';
 
 /**
- * The floor's agent team for a flow (ADR-0014): one AI employee per role, sitting on that floor.
- * Returns the missing roles when the team is incomplete.
+ * The floor's agent team for a flow (ADR-0014): one AI employee per role the floor's pipeline
+ * needs (ADR-0021), sitting on that floor. Returns the missing roles when incomplete.
  */
 export function teamFor(
   employees: readonly DeepReadonly<Employee>[],
@@ -21,7 +22,7 @@ export function teamFor(
 ): { team: NewFlow['team'] } | { missing: FlowRole[] } {
   const team: Partial<NewFlow['team']> = {};
   const missing: FlowRole[] = [];
-  for (const role of FLOW_ROLES) {
+  for (const role of FLOOR_FLOW_ROLES[floor]) {
     const who = employees.find(
       (e) =>
         e.agent !== null &&
@@ -50,6 +51,8 @@ export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = {
 export const STEP_LABEL: Record<Flow['steps'][number]['kind'], string> = {
   REQUIREMENTS: 'Requisitos',
   ARCHITECTURE: 'Arquitetura',
+  DESIGN: 'Design de UI/UX',
+  DESIGN_REVIEW: 'Revisão do design',
   PLAN: 'Plano técnico',
   IMPLEMENTATION: 'Implementação',
   QA: 'Testes (QA)',
@@ -110,6 +113,8 @@ export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
 
 export const PLAN_ITEM_LABEL: Record<PlanItemStatus, string> = {
   PENDING: 'A fazer',
+  BREAKDOWN: 'Tech Lead quebrando',
+  AWAITING_APPROVAL: 'Épico espera você',
   IN_PROGRESS: 'Em andamento',
   WAITING_MERGE: 'Esperando seu merge',
   DONE: 'Feita',
@@ -138,6 +143,29 @@ export function itemLabel(item: Plan['items'][number], flow: Flow | undefined): 
   return PLAN_ITEM_LABEL[item.status];
 }
 
+/** Board column of an epic task (ADR-0023). */
+export type BoardColumn = 'todo' | 'doing' | 'merge' | 'done';
+
+export const BOARD_COLUMNS: Array<{ id: BoardColumn; label: string }> = [
+  { id: 'todo', label: 'A fazer' },
+  { id: 'doing', label: 'Em andamento' },
+  { id: 'merge', label: 'Esperando seu merge' },
+  { id: 'done', label: 'Feito' },
+];
+
+export function boardColumn(status: EpicTask['status']): BoardColumn {
+  if (status === 'IN_PROGRESS') return 'doing';
+  if (status === 'WAITING_MERGE') return 'merge';
+  if (status === 'DONE' || status === 'SKIPPED') return 'done';
+  return 'todo';
+}
+
+/** Tasks a task still waits for (dependencies not merged yet). */
+export const blockedBy = (task: EpicTask, tasks: readonly EpicTask[]) =>
+  task.dependsOn
+    .map((id) => tasks.find((t) => t.id === id))
+    .filter((t): t is EpicTask => !!t && t.status !== 'DONE' && t.status !== 'SKIPPED');
+
 /** One line for a project card about its open plan. */
 export function planLine(plan: Plan, flows: readonly Flow[]): { tone: TeamTone; text: string } {
   if (plan.status === 'PLANNING')
@@ -151,7 +179,31 @@ export function planLine(plan: Plan, flows: readonly Flow[]): { tone: TeamTone; 
   if (plan.status === 'CANCELLED') return { tone: 'idle', text: 'Plano cancelado' };
   const now = planCurrent(plan);
   if (!now) return { tone: 'done', text: 'Plano concluído' };
-  const label = `Etapa ${now.index + 1}/${plan.items.length}`;
+  const label = `${plan.request.mode === 'epics' ? 'Épico' : 'Etapa'} ${now.index + 1}/${plan.items.length}`;
+  if (now.item.status === 'BREAKDOWN') {
+    return { tone: 'working', text: `${label} · Tech Lead quebrando em tarefas` };
+  }
+  if (now.item.status === 'AWAITING_APPROVAL') {
+    return { tone: 'attention', text: `${label} · épico espera sua aprovação` };
+  }
+  const merging = (now.item.tasks ?? []).filter((t) => t.status === 'WAITING_MERGE');
+  if (merging.length) {
+    const prs = merging.map((t) => `#${t.pullRequestNumber ?? '?'}`).join(', ');
+    return {
+      tone: 'attention',
+      text: `${label} · ${merging.length === 1 ? `PR ${prs} espera` : `PRs ${prs} esperam`} seu merge`,
+    };
+  }
+  if (now.item.tasks?.length) {
+    const t = now.item.tasks.find((x) => x.status === 'IN_PROGRESS');
+    const f = t ? flows.find((x) => x.id === t.flowId) : undefined;
+    const s = f?.steps.findLast((x) => x.status === 'RUNNING');
+    const done = now.item.tasks.filter((x) => x.status === 'DONE' || x.status === 'SKIPPED');
+    return {
+      tone: 'working',
+      text: `${label} · ${done.length}/${now.item.tasks.length} tarefas${s?.agentName ? ` · ${s.agentName}` : ''}`,
+    };
+  }
   if (now.item.status === 'WAITING_MERGE') {
     return {
       tone: 'attention',

@@ -20,5 +20,9 @@ export function validatePlanRequest(body: unknown): PlanValidation {
   const flow = validateFlowRequest({ ...b, title: 'plano', description: b.goal });
   if (!flow.ok) return flow;
   const { title: _t, description: _d, ...rest } = flow.value;
-  return { ok: true, value: { ...rest, goal: b.goal.trim(), budgetUsd: b.budgetUsd } };
+  // New plans run as epics with small tasks (ADR-0023).
+  return {
+    ok: true,
+    value: { ...rest, goal: b.goal.trim(), budgetUsd: b.budgetUsd, mode: 'epics' },
+  };
 }

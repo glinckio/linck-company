@@ -12,8 +12,10 @@ import {
   INCOME_CATEGORIES,
   materialize,
   newId,
+  skipMonth,
   summarize,
 } from './book.ts';
+import { forecast } from './forecast.ts';
 import type { EntryInput, RecurringInput } from './validate.ts';
 
 export type FinanceError = 'NOT_FOUND' | 'REPORT_RUNNING';
@@ -96,6 +98,7 @@ export class FinanceManager {
       recurring: [...book.recurring].sort((a, b) => a.dayOfMonth - b.dayOfMonth),
       budgets: book.budgets,
       reports: book.reports.filter((r) => r.month === month),
+      forecast: forecast(book, today),
       categories: {
         expense: [...new Set([...EXPENSE_CATEGORIES, ...used('EXPENSE')])],
         income: [...new Set([...INCOME_CATEGORIES, ...used('INCOME')])],
@@ -120,17 +123,32 @@ export class FinanceManager {
     return this.change((book) => {
       const entry = book.entries.find((e) => e.id === id);
       if (!entry) return 'NOT_FOUND' as const;
+      if (entry.date.slice(0, 7) !== input.date.slice(0, 7)) skipMonth(book, entry);
       Object.assign(entry, input);
       return entry;
     });
   }
 
-  deleteEntry(id: string) {
+  /** Removes an entry and returns it (for the undo of a call), or null. */
+  removeEntry(id: string) {
     return this.change((book) => {
-      const before = book.entries.length;
-      book.entries = book.entries.filter((e) => e.id !== id);
-      return book.entries.length < before ? null : ('NOT_FOUND' as const);
+      const entry = book.entries.find((e) => e.id === id) ?? null;
+      if (entry) {
+        skipMonth(book, entry);
+        book.entries = book.entries.filter((e) => e !== entry);
+      }
+      return entry;
     });
+  }
+
+  /** The book after the queue settles (read-only use). */
+  async snapshot(): Promise<FinanceBook> {
+    await this.queue;
+    return structuredClone(this.book());
+  }
+
+  async deleteEntry(id: string) {
+    return (await this.removeEntry(id)) ? null : ('NOT_FOUND' as const);
   }
 
   addRecurring(input: RecurringInput, today: string) {

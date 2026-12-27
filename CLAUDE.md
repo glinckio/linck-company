@@ -16,7 +16,7 @@ agente.
 1. [docs/ROADMAP.md](docs/ROADMAP.md) — status das fases e próximo passo (checkpoint do MVP).
 2. [docs/VISAO-AGENTES.md](docs/VISAO-AGENTES.md) — adendo do diretor (secretária, freelas, design). Prevalece sobre a spec.
 3. [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md) — especificação original completa (fases 0–10, regras §20, instruções §21).
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0019).
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/adr/](docs/adr/) — arquitetura e decisões (ADR 0001–0025).
 5. [docs/ASSETS.md](docs/ASSETS.md) — assets 3D e licenças.
 
 ## Onde paramos
@@ -49,6 +49,29 @@ Haiku (`meeting/live.ts`, coluna Assistente); C = ata Sonnet ao encerrar (`meeti
 preenchido (projeto existente ou repositório novo) ou proposta. Tudo `claude -p`, sem SDK.
 Contabilidade (ADR-0015): Marcos Oliveira (IA) na sala Financeiro (`ws.finance`, 1º andar, tirada da Copa)
 lê o `/ledger` do runner — tokens e US$ estimado dos dois andares; conexão do runner no cofre do 1º andar.
+Conversa por voz (ADR-0020): inspetor da Danielly → "Iniciar conversa" → `src/conversation/` (janela de chamada,
+sessão com id por turno, avatar 2D SVG gerado do `look`, Web Speech no navegador) → `POST /conversations/turn` no runner
+(`apps/runner/src/conversation/`, Haiku sem ferramentas, execução `ephemeral`: só tokens vão pro disco). Propostas de
+evento/tarefa só viram comando com "Confirmar". Voz = ElevenLabs v4 Turbo (fallback Flash v2.5; texto passa por `conversation/speakable.ts`) via `POST /conversations/speech`
+(boca pelo volume; sem chave → voz do navegador).
+Equipe do 1º andar + conversas (ADR-0021): Eduardo (Gerente de Projetos, só conversa), Bruno PO, Igor TL, Natália Dev,
+Aline Designer UI/UX, Gustavo Revisor UI/UX; fluxo `product` (`runner/src/flow/pipeline.ts`; 2º andar = `classic`).
+Marcos, Luana e Eduardo por voz com "balcões" no runner (`conversation/desk.ts`): Marcos lança na hora com Desfazer e
+tem previsão até o salário (`finance/forecast.ts`); Luana abre projeto; Eduardo lê tarefas/planos. Danielly segue com Confirmar. ADR-0022: Luana só abre vaga; Eduardo abre projeto/tarefa na hora, repositório/plano com Confirmar,
+só liga repositório existente se o diretor disser qual (senão cria novo); lê código só-leitura (`knowledge/scholar.ts`) e consulta a base RAG por repositório (`knowledge/`, Voyage `VOYAGE_API_KEY`, cai para palavras). Reconhecimento local (`processLocally`) derruba a aba no Chromium: não usar.
+Épicos (ADR-0023): plano novo (`mode: 'epics'`) → cada etapa é épico do PO; Tech Lead quebra em tarefas (`plan/epics.ts`,
+1 PR cada, `dependsOn`); diretor aprova por épico; tarefa independente segue sem esperar merge; aba Board
+(`ui/modals/BoardView.tsx`) + aviso por PR aberto. GitHub das Conexões vem do runner (`GET /github/account`), sem token no navegador.
+Publicado (ADR-0024): VPS `2.29.32.232`, `/srv/linck-company` (`deploy/`), site https://empresa.2-29-32-232.sslip.io,
+runner https://runner-empresa.2-29-32-232.sslip.io, atrás do Caddy do S2T (`/srv/edge-sites/linck-company.caddy`). Publicar: `bash deploy/deploy.sh`.
+**S2T (`/srv/s2t`, containers `s2t-*`, Caddyfile dele) é intocável.** Eartrack foi apagado. Cancelar plano apaga o plano e suas tarefas (ADR-0023).
+3º andar (ADR-0025, aprovada): produtora de conteúdo do canal @nansentido. Etapa 1 = `apps/studio` (Remotion; ver o README de lá; `legacy/` = vídeos de
+novembro). Etapa 2 = andar `f3.` (Redação, Estúdio, Revisão, Exibição, Copa), equipe `CONTENT_TEAM`, ciclo no runner
+(aprovada em 2026-12-22; `apps/runner/src/content/`: trava de 1 vídeo, limites, aprovação por hash, agenda desligada) e janela `ui/modals/StudioModal.tsx`;
+etapa 3 (aprovada em 2026-12-23) = agentes reais (`content/studio-producer.ts`) → vídeo em JSON (`apps/studio/src/board/`) → serviço `apps/studio/server` (8790, `CONTENT_STUDIO_URL`); `CONTENT_DRAFT=1` = sem voz; créditos do ElevenLabs em `content/credits.ts`; voz = Alice (`ELEVENLABS_VOICE_CHANNEL`); contêiner testado localmente (166 s para 34,5 s de vídeo, 1,3 GB). Vídeo com voz só com ordem do diretor (créditos). Vídeo só sobe com aprovação do diretor.
+Etapa 4 (`apps/runner/src/youtube/`; telas `YouTubeCard`, `StudioUpload`, `StudioChannel`): canal real conectado no PC do diretor em 2026-12-23 (`docs/YOUTUBE.md`); testes usam `test/fake-youtube.ts` (`RUNNER_YOUTUBE_FAKE_URL`); 1º vídeo publicado em 2026-12-23. Todo envio exige ordem dele, com `visibility` explícito (privado ou público); a empresa não edita nem apaga. Resumo do canal com capas no topo do Estúdio.
+Etapa 5 (em checkpoint): 2 dias entre publicações contando posts manuais, hora marcada (`publishAt`; estado `SCHEDULED` libera a vaga, máx. 2), aprendizado
+sem IA (`youtube/lessons.ts`), agenda pronta e **desligada** até o diretor ligar.
 Google: diretor ainda libera a conta de teste no OAuth.
 
 ## Forma de trabalhar (spec §20–21, combinado com o diretor)
@@ -74,10 +97,12 @@ pnpm e2e          # Playwright (serial; ~5 min). Porta ocupada? E2E_PORT=5180 + 
 pnpm build
 pnpm demo [min] [seed]   # simulação sem navegador
 pnpm --filter @empresa/runner start   # runner dos agentes (precisa de .env; ver docs/RUNNER.md)
+bash deploy/deploy.sh   # publica na VPS à mão (ADR-0024); segredos, compose e Caddy só por aqui
+bash deploy/setup-ci.sh # liga a publicação automática no merge da main (ADR-0026; já ligada, rodar de novo troca a chave)
 docker compose -f apps/runner/compose.yaml up -d --build   # runner em Docker
 ```
 
-Último resultado conhecido (reuniões parte C, 2026-12-17): `pnpm check` 319 testes OK; E2E 42/42 OK; build OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
+Último resultado conhecido (ADR-0025 etapa 5, 2026-12-23): 500 testes unitários e E2E completo 53/53 em 17 min OK; render de 57 s na VPS em 161 s; 1º rascunho real sem voz em 37 min, US$ 4,80 estimados; 1º vídeo com voz (2026-12-23) em 69 min; com dois ajustes visuais, 117 min, US$ 15,97 e 568 créditos. E2E completo só na etapa 2: 50/51 em ~16 min (a falha foi corrigida e reexecutada OK). 3º andar publicado na VPS em 2026-12-23 (falta o diretor conectar o YouTube lá e ligar a agenda; use só o runner da VPS). Publicação anterior (ADR-0024): site, runner `/health`, CORS e S2T conferidos de fora. E2E real na produção (2026-12-21): repo novo → PO → Tech Lead quebrou o épico → Dev → revisão → PR #1 em `glinckio/e2e-empresa-virtual`, US$ 0,76; 1ª tentativa falhou porque o Dev não commitou (Bash negado) → runner agora commita o que o Dev deixar. Voz com chave real OK. 1º fluxo real: PO e Arquiteta OK, push 403 (token). FPS não remedido (Fase 2: ~158).
 Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real ainda não testada.
 
 ## Arquitetura em uma linha por pacote
@@ -102,14 +127,14 @@ Agendas: Client IDs em `apps/web/.env.local` (ver `.env.example`); conexão real
 - E2E roda serial (ADR-0005) e abre via `e2e/setup.ts` (`openApp`: `?demo` + todos os painéis visíveis). Testes E2E não devem assumir status exato de quem está na
   mesa (o behavior de trabalho alterna WORKING/FOCUSED/AVAILABLE). Testes que movem gente
   à mão limpam o calendário semeado (dailies/reunião com cliente) no `beforeEach`.
-- Andares (ADR-0011): ids do 1º andar = `office.v2`; 2º andar usa prefixo `f2.`. Cena e painéis
+- Andares (ADR-0011): ids do 1º andar = `office.v2`; 2º andar usa prefixo `f2.`, 3º usa `f3.`. Cena e painéis
   filtram por `useUiStore.floor` (`world3d/floors.ts`). Segredos só via `floorVault(andar)`;
   E2E do GitHub responde a API por `page.route` (nunca chama o GitHub real).
 - Temas (ADR-0012): cores da cena vêm de `theme/palette.ts` (mutável, aplicado por `applyTheme`);
   não use cor fixa em componente 3D — use `PALETTE.*`. Novo tema = objeto em `theme/themes.ts`
   + decoração em `world3d/decor/themes/`. Peças paradas vão dentro de `<Baked>`; peça que mexe precisa
   estar dentro de `Bob`/`Orbit`/`Flicker`/`Flap` (marcados `userData.live`), senão é congelada no bake.
-- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 9) e escrever migração em `simulation/engine/migrations.ts`.
+- Mudar o formato do estado → subir `SIM_STATE_SCHEMA_VERSION` (hoje 10) e escrever migração em `simulation/engine/migrations.ts`.
 - GLBs de personagem são gerados por `tools/assets/build-characters.mjs` com deps instaladas
   **fora** do repo; os zips originais não estão versionados (URLs em `docs/ASSETS.md`).
 - Em dev, `window.__scene` e `window.__gl` ficam expostos para inspeção/E2E.

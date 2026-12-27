@@ -18,9 +18,9 @@ import {
   updateRecurring,
   useFinanceStore,
 } from '../../runner/finance.ts';
-import type { EntryKind, FinanceView, RecurringItem } from '../../runner/runner-api.ts';
+import type { EntryKind, FinanceView, Forecast, RecurringItem } from '../../runner/runner-api.ts';
 import { refreshLedger, useRunnerStore } from '../../runner/runner-store.ts';
-import { Books } from '../panels/AccountantBooks.tsx';
+import { Books, LedgerPeriods } from '../panels/AccountantBooks.tsx';
 import { Field, Modal } from '../shared/Modal.tsx';
 import { ReportText } from '../shared/ReportText.tsx';
 import { btn, btnPrimary, input } from '../shared/ui.tsx';
@@ -165,6 +165,58 @@ function Stat({
   );
 }
 
+const PAYDAY_STATUS: Record<Forecast['status'], { text: string; cls: string }> = {
+  ok: { text: 'No ritmo atual, o dinheiro chega até lá.', cls: 'text-ok' },
+  tight: { text: 'No ritmo atual não chega: segure os gastos.', cls: 'text-warn' },
+  over: { text: 'Já saiu mais do que entrou neste ciclo.', cls: 'text-danger' },
+};
+
+/** Will the money last until payday? (ADR-0021, numbers from the runner.) */
+function Payday({ f }: { f: Forecast }) {
+  const day = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
+  const status = PAYDAY_STATUS[f.status];
+  return (
+    <div data-testid="finance-payday" data-status={f.status} className={card}>
+      <h3 className={title}>
+        {f.basis === 'salary'
+          ? `Até o salário (${day(f.nextPayday)}) · ${f.daysLeft} dia(s)`
+          : `Até o fim do mês · ${f.daysLeft} dia(s)`}
+      </h3>
+      <div className="mt-2 grid grid-cols-3 gap-3">
+        <div>
+          <div className="text-ink-soft">Disponível</div>
+          <div data-testid="finance-payday-available" className="font-mono text-sm font-semibold">
+            {money(f.availableCents)}
+          </div>
+        </div>
+        <div>
+          <div className="text-ink-soft">Por dia</div>
+          <div data-testid="finance-payday-day" className="font-mono text-sm font-semibold">
+            {money(f.perDayCents)}
+          </div>
+        </div>
+        <div>
+          <div className="text-ink-soft">Por semana</div>
+          <div className="font-mono text-sm font-semibold">{money(f.perWeekCents)}</div>
+        </div>
+      </div>
+      <p className={`mt-2 ${status.cls}`}>{status.text}</p>
+      <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+        Desde {day(f.cycleStart)}: entrou {money(f.incomeCents)}, saiu {money(f.spentCents)}
+        {(f.plannedExpenseCents ?? 0) > 0 &&
+          `; gastos planejados ${money(f.plannedExpenseCents ?? 0)}`}
+        {(f.plannedIncomeCents ?? 0) > 0 &&
+          `; receitas previstas ${money(f.plannedIncomeCents ?? 0)}`}
+        {f.pendingExpenseCents > 0 && `; ainda vêm ${money(f.pendingExpenseCents)} de recorrentes`}.
+        Média de gastos avulsos: {money(f.avgDailyCents)}/dia.{' '}
+        {f.basis === 'month' &&
+          'Cadastre o salário como recorrente (categoria Salário) para contar até o pagamento. '}
+        Conta só o que foi lançado, não o saldo do banco.
+      </p>
+    </div>
+  );
+}
+
 function Overview({ view }: { view: FinanceView }) {
   const s = view.summary;
   const max = Math.max(...s.byCategory.map((c) => Math.max(c.spentCents, c.budgetCents ?? 0)), 1);
@@ -185,6 +237,7 @@ function Overview({ view }: { view: FinanceView }) {
         />
         <Stat label="Saldo do mês" cents={s.balanceCents} testId="finance-balance" />
       </div>
+      {view.forecast && view.month === view.today.slice(0, 7) && <Payday f={view.forecast} />}
       <div className={card}>
         <h3 className={title}>Gastos por categoria</h3>
         {s.byCategory.length === 0 ? (
@@ -359,6 +412,7 @@ function Entries({ view }: { view: FinanceView }) {
                     {' '}
                     · {e.category}
                     {e.recurringId && ' · recorrente'}
+                    {e.date > view.today && ' · planejado'}
                   </span>
                 </span>
                 <span className={`shrink-0 font-mono ${e.kind === 'INCOME' ? 'text-accent' : ''}`}>
@@ -622,6 +676,10 @@ function AgentsTab() {
   }, []);
   return (
     <div data-testid="finance-agents" className="max-w-xl">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-ink-soft text-xs">Gastos dos agentes de todos os andares</span>
+        <LedgerPeriods />
+      </div>
       {conn.ledger ? <Books ledger={conn.ledger} /> : <p className="text-xs">Lendo os livros…</p>}
       <p className="mt-3 text-[10px] leading-relaxed text-ink-soft">
         Esses valores não são cobrados: os agentes usam a sua assinatura do Claude. O que você paga

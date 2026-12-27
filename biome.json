@@ -12,6 +12,7 @@
       "!**/dist",
       "!**/coverage",
       "!**/public/models",
+      "!apps/studio/legacy",
       "!**/*.md"
     ]
   },
