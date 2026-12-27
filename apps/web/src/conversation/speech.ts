@@ -232,8 +232,46 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/** Silence that ends the director's turn. The browser's own cut comes at the first short pause. */
+export const DEFAULT_PAUSE_MS = 3000;
+/** The runner takes 2000 characters per turn: send before anything is lost. */
+const FULL_TEXT = 1800;
+/** After `stop()`, how long to wait for the browser's last result. */
+const LAST_RESULT_MS = 1500;
+const RESTART_MS = 250;
+
+const tidy = (...parts: string[]) => parts.join(' ').replace(/\s+/g, ' ').trim();
+/** The final version of a phrase often only changes capitals and punctuation. */
+const sameWords = (a: string, b: string) => {
+  const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return words(a) === words(b);
+};
+
+export interface SttOptions {
+  /** Silence (ms) that ends a turn, read at each new word; null = only `stop()` ends it. */
+  pauseMs?: () => number | null;
+}
+
+/** One turn being heard. It may span several recognitions: the browser ends them on its own. */
+interface Utterance {
+  h: SttHandlers;
+  recognition: RecognitionLike | null;
+  /** From recognitions that already ended. */
+  before: string;
+  /** Everything heard so far, last guess included. */
+  text: string;
+  pause: ReturnType<typeof setTimeout> | null;
+  other: ReturnType<typeof setTimeout> | null;
+  finishing: boolean;
+}
+
 export class BrowserSpeechToText implements SpeechToText {
-  private current: RecognitionLike | null = null;
+  private current: Utterance | null = null;
+  private readonly pauseMs: () => number | null;
+
+  constructor(options: SttOptions = {}) {
+    this.pauseMs = options.pauseMs ?? (() => DEFAULT_PAUSE_MS);
+  }
 
   /**
    * Always the browser's own service for now. On-device recognition (`processLocally`,
@@ -246,32 +284,44 @@ export class BrowserSpeechToText implements SpeechToText {
 
   start(language: string, h: SttHandlers): void {
     this.abort();
+    const u: Utterance = {
+      h,
+      recognition: null,
+      before: '',
+      text: '',
+      pause: null,
+      other: null,
+      finishing: false,
+    };
+    this.current = u;
+    this.recognize(u, language);
+  }
+
+  private recognize(u: Utterance, language: string): void {
     const Ctor = recognitionCtor();
     if (!Ctor) {
-      h.onError('other', 'Reconhecimento de voz indisponível neste navegador.');
-      h.onEnd();
+      u.h.onError('other', 'Reconhecimento de voz indisponível neste navegador.');
+      this.deliver(u);
       return;
     }
     const r = new Ctor();
-    this.current = r;
+    u.recognition = r;
     r.lang = language;
-    r.continuous = false;
+    r.continuous = true;
     r.interimResults = true;
     r.maxAlternatives = 1;
-    let finalText = '';
+    let fatal = false;
     r.onresult = (e) => {
-      if (this.current !== r) return;
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (!res) continue;
-        if (res.isFinal) finalText += res[0].transcript;
-        else interim += res[0].transcript;
-      }
-      h.onInterim((finalText + interim).trim());
+      if (this.current !== u || u.recognition !== r) return;
+      const heard = Array.from(e.results, (res) => res[0].transcript);
+      const text = tidy(u.before, ...heard);
+      const changed = !sameWords(text, u.text);
+      u.text = text;
+      u.h.onInterim(text);
+      if (!u.finishing && changed) this.waitForPause(u);
     };
     r.onerror = (e) => {
-      if (this.current !== r) return;
+      if (this.current !== u || u.recognition !== r) return;
       const kind =
         e.error === 'not-allowed' || e.error === 'service-not-allowed'
           ? 'denied'
@@ -284,31 +334,83 @@ export class BrowserSpeechToText implements SpeechToText {
                 : e.error === 'aborted'
                   ? null
                   : 'other';
-      if (kind) h.onError(kind, e.message);
+      if (!kind) return;
+      // A silence in the middle of the turn is just a pause.
+      if (kind === 'no-speech' && u.text) return;
+      if (kind !== 'no-speech') fatal = true;
+      u.h.onError(kind, e.message);
     };
     r.onend = () => {
-      if (this.current !== r) return;
-      this.current = null;
-      const text = finalText.trim();
-      if (text) h.onFinal(text);
-      h.onEnd();
+      if (this.current !== u || u.recognition !== r) return;
+      u.recognition = null;
+      if (u.finishing || fatal || !u.text) {
+        this.deliver(u);
+        return;
+      }
+      // The browser gave up during a pause, but the turn is not over: keep listening.
+      u.before = u.text;
+      u.other = setTimeout(() => {
+        if (this.current === u) this.recognize(u, language);
+      }, RESTART_MS);
     };
     try {
       r.start();
     } catch (e) {
-      this.current = null;
-      h.onError('other', e instanceof Error ? e.message : undefined);
-      h.onEnd();
+      u.recognition = null;
+      u.h.onError('other', e instanceof Error ? e.message : undefined);
+      this.deliver(u);
     }
   }
 
+  private waitForPause(u: Utterance): void {
+    if (u.pause) clearTimeout(u.pause);
+    u.pause = null;
+    if (u.text.length >= FULL_TEXT) {
+      this.finish(u);
+      return;
+    }
+    const ms = this.pauseMs();
+    if (ms !== null) u.pause = setTimeout(() => this.finish(u), ms);
+  }
+
+  /** The turn is over: takes the browser's last result, if it comes, and hands the text over. */
+  private finish(u: Utterance): void {
+    if (this.current !== u || u.finishing) return;
+    u.finishing = true;
+    this.clearTimers(u);
+    if (!u.recognition) {
+      this.deliver(u);
+      return;
+    }
+    u.other = setTimeout(() => this.deliver(u), LAST_RESULT_MS);
+    u.recognition.stop();
+  }
+
+  private deliver(u: Utterance): void {
+    if (this.current !== u) return;
+    this.current = null;
+    this.clearTimers(u);
+    u.recognition?.abort();
+    if (u.text) u.h.onFinal(u.text);
+    u.h.onEnd();
+  }
+
+  private clearTimers(u: Utterance): void {
+    if (u.pause) clearTimeout(u.pause);
+    if (u.other) clearTimeout(u.other);
+    u.pause = null;
+    u.other = null;
+  }
+
   stop(): void {
-    this.current?.stop();
+    if (this.current) this.finish(this.current);
   }
 
   abort(): void {
-    const r = this.current;
+    const u = this.current;
     this.current = null;
-    r?.abort();
+    if (!u) return;
+    this.clearTimers(u);
+    u.recognition?.abort();
   }
 }
