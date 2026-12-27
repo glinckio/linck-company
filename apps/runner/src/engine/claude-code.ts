@@ -29,8 +29,11 @@ export function buildClaudeArgs(job: EngineJob): string[] {
     ALWAYS_DISALLOWED.join(','),
   ];
   if (job.allowedTools.length > 0) args.push('--allowedTools', job.allowedTools.join(','));
+  // No tool allowed: do not even describe them to the model (shorter prompt, faster answer).
+  else args.push('--tools', '');
   if (job.systemPrompt) args.push('--append-system-prompt', job.systemPrompt);
   if (job.model) args.push('--model', job.model);
+  if (job.effort) args.push('--effort', job.effort);
   return args;
 }
 

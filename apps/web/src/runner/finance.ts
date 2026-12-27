@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  type ExpectedItem,
   type FinanceReport,
   type FinanceView,
   financePost,
@@ -7,6 +8,7 @@ import {
   type NewEntry,
   type NewRecurring,
   RunnerError,
+  type UsualSpending,
 } from './runner-api.ts';
 import { runnerAuth } from './runner-store.ts';
 
@@ -137,6 +139,28 @@ export const deleteEntry = (id: string) => send(`entries/${id}/delete`, {});
 export const addRecurring = (item: NewRecurring) => send('recurring', item);
 export const updateRecurring = (id: string, item: NewRecurring) => send(`recurring/${id}`, item);
 export const deleteRecurring = (id: string) => send(`recurring/${id}/delete`, {});
+export const setUsual = (u: Omit<UsualSpending, 'id' | 'createdAt'>, id?: string) =>
+  send(id ? `usuals/${id}` : 'usuals', {
+    name: u.name,
+    category: u.category,
+    amount: u.monthlyCents / 100,
+  });
+export const removeUsual = (id: string) => send(`usuals/${id}/delete`, {});
+export const addNote = (text: string) => send('notes', { text });
+export const removeNote = (id: string) => send(`notes/${id}/delete`, {});
+type NewExpected = Omit<NewEntry, 'date'> & { date: string | null };
+export const addExpected = (item: NewExpected) => send('expected', item);
+export const updateExpected = (id: string, item: NewExpected) => send(`expected/${id}`, item);
+export const dropExpected = (id: string) => send(`expected/${id}/delete`, {});
+export const confirmExpected = (id: string) => send(`expected/${id}/confirm`, {});
+/** The body that puts an expected item back as it was. */
+export const expectedInput = (x: ExpectedItem): NewExpected => ({
+  date: x.date,
+  kind: x.kind,
+  amount: x.amountCents / 100,
+  category: x.category,
+  description: x.description,
+});
 export const setBalance = (amount: number) => send('balance', { amount });
 export const deleteBalance = (id: string) => send(`balance/${id}/delete`, {});
 export const setBudget = (category: string, monthly: number) =>

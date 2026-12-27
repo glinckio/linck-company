@@ -44,7 +44,7 @@ Respostas dele:
 - A previsão aparece na **Visão geral** do Financeiro (cartão "Até o salário", só no mês atual)
   e vai para o Marcos em cada turno.
 - **Chamada:**
-  - o perfil `accountant` usa Haiku, sem ferramentas, voz "Wellerson" (pt-BR, da biblioteca
+  - o perfil `accountant` usa Haiku (Sonnet desde 2026-12-27), sem ferramentas, voz "Wellerson" (pt-BR, da biblioteca
     ElevenLabs do diretor);
   - o livro (previsão, mês, orçamentos, recorrentes, lançamentos com id) vem do **runner**. O
     navegador só manda data e hora (`context: 'clock'`) e o dia local (`today`);
@@ -63,7 +63,17 @@ Respostas dele:
 - até 20 ações por fala (antes 5, com descarte silencioso); o que passar volta como `rejected`;
 - lançamento de recorrente apagado ou movido de mês não é recriado (`skippedMonths`, opcional: o
   livro atual vale sem migração). Desfazer um recorrente apaga também o que ele já lançou;
-- dinheiro incerto não é lançado. O livro segue sem parcelas;
+- **previsto** (`expected`, opcional): o que pode ou deve entrar (ou ser gasto) é anotado na hora, com
+  ou sem data, fora do saldo e do mês. A previsão mostra a margem: disponível sem e com o previsto.
+  Quando o diretor diz que aconteceu, vira lançamento (com o valor real); se não vai acontecer, sai.
+  Receita com data futura dita por voz sempre vira previsto. O Marcos não recusa nem manda esperar;
+- **gastos de costume** (`usuals`): "por mês gasto X com fralda". Sem dia e sem lançamento: a previsão
+  reserva a parte dos dias que faltam, menos o que já foi gasto neles (`usualId` no lançamento);
+- **memória** (`notes`, até 60): fatos que valem entre conversas (viagem, quantas pessoas);
+- **projeção** (`runner/src/finance/outlook.ts`): resto deste mês e os 3 seguintes, calculada no runner;
+- o Marcos estima viagens (e diz que é estimativa), traz no máximo um insight por resposta e usa
+  **Sonnet** no lugar do Haiku: melhor julgamento, resposta um pouco mais lenta;
+- o livro segue sem parcelas;
 - **saldo na conta** (`balances`, opcional): o diretor informa por voz (`saldo`) ou na Visão geral. O
   saldo de hoje = último informado ± lançamentos posteriores; os anteriores, e os do mesmo dia já
   lançados, estão dentro dele. Com saldo, o disponível parte dele. Não há ligação com o banco.
@@ -145,3 +155,9 @@ se não tiver, com o repositório se o diretor disser.
   - o MCP está vazio e é estrito.
   - Fora do Docker, `--setting-sources user` leria o `~/.claude` do diretor. Fechar isso com
     `CLAUDE_CONFIG_DIR` próprio fica como próximo passo.
+
+### Velocidade das conversas (2026-12-27)
+
+Agente sem ferramenta liberada roda com `--tools ""` (nem descreve ferramentas ao modelo) e o Marcos
+usa `--effort low`. Medido com o Marcos real e dados fictícios: maioria dos turnos entre 4 e 7 s
+(antes, 5 a 15 s); estimativa de viagem, até 18 s.

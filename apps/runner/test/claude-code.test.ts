@@ -44,6 +44,15 @@ describe('claude -p arguments', () => {
     expect(args).not.toContain('--dangerously-skip-permissions');
   });
 
+  it('describes no tools to an agent that may use none, and passes the effort', () => {
+    const args = buildClaudeArgs({ ...job(), allowedTools: [], effort: 'low' });
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
+    expect(args).not.toContain('--allowedTools');
+    expect(args[args.indexOf('--effort') + 1]).toBe('low');
+    expect(buildClaudeArgs(job())).not.toContain('--tools');
+    expect(buildClaudeArgs(job())).not.toContain('--effort');
+  });
+
   it('gives the agent only the basics, the Claude token and never GitHub tokens', () => {
     const env = agentEnv(
       { PATH: '/usr/bin', GITHUB_TOKEN_FLOOR_1: 'ghp_x', RUNNER_API_TOKEN: 'y', LANG: 'C.UTF-8' },

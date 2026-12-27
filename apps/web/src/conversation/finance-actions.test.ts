@@ -5,6 +5,7 @@ import { canUndo, describeAction, undoAction } from './actions.ts';
 
 vi.mock('../runner/finance.ts', async (original) => ({
   ...(await original<typeof finance>()),
+  addExpected: vi.fn(async () => null),
   deleteEntry: vi.fn(async () => null),
   deleteRecurring: vi.fn(async () => null),
   updateEntry: vi.fn(async () => null),
@@ -68,6 +69,29 @@ describe("undo and text of the accountant's actions (ADR-0021)", () => {
     expect(finance.updateRecurring).toHaveBeenCalledWith(
       'rec_1',
       expect.objectContaining({ amount: 40, active: true }),
+    );
+  });
+
+  it('undoing "it came" takes the entry out and expects the money again', async () => {
+    const x = {
+      id: 'exp_1',
+      kind: 'INCOME' as const,
+      amountCents: 50_000,
+      category: 'Freela',
+      description: '',
+      date: null,
+      createdAt: 'x',
+    };
+    const came = {
+      kind: 'expected_confirmed',
+      item: x,
+      entry: { ...entry, kind: 'INCOME', amountCents: 45_000 },
+    } as const;
+    expect(describeAction(came)).toMatch(/Entrou.*450,00.*previsto era.*500,00/);
+    await undoAction(came);
+    expect(finance.deleteEntry).toHaveBeenCalledWith('ent_1');
+    expect(finance.addExpected).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 500, date: null, kind: 'INCOME' }),
     );
   });
 

@@ -1,4 +1,4 @@
-import { accountBalance, addMonths, type FinanceBook, isSettled } from './book.ts';
+import { accountBalance, addMonths, type FinanceBook, isSettled, usualLeft } from './book.ts';
 
 /**
  * "Will the money last until payday?" (ADR-0021). Pure arithmetic on the book, so the
@@ -25,12 +25,22 @@ export interface Forecast {
   /** Recurring items still to come before payday (not entered yet). */
   pendingExpenseCents: number;
   pendingIncomeCents: number;
+  /** Usual spending still to come before payday, already set aside. */
+  usualCents: number;
   /** Money in the account today; null when he never told it. */
   accountCents: number | null;
   /** What is left for the rest of the cycle (may be negative). */
   availableCents: number;
   perDayCents: number;
   perWeekCents: number;
+  /**
+   * Expected money (not certain) due before payday, overdue or with no day: outside
+   * `availableCents`; the `ifExpected` numbers say how it would be if all of it happened.
+   */
+  expectedIncomeCents: number;
+  expectedExpenseCents: number;
+  ifExpectedCents: number;
+  ifExpectedPerDayCents: number;
   /** Average per day of what was not recurring, since the cycle started. */
   avgDailyCents: number;
   /** At that pace, what the rest of the cycle would cost. */
@@ -69,6 +79,7 @@ export function forecast(book: FinanceBook, today: string): Forecast {
   const daysLeft = Math.max(1, daysBetween(today, nextPayday));
   const elapsed = Math.max(1, daysBetween(cycleStart, today) + 1);
 
+  const usualIds = new Set(book.usuals?.map((u) => u.id));
   let incomeCents = 0;
   let spentCents = 0;
   let plannedExpenseCents = 0;
@@ -82,7 +93,7 @@ export function forecast(book: FinanceBook, today: string): Forecast {
     } else if (e.kind === 'INCOME') incomeCents += e.amountCents;
     else {
       spentCents += e.amountCents;
-      if (e.recurringId === null) variableSpent += e.amountCents;
+      if (e.recurringId === null && !usualIds.has(e.usualId ?? '')) variableSpent += e.amountCents;
     }
   }
 
@@ -100,13 +111,28 @@ export function forecast(book: FinanceBook, today: string): Forecast {
   }
 
   const accountCents = accountBalance(book, today);
+  const cycleDays = daysBetween(cycleStart, nextPayday);
+  const usualCents = (book.usuals ?? []).reduce(
+    (t, u) => t + usualLeft(book, u, cycleStart, nextPayday, daysLeft, cycleDays),
+    0,
+  );
   const availableCents =
     (accountCents ?? incomeCents - spentCents) +
     plannedIncomeCents +
     pendingIncomeCents -
     plannedExpenseCents -
-    pendingExpenseCents;
-  const perDayCents = availableCents > 0 ? Math.floor(availableCents / daysLeft) : 0;
+    pendingExpenseCents -
+    usualCents;
+  const perDay = (cents: number) => (cents > 0 ? Math.floor(cents / daysLeft) : 0);
+  const perDayCents = perDay(availableCents);
+  let expectedIncomeCents = 0;
+  let expectedExpenseCents = 0;
+  for (const x of book.expected ?? []) {
+    if (x.date !== null && x.date >= nextPayday) continue;
+    if (x.kind === 'INCOME') expectedIncomeCents += x.amountCents;
+    else expectedExpenseCents += x.amountCents;
+  }
+  const ifExpectedCents = availableCents + expectedIncomeCents - expectedExpenseCents;
   const avgDailyCents = Math.round(variableSpent / elapsed);
   const projectedCents = avgDailyCents * daysLeft;
   const status = availableCents < 0 ? 'over' : projectedCents > availableCents ? 'tight' : 'ok';
@@ -122,10 +148,15 @@ export function forecast(book: FinanceBook, today: string): Forecast {
     plannedIncomeCents,
     pendingExpenseCents,
     pendingIncomeCents,
+    usualCents,
     accountCents,
     availableCents,
     perDayCents,
     perWeekCents: perDayCents * 7,
+    expectedIncomeCents,
+    expectedExpenseCents,
+    ifExpectedCents,
+    ifExpectedPerDayCents: perDay(ifExpectedCents),
     avgDailyCents,
     projectedCents,
     status,

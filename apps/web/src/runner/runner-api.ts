@@ -410,6 +410,45 @@ export interface FinanceEntry {
   category: string;
   description: string;
   recurringId: string | null;
+  usualId?: string;
+  createdAt: string;
+}
+
+/** What he usually spends in a month on something with no fixed day. */
+export interface UsualSpending {
+  id: string;
+  name: string;
+  category: string;
+  monthlyCents: number;
+  createdAt: string;
+}
+
+export interface FinanceNote {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface OutlookMonth {
+  month: string;
+  incomeCents: number;
+  fixedCents: number;
+  plannedCents: number;
+  usualCents: number;
+  leftCents: number;
+  expectedIncomeCents: number;
+  expectedExpenseCents: number;
+  endCents: number | null;
+  endIfExpectedCents: number | null;
+}
+
+export interface ExpectedItem {
+  id: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  description: string;
+  date: string | null;
   createdAt: string;
 }
 
@@ -461,7 +500,13 @@ export interface Forecast {
   pendingExpenseCents: number;
   pendingIncomeCents: number;
   /** Money in the account today; null = never told. Missing on older runners. */
+  usualCents?: number;
   accountCents?: number | null;
+  /** Expected, not certain money, and how it would be with it. Missing on older runners. */
+  expectedIncomeCents?: number;
+  expectedExpenseCents?: number;
+  ifExpectedCents?: number;
+  ifExpectedPerDayCents?: number;
   availableCents: number;
   perDayCents: number;
   perWeekCents: number;
@@ -480,6 +525,11 @@ export interface FinanceView {
   entries: FinanceEntry[];
   recurring: RecurringItem[];
   budgets: Record<string, number>;
+  /** Missing on older runners. */
+  expected?: ExpectedItem[];
+  usuals?: UsualSpending[];
+  notes?: FinanceNote[];
+  outlook?: OutlookMonth[];
   reports: FinanceReport[];
   categories: { expense: string[]; income: string[] };
 }
@@ -693,6 +743,15 @@ export interface TurnBody {
 export type CallAction =
   | { kind: 'entry_added'; entry: FinanceEntry }
   | { kind: 'entry_removed'; entry: FinanceEntry }
+  // Expected money: not certain yet (outside the balance until it happens).
+  | { kind: 'expected_added'; item: ExpectedItem }
+  | { kind: 'expected_changed'; before: ExpectedItem; item: ExpectedItem }
+  | { kind: 'expected_confirmed'; item: ExpectedItem; entry: FinanceEntry }
+  | { kind: 'expected_dropped'; item: ExpectedItem }
+  | { kind: 'usual_set'; before: UsualSpending | null; item: UsualSpending }
+  | { kind: 'usual_removed'; item: UsualSpending }
+  | { kind: 'note_added'; note: FinanceNote }
+  | { kind: 'note_removed'; note: FinanceNote }
   | { kind: 'balance_set'; balance: { id: string; date: string; amountCents: number } }
   | { kind: 'entry_changed'; before: FinanceEntry; entry: FinanceEntry }
   // `entryIds`: entries it already made this month; missing on older runners.

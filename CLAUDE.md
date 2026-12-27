@@ -56,7 +56,7 @@ evento/tarefa só viram comando com "Confirmar". Voz = ElevenLabs v4 Turbo (fall
 (boca pelo volume; sem chave → voz do navegador).
 Equipe do 1º andar + conversas (ADR-0021): Eduardo (Gerente de Projetos, só conversa), Bruno PO, Igor TL, Natália Dev,
 Aline Designer UI/UX, Gustavo Revisor UI/UX; fluxo `product` (`runner/src/flow/pipeline.ts`; 2º andar = `classic`).
-Marcos, Luana e Eduardo por voz com "balcões" no runner (`conversation/desk.ts`): Marcos lança na hora com Desfazer e
+Marcos (Sonnet; previstos, costumes, memória, projeção: ADR-0021), Luana e Eduardo por voz com "balcões" no runner (`conversation/desk.ts`): Marcos lança na hora com Desfazer e
 tem previsão até o salário (`finance/forecast.ts`); Luana abre projeto; Eduardo lê tarefas/planos. Danielly segue com Confirmar. ADR-0022: Luana só abre vaga; Eduardo abre projeto/tarefa na hora, repositório/plano com Confirmar,
 só liga repositório existente se o diretor disser qual (senão cria novo); lê código só-leitura (`knowledge/scholar.ts`) e consulta a base RAG por repositório (`knowledge/`, Voyage `VOYAGE_API_KEY`, cai para palavras). Reconhecimento local (`processLocally`) derruba a aba no Chromium: não usar.
 Épicos (ADR-0023): plano novo (`mode: 'epics'`) → cada etapa é épico do PO; Tech Lead quebra em tarefas (`plan/epics.ts`,

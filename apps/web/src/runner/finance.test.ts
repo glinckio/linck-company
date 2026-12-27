@@ -11,7 +11,7 @@ import {
 
 describe('finance helpers (ADR-0018)', () => {
   it('reads amounts the way people type them in Brazil', () => {
-    expect(parseBalance('686,47')).toBe(686.47);
+    expect(parseBalance('850,40')).toBe(850.4);
     expect(parseBalance('-1.050,00')).toBe(-1050);
     expect(parseBalance('R$ 0,00')).toBe(0);
     expect(parseBalance('-')).toBeNull();

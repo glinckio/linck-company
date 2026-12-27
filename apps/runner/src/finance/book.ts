@@ -17,6 +17,8 @@ export interface FinanceEntry {
   description: string;
   /** Set when a recurring item created it. */
   recurringId: string | null;
+  /** The usual spending it is part of, if any. */
+  usualId?: string;
   createdAt: string;
 }
 
@@ -60,6 +62,40 @@ export interface AccountBalance {
   createdAt: string;
 }
 
+/**
+ * Money the director expects but does not have (or owe) yet. Never part of the balance or of
+ * the month: it becomes an entry when he says it happened, or goes away when it will not.
+ */
+export interface ExpectedItem {
+  id: string;
+  kind: EntryKind;
+  amountCents: number;
+  category: string;
+  description: string;
+  /** Day he expects it; null when he does not know. */
+  date: string | null;
+  createdAt: string;
+}
+
+/**
+ * What he usually spends in a month on something bought now and then (diapers, volleyball).
+ * It has no day and makes no entries: the forecast sets the money aside.
+ */
+export interface UsualSpending {
+  id: string;
+  name: string;
+  category: string;
+  monthlyCents: number;
+  createdAt: string;
+}
+
+/** A fact worth remembering between calls ("beach in January, 5 days, 3 people"). */
+export interface FinanceNote {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface FinanceBook {
   id: 'book';
   entries: FinanceEntry[];
@@ -69,6 +105,10 @@ export interface FinanceBook {
   reports: FinanceReport[];
   /** Oldest first; the last one counts. Missing in books from before it existed. */
   balances?: AccountBalance[];
+  /** Missing in books from before it existed. */
+  expected?: ExpectedItem[];
+  usuals?: UsualSpending[];
+  notes?: FinanceNote[];
   createdAt: string;
   updatedAt: string;
 }
@@ -185,6 +225,25 @@ export function accountBalance(book: FinanceBook, today: string): number | null 
     cents += e.kind === 'INCOME' ? e.amountCents : -e.amountCents;
   }
   return cents;
+}
+
+/**
+ * How much of a usual spending is still to come between `from` and `until` (exclusive): never
+ * more than what is left of the month's amount, nor than the share of the days left.
+ */
+export function usualLeft(
+  book: FinanceBook,
+  usual: UsualSpending,
+  from: string,
+  until: string,
+  daysLeft: number,
+  days: number,
+): number {
+  const spent = book.entries
+    .filter((e) => e.usualId === usual.id && e.date >= from && e.date < until)
+    .reduce((t, e) => t + e.amountCents, 0);
+  const share = Math.round((usual.monthlyCents * Math.min(daysLeft, days)) / days);
+  return Math.max(0, Math.min(usual.monthlyCents - spent, share));
 }
 
 export interface MonthSummary {

@@ -6,18 +6,23 @@ import {
   type AccountBalance,
   addMonths,
   EXPENSE_CATEGORIES,
+  type ExpectedItem,
   emptyBook,
   entriesOf,
   type FinanceBook,
+  type FinanceEntry,
+  type FinanceNote,
   type FinanceReport,
   INCOME_CATEGORIES,
   materialize,
   newId,
   skipMonth,
   summarize,
+  type UsualSpending,
 } from './book.ts';
 import { forecast } from './forecast.ts';
-import type { EntryInput, RecurringInput } from './validate.ts';
+import { outlook } from './outlook.ts';
+import type { EntryInput, ExpectedInput, RecurringInput, UsualInput } from './validate.ts';
 
 export type FinanceError = 'NOT_FOUND' | 'REPORT_RUNNING';
 
@@ -29,6 +34,7 @@ export interface Accountant {
 
 const MAX_REPORTS = 50;
 const MAX_BALANCES = 100;
+const MAX_NOTES = 60;
 
 /**
  * The finance book (ADR-0018), one JSON file in `<dataDir>/finance`. Every change goes through
@@ -99,6 +105,10 @@ export class FinanceManager {
       entries: entriesOf(book, month),
       recurring: [...book.recurring].sort((a, b) => a.dayOfMonth - b.dayOfMonth),
       budgets: book.budgets,
+      expected: expectedOf(book),
+      usuals: book.usuals ?? [],
+      notes: book.notes ?? [],
+      outlook: outlook(book, today),
       reports: book.reports.filter((r) => r.month === month),
       forecast: forecast(book, today),
       categories: {
@@ -108,7 +118,7 @@ export class FinanceManager {
     };
   }
 
-  addEntry(input: EntryInput) {
+  addEntry(input: EntryInput & { usualId?: string }) {
     return this.change((book) => {
       const entry = {
         id: newId('ent'),
@@ -178,6 +188,93 @@ export class FinanceManager {
       const before = book.recurring.length;
       book.recurring = book.recurring.filter((r) => r.id !== id);
       return book.recurring.length < before ? null : ('NOT_FOUND' as const);
+    });
+  }
+
+  /** Creates it, or replaces the one with `id`. `before`: how it was (for the undo). */
+  setUsual(input: UsualInput, id?: string) {
+    return this.change(
+      (book): { before: UsualSpending | null; item: UsualSpending } | 'NOT_FOUND' => {
+        const before = book.usuals?.find((u) => u.id === id) ?? null;
+        if (id && !before) return 'NOT_FOUND';
+        const item = before
+          ? { ...before, ...input }
+          : { id: newId('usu'), ...input, createdAt: new Date().toISOString() };
+        book.usuals = before
+          ? (book.usuals ?? []).map((u) => (u.id === id ? item : u))
+          : [...(book.usuals ?? []), item];
+        return { before, item };
+      },
+    );
+  }
+
+  removeUsual(id: string) {
+    return this.change((book) => {
+      const item = book.usuals?.find((u) => u.id === id) ?? null;
+      if (item) book.usuals = book.usuals?.filter((u) => u !== item) ?? [];
+      return item;
+    });
+  }
+
+  addNote(text: string) {
+    return this.change((book): FinanceNote => {
+      const note = { id: newId('note'), text, createdAt: new Date().toISOString() };
+      book.notes = [...(book.notes ?? []), note].slice(-MAX_NOTES);
+      return note;
+    });
+  }
+
+  removeNote(id: string) {
+    return this.change((book) => {
+      const note = book.notes?.find((n) => n.id === id) ?? null;
+      if (note) book.notes = book.notes?.filter((n) => n !== note) ?? [];
+      return note;
+    });
+  }
+
+  addExpected(input: ExpectedInput) {
+    return this.change((book): ExpectedItem => {
+      const item = { id: newId('exp'), ...input, createdAt: new Date().toISOString() };
+      book.expected = [...(book.expected ?? []), item];
+      return item;
+    });
+  }
+
+  updateExpected(id: string, input: ExpectedInput) {
+    return this.change((book) => {
+      const item = book.expected?.find((x) => x.id === id);
+      if (!item) return 'NOT_FOUND' as const;
+      return { ...Object.assign(item, input) };
+    });
+  }
+
+  /** It will not happen. Returns what was removed (for the undo), or null. */
+  removeExpected(id: string) {
+    return this.change((book) => {
+      const item = book.expected?.find((x) => x.id === id) ?? null;
+      if (item) book.expected = book.expected?.filter((x) => x !== item) ?? [];
+      return item;
+    });
+  }
+
+  /** It happened: becomes an entry, with the real amount when it was another. */
+  confirmExpected(id: string, date: string, amountCents?: number) {
+    return this.change((book): { item: ExpectedItem; entry: FinanceEntry } | 'NOT_FOUND' => {
+      const item = book.expected?.find((x) => x.id === id);
+      if (!item) return 'NOT_FOUND';
+      const entry = {
+        id: newId('ent'),
+        date,
+        kind: item.kind,
+        amountCents: amountCents ?? item.amountCents,
+        category: item.category,
+        description: item.description,
+        recurringId: null,
+        createdAt: new Date().toISOString(),
+      };
+      book.entries.push(entry);
+      book.expected = book.expected?.filter((x) => x !== item) ?? [];
+      return { item, entry };
     });
   }
 
@@ -263,6 +360,22 @@ export class FinanceManager {
           category,
           dayOfMonth,
         })),
+      previstosAindaNaoConfirmados: page.expected.map(
+        ({ kind, amountCents, category, description, date }) => ({
+          kind,
+          amountCents,
+          category,
+          description,
+          date,
+        }),
+      ),
+      gastosDeCostumePorMes: page.usuals.map(({ name, category, monthlyCents }) => ({
+        name,
+        category,
+        monthlyCents,
+      })),
+      proximosMeses: page.outlook,
+      oQueEleContou: page.notes.map((n) => n.text),
       orcamentos: page.budgets,
       agentesDeIA: this.agentSpend(month),
     };
@@ -338,6 +451,10 @@ export class FinanceManager {
     }
   }
 }
+
+/** Soonest first; those with no day last. */
+export const expectedOf = (book: FinanceBook) =>
+  [...(book.expected ?? [])].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
 
 function systemPrompt(name: string): string {
   return `Você é ${name}, contador de uma equipe de agentes de IA que trabalha para o diretor Gabriel Linck. Você cuida das finanças pessoais dele.

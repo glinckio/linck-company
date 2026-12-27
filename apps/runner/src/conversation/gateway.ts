@@ -152,6 +152,7 @@ export class ConversationGateway {
       prompt: turnPrompt(t, serverContext),
       allowedTools: [...profile.allowedTools],
       model: profile.model,
+      ...(profile.effort ? { effort: profile.effort } : {}),
       push: false,
       timeoutMinutes: profile.timeoutMinutes,
       ephemeral: true,

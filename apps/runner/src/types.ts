@@ -41,6 +41,8 @@ export interface RunRequest {
   /** Push the work branch when the agent made commits. Never pushes anything else. */
   push?: boolean;
   model?: string;
+  /** Set by the runner itself (never read from a request body). */
+  effort?: 'low' | 'medium' | 'high';
   timeoutMinutes?: number;
   /**
    * Conversations with the director (ADR-0020): prompt, files and the agent's text stay in

@@ -18,7 +18,10 @@ import {
   validateBalance,
   validateBudget,
   validateEntry,
+  validateExpected,
+  validateNote,
   validateRecurring,
+  validateUsual,
 } from './finance/validate.ts';
 import type { FlowManager } from './flow/manager.ts';
 import type { FlowStore } from './flow/store.ts';
@@ -875,6 +878,39 @@ export function createRunnerServer(
       if (!checked.ok) return send(res, 400, { error: checked.error });
       if (id) reply(await finance.updateRecurring(id, checked.value, today));
       else reply(await finance.addRecurring(checked.value, today), 201);
+      return;
+    }
+    const known = /^\/finance\/(usuals|notes)(?:\/([A-Za-z0-9_-]{1,40})(\/delete)?)?$/.exec(path);
+    if (known) {
+      const [, kind, id, del] = known;
+      if (id && del) {
+        const gone =
+          kind === 'usuals' ? await finance.removeUsual(id) : await finance.removeNote(id);
+        reply(gone ?? 'NOT_FOUND');
+      } else if (kind === 'usuals') {
+        const checked = validateUsual(body);
+        if (!checked.ok) return send(res, 400, { error: checked.error });
+        reply(await finance.setUsual(checked.value, id), id ? 200 : 201);
+      } else {
+        const checked = validateNote(body);
+        if (!checked.ok) return send(res, 400, { error: checked.error });
+        reply(await finance.addNote(checked.value), 201);
+      }
+      return;
+    }
+    const x = /^\/finance\/expected(?:\/([A-Za-z0-9_-]{1,40})(?:\/(delete|confirm))?)?$/.exec(path);
+    if (x) {
+      const [, id, action] = x;
+      if (id && action === 'delete') {
+        reply((await finance.removeExpected(id)) ?? 'NOT_FOUND');
+      } else if (id && action === 'confirm') {
+        reply(await finance.confirmExpected(id, today));
+      } else {
+        const checked = validateExpected(body);
+        if (!checked.ok) return send(res, 400, { error: checked.error });
+        if (id) reply(await finance.updateExpected(id, checked.value));
+        else reply(await finance.addExpected(checked.value), 201);
+      }
       return;
     }
     if (path === '/finance/balance') {
