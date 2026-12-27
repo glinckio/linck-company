@@ -1180,6 +1180,7 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   const budgets: Record<string, number> = {};
   const reports: Array<Record<string, unknown>> = [];
   let accountCents: number | null = null;
+  let expected: Array<Record<string, unknown>> = [];
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const months: string[] = [];
   const cents = (n: unknown) => Math.round(Number(n) * 100);
@@ -1261,6 +1262,31 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
           recurring,
           budgets,
           reports: reports.filter((r) => r.month === month),
+          expected,
+          usuals: [
+            {
+              id: 'usu_1',
+              name: 'Fraldas',
+              category: 'Filhos',
+              monthlyCents: 18_000,
+              createdAt: 'x',
+            },
+          ],
+          notes: [{ id: 'note_1', text: 'Praia em janeiro, 5 dias', createdAt: 'x' }],
+          outlook: [
+            {
+              month,
+              incomeCents: 0,
+              fixedCents: 0,
+              plannedCents: 0,
+              usualCents: 6_000,
+              leftCents: -6_000,
+              expectedIncomeCents: 0,
+              expectedExpenseCents: 0,
+              endCents: 62_647,
+              endIfExpectedCents: 112_647,
+            },
+          ],
           forecast: {
             today: url.searchParams.get('today'),
             basis: 'month',
@@ -1274,6 +1300,10 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
             pendingExpenseCents: 0,
             pendingIncomeCents: 0,
             accountCents,
+            expectedIncomeCents: expected.reduce((t, x) => t + Number(x.amountCents), 0),
+            expectedExpenseCents: 0,
+            ifExpectedCents: 118_647,
+            ifExpectedPerDayCents: 23_729,
             availableCents: accountCents ?? 0,
             perDayCents: 0,
             perWeekCents: 0,
@@ -1303,6 +1333,10 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
           recurringId: null,
           createdAt: new Date().toISOString(),
         });
+      } else if (path === 'expected') {
+        expected.push({ ...body, id: 'exp_1', amountCents: cents(body.amount), createdAt: 'x' });
+      } else if (path === 'expected/exp_1/confirm') {
+        expected = [];
       } else if (path === 'balance') {
         accountCents = cents(body.amount);
       } else if (path === 'budgets') {
@@ -1356,6 +1390,25 @@ test('the director keeps his month in the Financeiro window and asks Marcos for 
   await fin.getByTestId('finance-account-save').click();
   await expect(fin.getByTestId('finance-account-value')).toHaveText(/686,47/);
   expect(posts.pop()).toMatchObject({ path: 'balance', body: { amount: 686.47 } });
+
+  await expect(fin.getByTestId('finance-outlook-month')).toContainText('626,47');
+  await expect(fin.getByTestId('finance-usuals')).toContainText('Fraldas');
+  await expect(fin.getByTestId('finance-notes')).toContainText('Praia em janeiro');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: 'test-results/finance-overview.png' });
+
+  // Money that may come: apart from the entries, with the margin, until he says it came.
+  await fin.getByTestId('finance-tab-entries').click();
+  await fin.getByTestId('finance-kind-INCOME').click();
+  await fin.getByTestId('finance-entry-amount').fill('500');
+  await fin.getByTestId('finance-entry-uncertain').check();
+  await fin.getByTestId('finance-entry-submit').click();
+  await expect(fin.getByTestId('finance-entry-uncertain')).not.toBeChecked();
+  await fin.getByTestId('finance-tab-overview').click();
+  await expect(fin.getByTestId('finance-expected-item')).toContainText('500,00');
+  await expect(fin.getByTestId('finance-if-expected')).toContainText('1.186,47');
+  await fin.getByTestId('finance-expected-yes').click();
+  await expect(fin.getByTestId('finance-expected')).toHaveCount(0);
+  expect(posts.splice(0).map((p) => p.path)).toEqual(['expected', 'expected/exp_1/confirm']);
 
   // Entries: a bad amount never leaves the browser.
   await fin.getByTestId('finance-tab-entries').click();

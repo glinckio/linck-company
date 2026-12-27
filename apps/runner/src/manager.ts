@@ -240,6 +240,7 @@ export class RunManager {
         },
         ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
         ...(request.model ? { model: request.model } : {}),
+        ...(request.effort ? { effort: request.effort } : {}),
       };
       const outcome = await this.engine.run(
         job,

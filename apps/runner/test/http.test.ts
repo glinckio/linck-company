@@ -318,6 +318,25 @@ describe('runner HTTP API', () => {
       200,
     );
     expect((await post('/finance/entries/nada/delete', {})).status).toBe(404);
+    const usual = { name: 'Fraldas', amount: 180, category: 'Filhos' };
+    expect((await post('/finance/usuals', { ...usual, per: 'year' })).status).toBe(400);
+    expect((await post('/finance/usuals', usual)).status).toBe(201);
+    expect((await post('/finance/usuals/nada', usual)).status).toBe(404);
+    expect((await post('/finance/notes', { text: '' })).status).toBe(400);
+    expect((await post('/finance/notes', { text: 'Praia' })).status).toBe(201);
+    expect((await post('/finance/notes/nada/delete', {})).status).toBe(404);
+    const maybe = { kind: 'INCOME', amount: 500, category: 'Freela', date: null };
+    expect((await post('/finance/expected', { ...maybe, date: 'logo' })).status).toBe(400);
+    const expected = await post('/finance/expected', maybe);
+    expect(expected.status).toBe(201);
+    const { id } = ((await expected.json()) as { value: { id: string } }).value;
+    expect((await post(`/finance/expected/${id}`, { ...maybe, amount: 400 })).status).toBe(200);
+    const came = await post(`/finance/expected/${id}/confirm`, { today: '2026-11-17' });
+    expect(((await came.json()) as { value: { entry: object } }).value.entry).toMatchObject({
+      amountCents: 40_000,
+      date: '2026-11-17',
+    });
+    expect((await post(`/finance/expected/${id}/delete`, {})).status).toBe(404);
     expect((await post('/finance/balance', { amount: 'x' })).status).toBe(400);
     const told = await post('/finance/balance', { amount: -12.5, today: '2026-12-17' });
     expect(told.status).toBe(201);

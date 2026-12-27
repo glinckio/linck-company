@@ -80,6 +80,9 @@ Todas as rotas, menos `/health`, pedem `Authorization: Bearer <RUNNER_API_TOKEN>
 | `GET /finance?month=2026-12&today=2026-12-17` | finanças do diretor no mês: resumo, mês anterior, lançamentos, recorrentes, orçamentos, análises (ADR-0018) |
 | `POST /finance/entries` | `{ date, kind: "EXPENSE"\|"INCOME", amount (reais), category, description }`; `/:id` troca, `/:id/delete` apaga |
 | `POST /finance/recurring` | `{ name, kind, amount, category, dayOfMonth (1–28), active?, startMonth? }`; `/:id` troca, `/:id/delete` apaga (lançamentos feitos ficam). Lançamento de recorrente apagado não volta no mesmo mês |
+| `POST /finance/usuals` | `{ name, amount, per?: "month"\|"week"\|"day", category }`: gasto de costume; `/:id` troca, `/:id/delete` tira |
+| `POST /finance/notes` | `{ text }`: fato para o Marcos lembrar; `/:id/delete` tira |
+| `POST /finance/expected` | `{ kind, amount, category, description, date (ou null) }`: previsto; `/:id` troca, `/:id/confirm` vira lançamento de hoje, `/:id/delete` tira |
 | `POST /finance/balance` | `{ amount (reais, pode ser 0 ou negativo), today }`: saldo na conta agora; `/:id/delete` desfaz |
 | `POST /finance/budgets` | `{ category, monthly }`: limite mensal (0 tira) |
 | `POST /finance/reports` | `{ month, today, accountant: { employeeId, agentName } }`: o Marcos analisa o mês (só `Read`, sem repositório; 409 se já tem uma rodando) |

@@ -7,6 +7,8 @@ export interface EngineJob {
   systemPrompt?: string;
   allowedTools: readonly string[];
   model?: string;
+  /** How long the model may think; spoken turns use 'low' to answer sooner. */
+  effort?: 'low' | 'medium' | 'high';
   /** Extra environment for the agent process (git author, HOME…). Never GitHub tokens. */
   env: Readonly<Record<string, string>>;
 }

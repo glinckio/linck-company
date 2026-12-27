@@ -79,6 +79,46 @@ export function validateRecurring(
   };
 }
 
+export interface ExpectedInput extends Omit<EntryInput, 'date'> {
+  date: string | null;
+}
+
+/** Like an entry, but the day may be unknown. */
+export function validateExpected(body: unknown): { ok: true; value: ExpectedInput } | Fail {
+  const b = obj(body);
+  const date = b.date ?? null;
+  const v = validateEntry({ ...b, date: date ?? '2000-01-01' });
+  return v.ok ? { ok: true, value: { ...v.value, date: date as string | null } } : v;
+}
+
+export interface UsualInput {
+  name: string;
+  category: string;
+  monthlyCents: number;
+}
+
+/** Times a month each period has. */
+const PER = { month: 1, week: 52 / 12, day: 365 / 12 };
+
+/** Usual spending: `amount` in reais per month (default), week or day. */
+export function validateUsual(body: unknown): { ok: true; value: UsualInput } | Fail {
+  const b = obj(body);
+  const name = text(b.name, 1, 80);
+  if (name === null) return fail('name');
+  const category = text(b.category, 1, 40);
+  if (category === null) return fail('category');
+  const cents = toCents(b.amount);
+  if (cents === null) return fail('amount');
+  const per = b.per ?? 'month';
+  if (per !== 'month' && per !== 'week' && per !== 'day') return fail('per');
+  return { ok: true, value: { name, category, monthlyCents: Math.round(cents * PER[per]) } };
+}
+
+export function validateNote(body: unknown): { ok: true; value: string } | Fail {
+  const note = text(obj(body).text, 1, 300);
+  return note === null ? fail('text') : { ok: true, value: note };
+}
+
 /** The account balance in reais; zero and negative (overdraft) are fine. */
 export function validateBalance(body: unknown): { ok: true; value: number } | Fail {
   const { amount } = obj(body);

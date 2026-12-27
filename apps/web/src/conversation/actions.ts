@@ -10,17 +10,26 @@ import { useSimStore } from '../bridge/sim-store.ts';
 import { simulationHost } from '../bridge/simulation-host.ts';
 import {
   addEntry,
+  addExpected,
+  addNote,
   deleteBalance,
   deleteEntry,
   deleteRecurring,
+  dropExpected,
+  expectedInput,
   localToday,
+  removeNote,
+  removeUsual,
+  setUsual,
   updateEntry,
+  updateExpected,
   updateRecurring,
 } from '../runner/finance.ts';
 import { actOnFlow, actOnPlan, startProjectPlan, startTeamFlow } from '../runner/flows-store.ts';
 import {
   type CallAction,
   createRepository,
+  type ExpectedItem,
   type FinanceEntry,
   RunnerError,
 } from '../runner/runner-api.ts';
@@ -44,8 +53,27 @@ const NO_RUNNER = 'Conecte o runner na Contabilidade (Marcos, 1º andar).';
 const entryText = (e: FinanceEntry) =>
   `${money(e.amountCents)} · ${e.description || e.category} (${day(e.date)})`;
 
+const expectedText = (x: ExpectedItem) =>
+  `${money(x.amountCents)} · ${x.description || x.category} (${x.date ? day(x.date) : 'sem data'})`;
+
 export function describeAction(a: CallAction): string {
   switch (a.kind) {
+    case 'expected_added':
+      return `${a.item.kind === 'INCOME' ? 'Entrada prevista' : 'Gasto previsto'}: ${expectedText(a.item)}`;
+    case 'expected_changed':
+      return `Previsto mudou: ${expectedText(a.before)} → ${expectedText(a.item)}`;
+    case 'expected_confirmed':
+      return `${a.entry.kind === 'INCOME' ? 'Entrou' : 'Gasto confirmado'}: ${entryText(a.entry)}${a.entry.amountCents === a.item.amountCents ? '' : ` — previsto era ${money(a.item.amountCents)}`}`;
+    case 'expected_dropped':
+      return `Previsto cancelado: ${expectedText(a.item)}`;
+    case 'usual_set':
+      return `Gasto de costume: ${a.item.name}, ${money(a.item.monthlyCents)} por mês${a.before ? ` (antes ${money(a.before.monthlyCents)})` : ''}`;
+    case 'usual_removed':
+      return `Costume removido: ${a.item.name}, ${money(a.item.monthlyCents)} por mês`;
+    case 'note_added':
+      return `Vai lembrar: ${a.note.text}`;
+    case 'note_removed':
+      return `Esqueceu: ${a.note.text}`;
     case 'balance_set':
       return `Saldo em conta anotado: ${money(a.balance.amountCents)} (${day(a.balance.date)})`;
     case 'entry_added':
@@ -90,6 +118,14 @@ export function describeAction(a: CallAction): string {
 }
 
 const UNDO: Partial<Record<CallAction['kind'], string>> = {
+  expected_added: 'Desfazer',
+  expected_changed: 'Desfazer',
+  expected_confirmed: 'Desfazer',
+  expected_dropped: 'Desfazer',
+  usual_set: 'Desfazer',
+  usual_removed: 'Desfazer',
+  note_added: 'Desfazer',
+  note_removed: 'Desfazer',
   balance_set: 'Desfazer',
   entry_added: 'Desfazer',
   entry_removed: 'Desfazer',
@@ -301,6 +337,22 @@ export async function confirmAction(a: CallAction): Promise<CallAction | string>
 /** Reverts one action. Returns an error message, or null. */
 export async function undoAction(a: CallAction): Promise<string | null> {
   switch (a.kind) {
+    case 'expected_added':
+      return dropExpected(a.item.id);
+    case 'expected_changed':
+      return updateExpected(a.item.id, expectedInput(a.before));
+    case 'expected_confirmed':
+      return (await deleteEntry(a.entry.id)) ?? addExpected(expectedInput(a.item));
+    case 'expected_dropped':
+      return addExpected(expectedInput(a.item));
+    case 'usual_set':
+      return a.before ? setUsual(a.before, a.item.id) : removeUsual(a.item.id);
+    case 'usual_removed':
+      return setUsual(a.item);
+    case 'note_added':
+      return removeNote(a.note.id);
+    case 'note_removed':
+      return addNote(a.note.text);
     case 'balance_set':
       return deleteBalance(a.balance.id);
     case 'entry_added':

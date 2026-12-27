@@ -5,6 +5,7 @@ import { FakeEngine } from '../src/engine/fake.ts';
 import { emptyBook, type FinanceBook } from '../src/finance/book.ts';
 import { forecast } from '../src/finance/forecast.ts';
 import { FinanceManager } from '../src/finance/manager.ts';
+import { outlook } from '../src/finance/outlook.ts';
 import { RunManager } from '../src/manager.ts';
 import { RunStore } from '../src/store.ts';
 import { fakeGitHub, testConfig } from './helpers.ts';
@@ -219,6 +220,172 @@ describe('Marcos on the phone (ADR-0021)', () => {
     if (red?.kind !== 'balance_set') throw new Error('not set');
     expect(await finance.deleteBalance(red.balance.id)).toBeNull(); // undo
     expect(forecast(await finance.snapshot(), call.today).accountCents).toBe(58_647);
+  });
+
+  it('takes expected money, gives the margin and adapts when it comes or not', async () => {
+    const { finance, desk } = await setup('ok');
+    const now = async () => forecast(await finance.snapshot(), call.today);
+    const [, maybe, noDay, future] = await desk.apply(
+      [
+        { tipo: 'saldo', valor: 1000 },
+        {
+          tipo: 'previsto',
+          natureza: 'receita',
+          valor: 500,
+          categoria: 'Freela',
+          data: '2026-12-28',
+        },
+        { tipo: 'previsto', valor: 200, categoria: 'Outros' },
+        // Called a plain income, but it has not arrived.
+        { tipo: 'receita', valor: 300, categoria: 'Freela', data: '2027-02-10' },
+      ],
+      call,
+    );
+    if (maybe?.kind !== 'expected_added' || noDay?.kind !== 'expected_added') throw new Error('no');
+    expect(noDay.item).toMatchObject({ kind: 'INCOME', date: null });
+    expect(future?.kind).toBe('expected_added');
+    // Nothing touches the account; February is after payday.
+    expect(await now()).toMatchObject({
+      accountCents: 100_000,
+      availableCents: 100_000,
+      expectedIncomeCents: 70_000,
+      ifExpectedCents: 170_000,
+    });
+    const ctx = (await desk.context(call)).replace(/\s/g, ' ');
+    expect(ctx).toContain('Se todo o previsto acontecer: disponível R$ 1.700,00');
+    expect(ctx).toContain(maybe.item.id);
+    expect(await desk.context({ ...call, today: '2026-12-29' })).toContain('JÁ PASSOU');
+    expect((await finance.snapshot()).entries).toHaveLength(0);
+
+    // It came, but less; the other one will not come.
+    const [came, dropped, again, early] = await desk.apply(
+      [
+        { tipo: 'aconteceu', id: maybe.item.id, valor: 450 },
+        { tipo: 'nao_aconteceu', id: noDay.item.id },
+        { tipo: 'aconteceu', id: maybe.item.id },
+        { tipo: 'previsto', valor: 'x', categoria: 'Outros' },
+      ],
+      call,
+    );
+    expect(came).toMatchObject({
+      kind: 'expected_confirmed',
+      item: { amountCents: 50_000 },
+      entry: { amountCents: 45_000, date: call.today, kind: 'INCOME' },
+    });
+    expect(dropped?.kind).toBe('expected_dropped');
+    expect(again?.kind).toBe('rejected');
+    expect(early?.kind).toBe('rejected');
+    expect(await now()).toMatchObject({ accountCents: 145_000, expectedIncomeCents: 0 });
+  });
+
+  it('changes an expected item, even to an unknown day', async () => {
+    const { desk } = await setup('ok');
+    const [added] = await desk.apply(
+      [{ tipo: 'previsto', valor: 500, categoria: 'Freela', data: '2026-12-28' }],
+      call,
+    );
+    if (added?.kind !== 'expected_added') throw new Error('no');
+    const [less, noDay] = await desk.apply(
+      [
+        { tipo: 'mudar_previsto', id: added.item.id, valor: 400 },
+        { tipo: 'mudar_previsto', id: added.item.id, data: null },
+      ],
+      call,
+    );
+    expect(less).toMatchObject({
+      before: { amountCents: 50_000 },
+      item: { amountCents: 40_000, date: '2026-12-28' },
+    });
+    expect(noDay).toMatchObject({ item: { amountCents: 40_000, date: null } });
+  });
+
+  it('sets usual spending aside once, and projects a month with a trip', async () => {
+    const { finance, desk } = await setup('ok');
+    const [, , , diapers, volley, note] = await desk.apply(
+      [
+        { tipo: 'saldo', valor: 1000 },
+        {
+          tipo: 'recorrente',
+          natureza: 'receita',
+          nome: 'Salário',
+          valor: 3000,
+          categoria: 'Salário',
+          dia: 5,
+          inicio: '2027-01',
+        },
+        {
+          tipo: 'recorrente',
+          nome: 'Aluguel',
+          valor: 1000,
+          categoria: 'Moradia',
+          dia: 10,
+          inicio: '2027-01',
+        },
+        { tipo: 'costume', nome: 'Fraldas', valor: 310, por: 'mes', categoria: 'Filhos' },
+        { tipo: 'costume', nome: 'Vôlei', valor: 30, por: 'semana', categoria: 'Lazer' },
+        { tipo: 'lembrar', texto: 'Praia em janeiro, 5 dias' },
+        {
+          tipo: 'gasto',
+          valor: 800,
+          categoria: 'Lazer',
+          descricao: 'Praia: estadia',
+          data: '2027-01-15',
+        },
+        { tipo: 'previsto', natureza: 'gasto', valor: 500, categoria: 'Lazer', data: '2027-01-15' },
+      ],
+      call,
+    );
+    if (diapers?.kind !== 'usual_set' || volley?.kind !== 'usual_set') throw new Error('no');
+    expect(volley.item.monthlyCents).toBe(13_000); // 30 x 52 / 12
+    if (note?.kind !== 'note_added') throw new Error('no');
+    // 21/12 → 05/01: 15 of the 31 days of the cycle.
+    const f = forecast(await finance.snapshot(), call.today);
+    expect(f.usualCents).toBe(15_000 + Math.round((13_000 * 15) / 31));
+    expect(f.availableCents).toBe(100_000 - f.usualCents);
+
+    const [rest, january] = outlook(await finance.snapshot(), call.today);
+    expect(rest?.usualCents).toBe(11_000 + Math.round((13_000 * 11) / 31));
+    expect(january).toMatchObject({
+      month: '2027-01',
+      incomeCents: 300_000,
+      fixedCents: 100_000,
+      plannedCents: 80_000,
+      usualCents: 44_000,
+      leftCents: 76_000,
+      expectedExpenseCents: 50_000,
+    });
+    expect(january?.endCents).toBe((rest?.endCents ?? 0) + 76_000);
+    expect(january?.endIfExpectedCents).toBe((january?.endCents ?? 0) - 50_000);
+
+    // Buying diapers takes from what was set aside, not from what is free.
+    await desk.apply(
+      [{ tipo: 'gasto', valor: 250, categoria: 'Filhos', costume: diapers.item.id }],
+      call,
+    );
+    const after = forecast(await finance.snapshot(), call.today);
+    expect(after.accountCents).toBe(75_000);
+    expect(after.usualCents).toBe(6_000 + Math.round((13_000 * 15) / 31));
+    expect(after.avgDailyCents).toBe(0);
+
+    const ctx = await desk.context(call);
+    expect(ctx).toContain('Praia em janeiro, 5 dias');
+    expect(ctx).toContain(diapers.item.id);
+    const [more, gone, forgot, bad] = await desk.apply(
+      [
+        { tipo: 'costume', id: diapers.item.id, valor: 400 },
+        { tipo: 'remover_costume', id: volley.item.id },
+        { tipo: 'esquecer', id: note.note.id },
+        { tipo: 'costume', nome: 'X', valor: 10, por: 'ano', categoria: 'Outros' },
+      ],
+      call,
+    );
+    expect(more).toMatchObject({
+      before: { monthlyCents: 31_000 },
+      item: { name: 'Fraldas', monthlyCents: 40_000 },
+    });
+    expect(gone?.kind).toBe('usual_removed');
+    expect(forgot?.kind).toBe('note_removed');
+    expect(bad?.kind).toBe('rejected');
   });
 
   it('books many items said at once and tells what did not fit', async () => {

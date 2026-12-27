@@ -3,16 +3,21 @@ import { useSimStore } from '../../bridge/sim-store.ts';
 import { useUiStore } from '../../bridge/ui-store.ts';
 import {
   addEntry,
+  addExpected,
   addRecurring,
   askAccountant,
   change,
+  confirmExpected,
   deleteEntry,
   deleteRecurring,
+  dropExpected,
   loadFinance,
   money,
   monthLabel,
   parseAmount,
   parseBalance,
+  removeNote,
+  removeUsual,
   reportsNewestFirst,
   setBalance,
   setBudget,
@@ -20,7 +25,14 @@ import {
   updateRecurring,
   useFinanceStore,
 } from '../../runner/finance.ts';
-import type { EntryKind, FinanceView, Forecast, RecurringItem } from '../../runner/runner-api.ts';
+import type {
+  EntryKind,
+  ExpectedItem,
+  FinanceView,
+  Forecast,
+  OutlookMonth,
+  RecurringItem,
+} from '../../runner/runner-api.ts';
 import { refreshLedger, useRunnerStore } from '../../runner/runner-store.ts';
 import { Books, LedgerPeriods } from '../panels/AccountantBooks.tsx';
 import { Field, Modal } from '../shared/Modal.tsx';
@@ -203,8 +215,15 @@ function Payday({ f }: { f: Forecast }) {
         </div>
       </div>
       <p className={`mt-2 ${status.cls}`}>{status.text}</p>
+      {((f.expectedIncomeCents ?? 0) > 0 || (f.expectedExpenseCents ?? 0) > 0) && (
+        <p data-testid="finance-if-expected" className="mt-1">
+          Se o previsto acontecer: <b className="font-mono">{money(f.ifExpectedCents ?? 0)}</b>{' '}
+          disponível, <b className="font-mono">{money(f.ifExpectedPerDayCents ?? 0)}</b> por dia.
+        </p>
+      )}
       <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
         Desde {day(f.cycleStart)}: entrou {money(f.incomeCents)}, saiu {money(f.spentCents)}
+        {(f.usualCents ?? 0) > 0 && `; reservado para costumes ${money(f.usualCents ?? 0)}`}
         {(f.plannedExpenseCents ?? 0) > 0 &&
           `; gastos planejados ${money(f.plannedExpenseCents ?? 0)}`}
         {(f.plannedIncomeCents ?? 0) > 0 &&
@@ -217,6 +236,141 @@ function Payday({ f }: { f: Forecast }) {
           ? 'Conta só o que foi lançado: informe o saldo da conta para partir dele.'
           : 'O disponível parte do saldo da conta e desconta o que falta pagar.'}
       </p>
+    </div>
+  );
+}
+
+/** The rest of this month and the next ones, computed by the runner. */
+function Outlook({ months }: { months: OutlookMonth[] }) {
+  const withEnd = months.some((m) => m.endCents !== null);
+  return (
+    <div data-testid="finance-outlook" className={card}>
+      <h3 className={title}>Próximos meses</h3>
+      <table className="mt-2 w-full text-right">
+        <thead className="text-ink-soft">
+          <tr>
+            <th className="text-left font-normal">Mês</th>
+            <th className="font-normal">Entra</th>
+            <th className="font-normal">Contas</th>
+            <th className="font-normal">Planejado</th>
+            <th className="font-normal">Costumes</th>
+            <th className="font-normal">Sobra</th>
+            {withEnd && <th className="font-normal">No fim do mês</th>}
+          </tr>
+        </thead>
+        <tbody className="font-mono">
+          {months.map((m, i) => (
+            <tr key={m.month} data-testid="finance-outlook-month" className="border-t border-line">
+              <td className="py-1.5 text-left font-sans">
+                {i === 0 ? 'Resto deste mês' : monthLabel(m.month)}
+              </td>
+              <td>{money(m.incomeCents)}</td>
+              <td>{money(m.fixedCents)}</td>
+              <td>{money(m.plannedCents)}</td>
+              <td>{money(m.usualCents)}</td>
+              <td className={m.leftCents < 0 ? 'text-danger' : ''}>{money(m.leftCents)}</td>
+              {withEnd && (
+                <td className={(m.endCents ?? 0) < 0 ? 'text-danger' : ''}>
+                  {money(m.endCents ?? 0)}
+                  {m.endIfExpectedCents !== m.endCents && (
+                    <div className="text-[10px] text-ink-soft">
+                      com previstos {money(m.endIfExpectedCents ?? 0)}
+                    </div>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[10px] text-ink-soft">
+        Não inclui gastos avulsos que você não contou nem previstos sem data.
+      </p>
+    </div>
+  );
+}
+
+/** Usual spending and facts Marcos keeps; told by voice, removable here. */
+function Known({
+  items,
+  heading,
+  testId,
+  onRemove,
+}: {
+  items: Array<{ id: string; text: string; cents?: number }>;
+  heading: string;
+  testId: string;
+  onRemove: (id: string) => Promise<string | null>;
+}) {
+  return (
+    <div data-testid={testId} className={card}>
+      <h3 className={title}>{heading}</h3>
+      <ul className="mt-1 divide-y divide-line">
+        {items.map((x) => (
+          <li key={x.id} className="flex items-center gap-2 py-1.5">
+            <span className="min-w-0 flex-1">{x.text}</span>
+            {x.cents !== undefined && (
+              <span className="shrink-0 font-mono">{money(x.cents)} por mês</span>
+            )}
+            <button
+              type="button"
+              aria-label={`Remover ${x.text}`}
+              className="rounded-full px-1.5 text-ink-soft hover:bg-paper-2 hover:text-ink"
+              onClick={() => void onRemove(x.id)}
+            >
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Money that may still come or go: one click when it happens, or when it will not. */
+function Expected({ items, today }: { items: ExpectedItem[]; today: string }) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div data-testid="finance-expected" className={card}>
+      <h3 className={title}>Previsto, ainda não confirmado</h3>
+      <ul className="mt-1 divide-y divide-line">
+        {items.map((x) => (
+          <li
+            key={x.id}
+            data-testid="finance-expected-item"
+            className="flex items-center gap-2 py-1.5"
+          >
+            <span
+              className={`w-16 shrink-0 font-mono ${x.date && x.date < today ? 'text-warn' : 'text-ink-soft'}`}
+            >
+              {x.date ? dayLabel(x.date) : 'sem data'}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{x.description || x.category}</span>
+            <span className={`shrink-0 font-mono ${x.kind === 'INCOME' ? 'text-accent' : ''}`}>
+              {x.kind === 'INCOME' ? '+' : '−'}
+              {money(x.amountCents)}
+            </span>
+            <button
+              type="button"
+              data-testid="finance-expected-yes"
+              className={btn}
+              onClick={() => void confirmExpected(x.id).then(setErr)}
+            >
+              {x.kind === 'INCOME' ? 'Entrou' : 'Gastei'}
+            </button>
+            <button
+              type="button"
+              data-testid="finance-expected-no"
+              className={btn}
+              onClick={() => void dropExpected(x.id).then(setErr)}
+            >
+              {x.kind === 'INCOME' ? 'Não vai entrar' : 'Não vou gastar'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="mt-1 text-danger">{err}</p>}
+      <p className="mt-1 text-[10px] text-ink-soft">Não está no saldo até você confirmar.</p>
     </div>
   );
 }
@@ -308,6 +462,26 @@ function Overview({ view }: { view: FinanceView }) {
         <Account cents={view.forecast.accountCents} />
       )}
       {view.forecast && view.month === view.today.slice(0, 7) && <Payday f={view.forecast} />}
+      {view.expected && view.expected.length > 0 && (
+        <Expected items={view.expected} today={view.today} />
+      )}
+      {view.outlook && view.month === view.today.slice(0, 7) && <Outlook months={view.outlook} />}
+      {view.usuals && view.usuals.length > 0 && (
+        <Known
+          testId="finance-usuals"
+          heading="Gastos de costume"
+          items={view.usuals.map((u) => ({ id: u.id, text: u.name, cents: u.monthlyCents }))}
+          onRemove={removeUsual}
+        />
+      )}
+      {view.notes && view.notes.length > 0 && (
+        <Known
+          testId="finance-notes"
+          heading="O que o Marcos lembra"
+          items={view.notes}
+          onRemove={removeNote}
+        />
+      )}
       <div className={card}>
         <h3 className={title}>Gastos por categoria</h3>
         {s.byCategory.length === 0 ? (
@@ -386,6 +560,7 @@ function Entries({ view }: { view: FinanceView }) {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
+  const [uncertain, setUncertain] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cats = kind === 'EXPENSE' ? view.categories.expense : view.categories.income;
@@ -401,12 +576,14 @@ function Entries({ view }: { view: FinanceView }) {
           const value = parseAmount(amount);
           if (value === null) return setErr('Informe um valor maior que zero, como 45,90.');
           setBusy(true);
-          void addEntry({ date, kind, amount: value, category: chosen, description }).then((e) => {
+          const add = uncertain ? addExpected : addEntry;
+          void add({ date, kind, amount: value, category: chosen, description }).then((e) => {
             setBusy(false);
             setErr(e);
             if (!e) {
               setAmount('');
               setDescription('');
+              setUncertain(false);
             }
           });
         }}
@@ -453,6 +630,17 @@ function Entries({ view }: { view: FinanceView }) {
             onChange={(e) => setDescription(e.target.value)}
           />
         </Field>
+        {view.expected && (
+          <label className="flex items-center gap-2">
+            <input
+              data-testid="finance-entry-uncertain"
+              type="checkbox"
+              checked={uncertain}
+              onChange={(e) => setUncertain(e.target.checked)}
+            />
+            Ainda não é certo (fica em Previsto, na Visão geral)
+          </label>
+        )}
         {err && (
           <p data-testid="finance-entry-error" className="text-warn">
             {err}

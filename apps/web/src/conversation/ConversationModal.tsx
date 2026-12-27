@@ -63,7 +63,10 @@ async function ask(body: TurnBody, signal: AbortSignal) {
   if (
     actions.some(
       (x) =>
-        x.kind.startsWith('entry_') || x.kind.startsWith('recurring_') || x.kind === 'balance_set',
+        x.kind.startsWith('entry_') ||
+        x.kind.startsWith('recurring_') ||
+        /^(expected|usual|note)_/.test(x.kind) ||
+        x.kind === 'balance_set',
     )
   ) {
     void loadFinance();
