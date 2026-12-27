@@ -60,11 +60,11 @@ export interface SttHandlers {
   onEnd(): void;
 }
 
-/** Speech-to-text. One utterance per `start` (push to talk). */
+/** Speech-to-text. One turn per `start`: it ends after a pause or with `stop`. */
 export interface SpeechToText {
   mode(language: string): Promise<SttMode>;
   start(language: string, handlers: SttHandlers): void;
-  /** Stops listening; a final result may still arrive. */
+  /** The director is done: what was heard arrives as the final result. */
   stop(): void;
   /** Stops and drops everything. */
   abort(): void;

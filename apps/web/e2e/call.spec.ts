@@ -96,13 +96,13 @@ function installSpeechStubs() {
       }
       this.t.push(
         window.setTimeout(() => this.onresult?.(result(said.slice(0, 11), false)), 100),
-        window.setTimeout(() => {
-          this.onresult?.(result(said, true));
-          this.onend?.();
-        }, 300),
+        // The rest only comes after a pause, longer than the browser's own cut.
+        window.setTimeout(() => this.onresult?.(result(said, true)), 2100),
       );
     }
-    stop() {}
+    stop() {
+      this.onend?.();
+    }
     abort() {
       log.aborts += 1;
       for (const t of this.t) window.clearTimeout(t);
@@ -439,6 +439,15 @@ test('the director talks to the receptionist by voice and by text', async ({ pag
   await call.getByTestId('call-allow-remote').click();
   await expect(mic).toHaveText(/Mutar/);
   await expect(call.getByTestId('call-state')).toHaveAttribute('data-state', /listening|thinking/);
+
+  // He pauses in the middle: nothing is sent. "Terminei de falar" skips the last wait.
+  const done = call.getByTestId('call-done');
+  await expect(call.getByTestId('call-caption')).toContainText('O que tenho');
+  await page.waitForTimeout(1000);
+  expect(runner.turns).toHaveLength(0);
+  await expect(call.getByTestId('call-caption')).toContainText('O que tenho hoje?');
+  await expect(call.getByTestId('call-pause')).toHaveValue('3000');
+  await done.click();
 
   // One turn per final transcript, to the receptionist profile, with the agenda.
   await expect(call.getByTestId('call-msg-agent')).toHaveText(/nada marcado/);

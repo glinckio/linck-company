@@ -165,6 +165,13 @@ A janela, a sessão, a voz e o avatar são os mesmos.
   - o botão agora é **Mutar**;
   - silêncio não mostra aviso;
   - erro de rede ou de reconhecimento muta o microfone, para não ficar em loop.
+- **Pausas não cortam a fala (2026-12-27).** Antes, o próprio navegador encerrava a fala na primeira
+  pausa curta. Agora o reconhecimento é contínuo:
+  - a fala só é enviada depois de 3 s sem palavras novas. O diretor escolhe 2, 3, 5 ou 8 s, ou só
+    pelo botão (guardado no `localStorage`);
+  - **Terminei de falar** envia na hora;
+  - se o navegador parar de ouvir sozinho no meio, ele religa e junta o texto;
+  - perto do limite de 2000 caracteres por turno, envia antes de perder algo.
 - **Permissão lembrada.** A permissão do reconhecimento online do navegador é guardada no
   `localStorage` e não é pedida a cada chamada.
 - **Voz.**

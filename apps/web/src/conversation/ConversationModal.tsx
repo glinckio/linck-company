@@ -22,7 +22,7 @@ import { ElevenLabsTextToSpeech } from './eleven-voice.ts';
 import { conversationProfileFor } from './profiles.ts';
 import { applyProposal, describeProposal } from './proposals.ts';
 import { type CallMessage, ConversationSession, type SessionSnapshot } from './session.ts';
-import { BrowserSpeechToText, BrowserTextToSpeech } from './speech.ts';
+import { BrowserSpeechToText, BrowserTextToSpeech, DEFAULT_PAUSE_MS } from './speech.ts';
 import type { ConversationState, EmployeeConversationProfile } from './types.ts';
 
 const STATE_TEXT: Record<ConversationState, string> = {
@@ -113,7 +113,7 @@ export function ConversationModal({ employeeId }: { employeeId: string }) {
           directorTasks: v.directorTasks,
         });
       },
-      stt: new BrowserSpeechToText(),
+      stt: new BrowserSpeechToText({ pauseMs: savedPause }),
       tts: new ElevenLabsTextToSpeech({
         fetchAudio: (text, signal) => {
           const auth = runnerAuth();
@@ -191,6 +191,7 @@ function Call({
   const runnerConnected = useRunnerStore((r) => r.status === 'connected' || r.status === 'syncing');
   const [captions, setCaptions] = useState(true);
   const [text, setText] = useState('');
+  const [pause, setPause] = useState(savedPause);
   const lastAgent = [...s.messages].reverse().find((m) => m.from === 'agent');
   const micReady =
     !s.micBlocked && (s.sttMode === 'local' || (s.sttMode === 'remote' && s.remoteAllowed));
@@ -305,6 +306,16 @@ function Call({
           </button>
           <button
             type="button"
+            data-testid="call-done"
+            disabled={s.state !== 'listening' || !s.interim}
+            title="Envia o que você já falou, sem esperar a pausa"
+            className={`${btnPrimary} py-2 disabled:opacity-40`}
+            onClick={() => session.stopListening()}
+          >
+            Terminei de falar
+          </button>
+          <button
+            type="button"
             data-testid="call-interrupt"
             disabled={s.state !== 'speaking' && s.state !== 'thinking'}
             className={`${btn} py-2 disabled:opacity-40`}
@@ -341,6 +352,25 @@ function Call({
           >
             Encerrar
           </button>
+          <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+            Enviar depois de
+            <select
+              data-testid="call-pause"
+              className="rounded-lg border border-line bg-paper px-2 py-1.5 text-ink"
+              value={String(pause)}
+              onChange={(e) => {
+                const ms = e.target.value === 'null' ? null : Number(e.target.value);
+                rememberPause(ms);
+                setPause(ms);
+              }}
+            >
+              {PAUSES.map(([ms, label]) => (
+                <option key={label} value={String(ms)}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <form onSubmit={submit} className="flex gap-2 px-3 pb-3">
           <input
@@ -395,8 +425,8 @@ function Transcript({
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
         {snap.messages.length === 0 && (
           <p className="text-xs text-ink-soft">
-            Pode falar: o microfone fica ligado (mute quando quiser) ou escreva.{' '}
-            {profile.displayName.split(' ')[0]}{' '}
+            Pode falar com calma: envio quando você fizer uma pausa ou clicar em “Terminei de
+            falar”. Também dá para escrever. {profile.displayName.split(' ')[0]}{' '}
             {profile.intro ?? 'responde pelo que sabe; mudanças só com a sua confirmação.'}
           </p>
         )}
@@ -560,5 +590,33 @@ function rememberRemoteRecognition(): void {
     localStorage.setItem(REMOTE_OK_KEY, 'yes');
   } catch {
     // private mode: asked again next call
+  }
+}
+
+const PAUSE_KEY = 'empresa.call.pause';
+/** Silence that sends what the director said; null = only the button sends. */
+const PAUSES: ReadonlyArray<readonly [number | null, string]> = [
+  [2000, '2 s de pausa'],
+  [DEFAULT_PAUSE_MS, '3 s de pausa'],
+  [5000, '5 s de pausa'],
+  [8000, '8 s de pausa'],
+  [null, 'clicar no botão'],
+];
+
+function savedPause(): number | null {
+  try {
+    const raw = localStorage.getItem(PAUSE_KEY);
+    const hit = PAUSES.find(([ms]) => String(ms) === raw);
+    return hit ? hit[0] : DEFAULT_PAUSE_MS;
+  } catch {
+    return DEFAULT_PAUSE_MS;
+  }
+}
+
+function rememberPause(ms: number | null): void {
+  try {
+    localStorage.setItem(PAUSE_KEY, String(ms));
+  } catch {
+    // private mode: back to the default next call
   }
 }
